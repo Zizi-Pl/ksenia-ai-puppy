@@ -41,7 +41,7 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 
 ## Technologia
 
-- **Serwer:** Python 3 (biblioteka standardowa + `anthropic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
+- **Serwer:** Python 3.10+ (biblioteka standardowa + `anthropic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
 - **Strona:** czysty HTML, CSS i JavaScript bez frameworków; piesek rysowany w SVG, futerko generowane w JS; Web Speech API, Web Audio, PWA (manifest + service worker).
 - **AI:** Claude Messages API ze strukturalną odpowiedzią (JSON Schema); domyślnie model Haiku, do zmiany w panelu.
 - **Pamięć podręczna (prompt caching):** prompt systemowy i cała dotychczasowa rozmowa są czytane z cache Claude (ok. 10× taniej). Kontekst nie jest oknem przesuwanym o jedną wiadomość, tylko rośnie od N do 3×N wiadomości i wtedy jednym skokiem wraca do N ostatnich – dzięki temu początek rozmowy jest stały i cache trafia. Panel pokazuje, jaka część wejścia przyszła z cache.
@@ -60,7 +60,7 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 | `constants.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
 | `utils.py` | drobne funkcje pomocnicze serwera i certyfikatów |
 | `tests/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
-| `build.bat`, `requirements.txt` | budowanie `Ksenia.exe` |
+| `build.py`, `pyproject.toml`, `uv.lock` | budowanie `Ksenia.exe` i zależności (uv) |
 
 ---
 
@@ -70,8 +70,8 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 
 ## Zbudowanie exe (raz)
 
-1. Na komputerze z Windows potrzebny jest Python (python.org, przy instalacji zaznacz „Add to PATH”).
-2. Uruchom `build.bat`. Skrypt sam doinstaluje potrzebne biblioteki (`requirements.txt`), uruchomi testy i zbuduje exe.
+1. Na komputerze z Windows zainstaluj [uv](https://docs.astral.sh/uv/getting-started/installation/) (`winget install --id=astral-sh.uv -e`). Pythona uv doinstaluje sam.
+2. Uruchom `uv run build.py`. Skrypt sam doinstaluje potrzebne biblioteki (`pyproject.toml`, `uv.lock`), uruchomi testy i zbuduje exe.
 3. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
 
 ## Uruchomienie
@@ -87,23 +87,16 @@ Komputer powinien mieć stały adres IP w sieci domowej (np. ustawiony ręcznie 
 
 Na Macu Ksenię uruchamia się w oknie Terminala – gotowej aplikacji ani ikonki na pasku menu nie ma.
 
-1. Potrzebny jest Python 3 (python.org albo `brew install python`).
-2. W folderze z Ksenią (raz):
+1. Potrzebny jest [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`). Pythona i biblioteki uv doinstaluje sam przy pierwszym uruchomieniu.
+2. Uruchomienie (w folderze z Ksenią):
 
    ```sh
-   python3 -m venv .venv
-   .venv/bin/pip install -r requirements.txt
-   ```
-
-3. Uruchomienie:
-
-   ```sh
-   caffeinate -i .venv/bin/python ksenia_server.py
+   caffeinate -i uv run ksenia_server.py
    ```
 
    `caffeinate -i` nie pozwala Macowi zasnąć z bezczynności, dopóki Ksenia działa (zamknięcie klapy laptopa nadal go usypia). Ksenię zamyka się klawiszami Ctrl+C.
 
-4. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
+3. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
 
 Dane są w folderze `dane` obok `ksenia_server.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
 
@@ -216,8 +209,8 @@ Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pol
 
 ## Testy i tryb pokazowy (dla programisty)
 
-- `python -m unittest discover -s tests` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
-- `python tests\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+- `uv run python -m unittest discover -s tests` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
+- `uv run python tests/demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
 
 ## Gdy coś nie działa
 

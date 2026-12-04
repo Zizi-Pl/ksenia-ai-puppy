@@ -1,5 +1,0 @@
-anthropic>=2.17
-cryptography>=44
-pystray>=0.19
-Pillow>=10
-qrcode>=7
