@@ -60,7 +60,7 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 | `constants.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
 | `utils.py` | drobne funkcje pomocnicze serwera i certyfikatów |
 | `tests/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
-| `build.py`, `pyproject.toml`, `uv.lock` | budowanie `Ksenia.exe` i zależności (uv) |
+| `build.bat`, `build.py`, `pyproject.toml`, `uv.lock`, `.python-version` | budowanie `Ksenia.exe` (`build.bat` – dwuklik na Windows) i zależności (uv) |
 
 ---
 
@@ -70,9 +70,14 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 
 ## Zbudowanie exe (raz)
 
-1. Na komputerze z Windows zainstaluj [uv](https://docs.astral.sh/uv/getting-started/installation/) (`winget install --id=astral-sh.uv -e`). Pythona uv doinstaluje sam.
-2. Uruchom `uv run build.py`. Skrypt sam doinstaluje potrzebne biblioteki (`pyproject.toml`, `uv.lock`), uruchomi testy i zbuduje exe.
-3. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
+1. Na komputerze z Windows kliknij dwukrotnie `build.bat` (w folderze z projektem).
+2. Jeśli nie ma programu [uv](https://docs.astral.sh/uv/getting-started/installation/), skrypt o tym powie i zaproponuje jego instalację (naciśnij `T`). Można też zainstalować go samemu w oknie PowerShell: `winget install --id=astral-sh.uv -e`. Po instalacji **zamknij okno i kliknij `build.bat` jeszcze raz** – nowy program jest widoczny dopiero w nowym oknie.
+3. Skrypt uruchomi `uv run build.py`: doinstaluje Pythona i biblioteki (`pyproject.toml`, `uv.lock`), uruchomi testy i zbuduje exe. **Za pierwszym razem pobiera kilkaset MB, więc potrwa to kilka minut.** Okno zostaje otwarte na końcu, żeby można było przeczytać ewentualny błąd.
+4. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
+
+Jeśli w folderze z projektem jest stary folder `.venv` (z czasów sprzed uv), usuń go raz ręcznie – uv utworzy nowy.
+
+Wersja Pythona jest przypięta w pliku `.python-version` (3.13); uv pobierze ją sam, nie trzeba instalować Pythona.
 
 ## Uruchomienie
 

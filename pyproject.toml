@@ -3,7 +3,7 @@ name = "ksenia"
 version = "0.1.0"
 description = "Ksenia – głosowy piesek-asystent dla dziecka"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "anthropic>=2.17",
     "cryptography>=44",
