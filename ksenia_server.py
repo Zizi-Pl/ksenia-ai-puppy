@@ -1395,7 +1395,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, self._cert_info())
         if u.path == CONNECT_PATH:
             return self._send(200, connect_html(), Mime.HTML)
-        if self._redirect_to_https(u):
+        if self._refuse_api_over_http(u) or self._redirect_to_https(u):
             return
         if u.path in ("/", "/index.html"):
             return self._file("ksenia.html")
@@ -1465,9 +1465,22 @@ class Handler(BaseHTTPRequestHandler):
                 "https_url": self._https_url() + "/", "fingerprint": CERT.get("fingerprint"),
                 "valid_until": CERT.get("ca_valid_until"), "addresses": CERT.get("ips"), "names": CERT.get("hosts")}
 
+    def _plain_http_with_https(self):
+        """True for a request on the plain http port while https is running."""
+        return bool(CERT) and not getattr(self.server, "secure", False)
+
+    def _refuse_api_over_http(self, u):
+        """While https is running, the API (PIN login, tokens, conversations) is refused on plain http, where anyone
+        on the network could read it. Not a redirect: a POST body must not be resent. The certificate endpoints
+        are answered earlier, in do_GET, because the tablet needs them before it trusts the certificate."""
+        if not (self._plain_http_with_https() and u.path.startswith(API_PREFIX)):
+            return False
+        self._error(403, "To połączenie nie jest szyfrowane. Otwórz Ksenię przez https: " + self._https_url() + "/")
+        return True
+
     def _redirect_to_https(self, u):
         """On plain http, Ksenia's pages are moved to https (microphone and camera require it)."""
-        if getattr(self.server, "secure", False) or not CERT or u.path.startswith(API_PREFIX):
+        if not self._plain_http_with_https() or u.path.startswith(API_PREFIX):
             return False
         target = self._https_url() + u.path + ("?" + u.query if u.query else "")
         self.send_response(302)
@@ -1487,6 +1500,8 @@ class Handler(BaseHTTPRequestHandler):
     # POST
     def do_POST(self):
         u = urlparse(self.path)
+        if self._refuse_api_over_http(u):
+            return
         if u.path == "/api/stt":
             return self._stt()
         try:
