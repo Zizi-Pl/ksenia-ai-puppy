@@ -57,6 +57,8 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 | `www/ksenia.html` | ekran dziecka z pieskiem |
 | `www/ustawienia.html` | panel rodzica |
 | `www/instaluj-certyfikat.html` | instrukcja instalacji certyfikatu na Androidzie |
+| `stale.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
+| `narzedzia.py` | drobne funkcje pomocnicze serwera i certyfikatów |
 | `testy/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
 | `zbuduj.bat`, `wymagania.txt` | budowanie `Ksenia.exe` |
 

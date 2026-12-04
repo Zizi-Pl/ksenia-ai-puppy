@@ -24,10 +24,17 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from narzedzia import IP_PETLI_ZWROTNEJ, adres_wyjsciowy, zapis_atomowy
+from stale import Format
+
 SIECI_DOMOWE = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "100.64.0.0/10"]
 WAZNOSC_CA_DNI = 3650
 WAZNOSC_SERWERA_DNI = 397          # limit, który Chrome akceptuje bez wyjątków
 ODNOW_PRZED_DNI = 30
+ZAPAS_WSTECZ = datetime.timedelta(days=1)     # gdyby zegar tabletu trochę się spóźniał
+NAZWA_ORGANIZACJI = "Ksenia"
+PLIK_CA_KLUCZ, PLIK_CA_CERT = "ca.key", "ca.crt"
+PLIK_SERWERA_KLUCZ, PLIK_SERWERA_CERT = "serwer.key", "serwer.crt"
 
 
 def _teraz():
@@ -36,12 +43,9 @@ def _teraz():
 
 def adresy_ip():
     """Adresy IPv4 tego komputera w sieci (bez adresów technicznych)."""
-    ips = {"127.0.0.1"}
+    ips = {IP_PETLI_ZWROTNEJ}
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 1))
-        ips.add(s.getsockname()[0])
-        s.close()
+        ips.add(adres_wyjsciowy())
     except OSError:
         pass
     try:
@@ -49,8 +53,16 @@ def adresy_ip():
             ips.add(info[4][0])
     except OSError:
         pass
-    # tylko adresy z sieci domowych, na które pozwala urząd (bez np. 169.254.x.x)
-    sieci = [ipaddress.ip_network(n) for n in SIECI_DOMOWE]
+    return _tylko_domowe(ips)
+
+
+def _sieci_domowe():
+    return [ipaddress.ip_network(n) for n in SIECI_DOMOWE]
+
+
+def _tylko_domowe(ips):
+    """Posortowane adresy z sieci domowych, na które pozwala urząd (bez np. 169.254.x.x)."""
+    sieci = _sieci_domowe()
     return sorted(ip for ip in ips if any(ipaddress.ip_address(ip) in s for s in sieci))
 
 
@@ -74,10 +86,8 @@ def nazwy_hosta():
 
 
 def _zapisz(sciezka, dane):
-    tmp = sciezka + ".tmp"
-    with open(tmp, "wb") as f:
+    with zapis_atomowy(sciezka) as f:
         f.write(dane)
-    os.replace(tmp, sciezka)
 
 
 def _klucz_pem(klucz):
@@ -85,69 +95,76 @@ def _klucz_pem(klucz):
                                serialization.NoEncryption())
 
 
+def _cert_pem(cert):
+    return cert.public_bytes(serialization.Encoding.PEM)
+
+
+def _nowy_certyfikat(temat, wystawca, klucz_publiczny, wazny_do):
+    """Wspólny początek certyfikatu urzędu i serwera."""
+    return (x509.CertificateBuilder()
+            .subject_name(temat).issuer_name(wystawca)
+            .public_key(klucz_publiczny)
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(_teraz() - ZAPAS_WSTECZ)
+            .not_valid_after(wazny_do))
+
+
+def _uzycie_klucza(key_cert_sign=False, crl_sign=False):
+    """Rozszerzenie KeyUsage: zawsze podpis cyfrowy, urząd dodatkowo podpisuje certyfikaty i listy CRL."""
+    return x509.KeyUsage(digital_signature=True, key_cert_sign=key_cert_sign, crl_sign=crl_sign,
+                         content_commitment=False, key_encipherment=False, data_encipherment=False,
+                         key_agreement=False, encipher_only=False, decipher_only=False)
+
+
 def utworz_ca(katalog, nazwa_w_tytule, hosty):
     klucz = ec.generate_private_key(ec.SECP256R1())
     nazwa = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – domowy urząd certyfikacji (%s)" % nazwa_w_tytule),
-        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ksenia"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, NAZWA_ORGANIZACJI),
     ])
     ograniczenia = x509.NameConstraints(
-        permitted_subtrees=[x509.IPAddress(ipaddress.ip_network(n)) for n in SIECI_DOMOWE] +
+        permitted_subtrees=[x509.IPAddress(s) for s in _sieci_domowe()] +
                            [x509.DNSName(h) for h in hosty],
         excluded_subtrees=None)
-    teraz = _teraz()
-    cert = (x509.CertificateBuilder()
-            .subject_name(nazwa).issuer_name(nazwa)
-            .public_key(klucz.public_key())
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(teraz - datetime.timedelta(days=1))
-            .not_valid_after(teraz + datetime.timedelta(days=WAZNOSC_CA_DNI))
+    cert = (_nowy_certyfikat(nazwa, nazwa, klucz.public_key(), _teraz() + datetime.timedelta(days=WAZNOSC_CA_DNI))
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, crl_sign=True,
-                                         content_commitment=False, key_encipherment=False,
-                                         data_encipherment=False, key_agreement=False,
-                                         encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(_uzycie_klucza(key_cert_sign=True, crl_sign=True), critical=True)
             .add_extension(ograniczenia, critical=True)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(klucz.public_key()), critical=False)
             .sign(klucz, hashes.SHA256()))
-    _zapisz(os.path.join(katalog, "ca.key"), _klucz_pem(klucz))
-    _zapisz(os.path.join(katalog, "ca.crt"), cert.public_bytes(serialization.Encoding.PEM))
+    _zapisz(os.path.join(katalog, PLIK_CA_KLUCZ), _klucz_pem(klucz))
+    _zapisz(os.path.join(katalog, PLIK_CA_CERT), _cert_pem(cert))
     return klucz, cert
 
 
 def utworz_certyfikat_serwera(katalog, ca_klucz, ca_cert, ips, hosty):
     klucz = ec.generate_private_key(ec.SECP256R1())
-    teraz = _teraz()
+    temat = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – serwer")])
     san = [x509.IPAddress(ipaddress.ip_address(ip)) for ip in ips] + [x509.DNSName(h) for h in hosty]
-    cert = (x509.CertificateBuilder()
-            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – serwer")]))
-            .issuer_name(ca_cert.subject)
-            .public_key(klucz.public_key())
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(teraz - datetime.timedelta(days=1))
-            .not_valid_after(min(teraz + datetime.timedelta(days=WAZNOSC_SERWERA_DNI),
-                                 ca_cert.not_valid_after_utc))
+    wazny_do = min(_teraz() + datetime.timedelta(days=WAZNOSC_SERWERA_DNI), ca_cert.not_valid_after_utc)
+    cert = (_nowy_certyfikat(temat, ca_cert.subject, klucz.public_key(), wazny_do)
             .add_extension(x509.SubjectAlternativeName(san), critical=False)
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-            .add_extension(x509.KeyUsage(digital_signature=True, key_encipherment=False, key_cert_sign=False,
-                                         crl_sign=False, content_commitment=False, data_encipherment=False,
-                                         key_agreement=False, encipher_only=False, decipher_only=False),
-                           critical=True)
+            .add_extension(_uzycie_klucza(), critical=True)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(klucz.public_key()), critical=False)
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_klucz.public_key()),
                            critical=False)
             .sign(ca_klucz, hashes.SHA256()))
-    _zapisz(os.path.join(katalog, "serwer.key"), _klucz_pem(klucz))
+    _zapisz(os.path.join(katalog, PLIK_SERWERA_KLUCZ), _klucz_pem(klucz))
     # łańcuch: certyfikat serwera + urząd (tablet dostaje oba)
-    _zapisz(os.path.join(katalog, "serwer.crt"), cert.public_bytes(serialization.Encoding.PEM) +
-            ca_cert.public_bytes(serialization.Encoding.PEM))
+    _zapisz(os.path.join(katalog, PLIK_SERWERA_CERT), _cert_pem(cert) + _cert_pem(ca_cert))
     return cert
 
 
 def _wczytaj_cert(sciezka):
     with open(sciezka, "rb") as f:
         return x509.load_pem_x509_certificate(f.read())
+
+
+def _konczy_sie(cert):
+    """Czy certyfikat trzeba już odnowić."""
+    return cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI)
 
 
 def _objete_urzedem(ca_cert, host):
@@ -160,23 +177,19 @@ def _objete_urzedem(ca_cert, host):
 def przygotuj(katalog, ips=None, hosty=None):
     """Zapewnia urząd i aktualny certyfikat serwera. Zwraca słownik ze ścieżkami i informacjami."""
     os.makedirs(katalog, exist_ok=True)
-    sieci = [ipaddress.ip_network(n) for n in SIECI_DOMOWE]
-    ips = sorted(ip for ip in (ips or adresy_ip()) if any(ipaddress.ip_address(ip) in s for s in sieci))
+    ips = _tylko_domowe(ips or adresy_ip())
     hosty = sorted(hosty or nazwy_hosta())
-    p_ca_key, p_ca_crt = os.path.join(katalog, "ca.key"), os.path.join(katalog, "ca.crt")
-    p_key, p_crt = os.path.join(katalog, "serwer.key"), os.path.join(katalog, "serwer.crt")
+    p_ca_key, p_ca_crt = os.path.join(katalog, PLIK_CA_KLUCZ), os.path.join(katalog, PLIK_CA_CERT)
+    p_key, p_crt = os.path.join(katalog, PLIK_SERWERA_KLUCZ), os.path.join(katalog, PLIK_SERWERA_CERT)
 
-    nowy_ca = False
+    nowy_ca = True
     if os.path.exists(p_ca_key) and os.path.exists(p_ca_crt):
         with open(p_ca_key, "rb") as f:
             ca_klucz = serialization.load_pem_private_key(f.read(), password=None)
         ca_cert = _wczytaj_cert(p_ca_crt)
-        if ca_cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI):
-            ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
-            nowy_ca = True
-    else:
+        nowy_ca = _konczy_sie(ca_cert)
+    if nowy_ca:
         ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
-        nowy_ca = True
     hosty = [h for h in hosty if _objete_urzedem(ca_cert, h)]
 
     odnow = nowy_ca or not (os.path.exists(p_key) and os.path.exists(p_crt))
@@ -190,7 +203,7 @@ def przygotuj(katalog, ips=None, hosty=None):
             stare_ip, stare_dns = set(), set()
         odnow = (not set(ips) <= stare_ip or not set(hosty) <= stare_dns
                  or not all(_objete_urzedem(ca_cert, h) for h in stare_dns)
-                 or cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI)
+                 or _konczy_sie(cert)
                  or cert.issuer != ca_cert.subject)
     if odnow:
         wszystkie_ip = sorted(set(ips))
@@ -200,6 +213,6 @@ def przygotuj(katalog, ips=None, hosty=None):
         "cert": p_crt, "klucz": p_key, "ca": p_ca_crt,
         "ca_der": ca_cert.public_bytes(serialization.Encoding.DER),
         "odcisk": ca_cert.fingerprint(hashes.SHA256()).hex(":").upper(),
-        "ca_wazny_do": ca_cert.not_valid_after_utc.strftime("%Y-%m-%d"),
+        "ca_wazny_do": ca_cert.not_valid_after_utc.strftime(Format.DATA),
         "ips": ips, "hosty": hosty, "nowy_ca": nowy_ca, "odnowiony": odnow,
     }

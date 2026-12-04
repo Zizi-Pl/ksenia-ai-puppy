@@ -2,12 +2,11 @@
 """Testy funkcji używanych przez ikonkę w zasobniku: przerwa rodzica, strona QR, ikonki, stan."""
 import os
 import sys
-import tempfile
 import time
 import unittest
 
-os.environ.setdefault("KSENIA_DANE", tempfile.mkdtemp(prefix="ksenia_test_"))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import isolation  # noqa: E402,F401  (must precede ksenia_serwer)
 import ksenia_serwer as ks  # noqa: E402
 import zasobnik  # noqa: E402
 
