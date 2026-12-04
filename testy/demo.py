@@ -29,5 +29,5 @@ def udawany_claude(system, wiadomosci, model, klucz):
 
 ks.zapytaj_claude = udawany_claude
 ks.USTAWIENIA.update({"anthropic_klucz": "demo", "port": int(os.environ.get("KSENIA_PORT", "8799")),
-                      "godzina_od": "00:00", "godzina_do": "00:00"})
+                      "godzina_od": "00:00", "godzina_do": "00:00", "https": False})
 ks.main()

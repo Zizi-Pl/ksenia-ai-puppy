@@ -70,24 +70,34 @@ class TestSerwer(unittest.TestCase):
         self.tts_wywolania.clear()
 
     # pomocnicze
-    def get(self, sciezka):
-        try:
-            with urllib.request.urlopen(self.url + sciezka, timeout=10) as r:
-                return r.status, r.read(), r.headers
-        except urllib.error.HTTPError as e:
-            return e.code, e.read(), e.headers
-
-    def post(self, sciezka, dane):
-        req = urllib.request.Request(self.url + sciezka, data=json.dumps(dane).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
+    def get(self, sciezka, token=None):
+        req = urllib.request.Request(self.url + sciezka, headers={"X-Token": token} if token else {})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, r.read(), r.headers
         except urllib.error.HTTPError as e:
             return e.code, e.read(), e.headers
 
-    def post_json(self, sciezka, dane):
-        kod, tresc, _ = self.post(sciezka, dane)
+    def zaloguj(self, pin="1234"):
+        ks.USTAWIENIA["pin_rodzica"] = pin
+        kod, d = self.post_json("/api/zaloguj", {"pin": pin})
+        self.assertEqual(kod, 200, d)
+        return d["token"]
+
+    def post(self, sciezka, dane, token=None):
+        nagl = {"Content-Type": "application/json"}
+        if token:
+            nagl["X-Token"] = token
+        req = urllib.request.Request(self.url + sciezka, data=json.dumps(dane).encode("utf-8"),
+                                     headers=nagl, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def post_json(self, sciezka, dane, token=None):
+        kod, tresc, _ = self.post(sciezka, dane, token)
         return kod, json.loads(tresc)
 
     # --- strony i status ---
@@ -252,22 +262,51 @@ class TestSerwer(unittest.TestCase):
 
     # --- ustawienia ---
     def test_ustawienia_pin_i_maski(self):
-        ks.USTAWIENIA["pin_rodzica"] = "1234"
-        kod, tresc, _ = self.get("/api/ustawienia?pin=0000")
-        self.assertEqual(kod, 403)
-        kod, tresc, _ = self.get("/api/ustawienia?pin=1234")
+        tok = self.zaloguj()
+        self.assertEqual(self.get("/api/ustawienia")[0], 403)               # bez logowania
+        self.assertEqual(self.get("/api/ustawienia", "zly-token")[0], 403)
+        kod, tresc, _ = self.get("/api/ustawienia", tok)
         d = json.loads(tresc)
         self.assertEqual(d["anthropic_klucz"], ks.MASKA)
+        self.assertEqual(d["pin_rodzica"], ks.MASKA)
         self.assertNotIn(b"sk-test", tresc)
-        kod, d = self.post_json("/api/ustawienia", {"pin": "1234", "anthropic_klucz": ks.MASKA,
+        kod, d = self.post_json("/api/ustawienia", {"anthropic_klucz": ks.MASKA, "pin_rodzica": ks.MASKA,
                                                     "limit_dzienny": "25", "godzina_od": "08:30",
-                                                    "model": "claude-sonnet-5-5"})
+                                                    "model": "claude-sonnet-5-5"}, tok)
         self.assertEqual(kod, 200, d)
         self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-test")
+        self.assertEqual(ks.USTAWIENIA["pin_rodzica"], "1234")
         self.assertEqual(ks.USTAWIENIA["limit_dzienny"], 25)
         self.assertEqual(ks.USTAWIENIA["model"], "claude-sonnet-5-5")
-        kod, d = self.post_json("/api/ustawienia", {"pin": "1234", "godzina_do": "dwudziesta"})
-        self.assertEqual(kod, 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"godzina_do": "dwudziesta"}, tok)[0], 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"pin_rodzica": "12"}, tok)[0], 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"limit_dzienny": "5"})[0], 403)
+
+    def test_pierwszy_pin(self):
+        ks.USTAWIENIA["pin_rodzica"] = ""
+        kod, d = self.post_json("/api/zaloguj", {"pin": ""})
+        self.assertTrue(d.get("ustaw_pin"))
+        self.assertEqual(self.post_json("/api/ustaw_pin", {"pin": "abc"})[0], 400)
+        kod, d = self.post_json("/api/ustaw_pin", {"pin": "2468"})
+        self.assertEqual(kod, 200)
+        self.assertEqual(self.get("/api/ustawienia", d["token"])[0], 200)
+        self.assertEqual(self.post_json("/api/ustaw_pin", {"pin": "1111"})[0], 403)   # drugi raz nie wolno
+        self.assertEqual(ks.USTAWIENIA["pin_rodzica"], "2468")
+
+    def test_blokada_po_zlych_pinach(self):
+        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        ks._proby_pin.clear()
+        for _ in range(5):
+            self.assertEqual(self.post_json("/api/zaloguj", {"pin": "0000"})[0], 403)
+        kod, d = self.post_json("/api/zaloguj", {"pin": "1234"})             # nawet dobry PIN czeka
+        self.assertEqual(kod, 429)
+        ks._proby_pin.clear()
+        self.assertEqual(self.post_json("/api/zaloguj", {"pin": "1234"})[0], 200)
+
+    def test_wyloguj(self):
+        tok = self.zaloguj()
+        self.assertEqual(self.post_json("/api/wyloguj", {}, tok)[0], 200)
+        self.assertEqual(self.get("/api/ustawienia", tok)[0], 403)
 
     # --- mówienie (Azure STT przez serwer) ---
     def _wav(self, sekundy=1.0):
@@ -315,10 +354,9 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(d["stt"], "przegladarka")
         self.assertTrue(d["stt_azure"])
         self.assertTrue(d["zywa_rozmowa"])
-        ks.USTAWIENIA["pin_rodzica"] = "1"
-        self.assertEqual(self.post_json("/api/ustawienia", {"pin": "1", "stt": "google"})[0], 400)
-        self.assertEqual(self.post_json("/api/ustawienia", {"pin": "1", "stt": "azure",
-                                                            "zywa_rozmowa": False})[0], 200)
+        tok = self.zaloguj()
+        self.assertEqual(self.post_json("/api/ustawienia", {"stt": "google"}, tok)[0], 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"stt": "azure", "zywa_rozmowa": False}, tok)[0], 200)
         self.assertEqual(ks.USTAWIENIA["stt"], "azure")
         self.assertFalse(ks.USTAWIENIA["zywa_rozmowa"])
 
@@ -327,7 +365,7 @@ class TestSerwer(unittest.TestCase):
 
     def test_zdjecie_do_claude_i_dla_rodzica(self):
         import base64
-        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        tok = self.zaloguj()
         b64 = "data:image/jpeg;base64," + base64.b64encode(self.JPEG).decode()
         kod, d = self.post_json("/api/rozmowa", {"zdjecie": b64})
         self.assertEqual(kod, 200, d)
@@ -337,14 +375,20 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(base64.b64decode(tresc[0]["source"]["data"]), self.JPEG)
         self.assertEqual(tresc[1], {"type": "text", "text": "Co to jest?"})
         # zdjęcie zapisane i widoczne dla rodzica przy rozmowie
-        kod, tresc, _ = self.get("/api/rozmowy?pin=1234")
+        kod, tresc, _ = self.get("/api/rozmowy", tok)
         wpis = [w for w in json.loads(tresc) if w["rola"] == "dziecko"][0]
         self.assertEqual(wpis["tryb"], "zdjecie")
         self.assertTrue(wpis["zdjecie"].endswith(".jpg"))
         self.assertTrue(os.path.isfile(os.path.join(ks.DATA_DIR, "zdjecia", wpis["zdjecie"])))
-        kod, jpg, nagl = self.get("/api/zdjecie?pin=1234&plik=" + wpis["zdjecie"])
+        # obrazek w panelu: token w adresie (znacznik <img> nie wysyła nagłówków)
+        kod, jpg, nagl = self.get("/api/zdjecie?t=%s&plik=%s" % (tok, wpis["zdjecie"]))
         self.assertEqual((kod, jpg, nagl["Content-Type"]), (200, self.JPEG, "image/jpeg"))
-        self.assertEqual(self.get("/api/zdjecie?pin=0&plik=" + wpis["zdjecie"])[0], 403)
+        self.assertEqual(self.get("/api/zdjecie?t=zly&plik=" + wpis["zdjecie"])[0], 403)
+        # eksport zawiera zdjęcie wbudowane w plik
+        kod, html, nagl = self.get("/api/eksport", tok)
+        self.assertEqual(kod, 200)
+        self.assertIn("attachment", nagl["Content-Disposition"])
+        self.assertIn(base64.b64encode(self.JPEG), html)
         # w kolejnym pytaniu zdjęcie nie jest wysyłane drugi raz
         self.post_json("/api/rozmowa", {"tekst": "Czy to kot?"})
         hist = self.claude.wywolania[1]["wiadomosci"]
@@ -366,17 +410,59 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(self.claude.wywolania, [])
 
     def test_zdjecie_bez_wychodzenia_z_folderu(self):
-        ks.USTAWIENIA["pin_rodzica"] = "1"
+        tok = self.zaloguj()
         for zla in ("../ustawienia.json", "..\\ksenia.db", "C:/Windows/win.ini", "../../ksenia_serwer.py"):
-            self.assertEqual(self.get("/api/zdjecie?pin=1&plik=" + urllib.request.quote(zla))[0], 404, zla)
+            self.assertEqual(self.get("/api/zdjecie?plik=" + urllib.request.quote(zla), tok)[0], 404, zla)
 
     def test_rozmowy_dla_rodzica(self):
-        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        tok = self.zaloguj()
         self.post_json("/api/rozmowa", {"tekst": "Ile to siedem razy osiem?"})
-        kod, tresc, _ = self.get("/api/rozmowy?pin=1234")
+        kod, tresc, _ = self.get("/api/rozmowy", tok)
         d = json.loads(tresc)
-        self.assertEqual([w["rola"] for w in d], ["ksenia", "dziecko"])
-        self.assertEqual(self.get("/api/rozmowy?pin=1")[0], 403)
+        self.assertEqual([w["rola"] for w in d], ["dziecko", "ksenia"])
+        self.assertEqual(self.get("/api/rozmowy")[0], 403)
+
+    def test_dni_i_rozmowy_dnia(self):
+        tok = self.zaloguj()
+        wczoraj = time.time() - 86400
+        ks.rozmowa("Wczorajsze", teraz=wczoraj)
+        self.post_json("/api/rozmowa", {"tekst": "Dzisiejsze"})
+        kod, tresc, _ = self.get("/api/dni", tok)
+        dni = json.loads(tresc)
+        self.assertEqual([d["dzien"] for d in dni], [time.strftime("%Y-%m-%d"),
+                                                     time.strftime("%Y-%m-%d", time.localtime(wczoraj))])
+        self.assertEqual(dni[0]["wiadomosci"], 1)
+        kod, tresc, _ = self.get("/api/rozmowy?dzien=" + dni[1]["dzien"], tok)
+        self.assertEqual([w["tekst"] for w in json.loads(tresc)][0], "Wczorajsze")
+        kod, html, _ = self.get("/api/eksport?od=%s&do=%s" % (dni[0]["dzien"], dni[0]["dzien"]), tok)
+        self.assertIn("Dzisiejsze".encode(), html)
+        self.assertNotIn("Wczorajsze".encode(), html)
+
+    def test_eksport_ucieka_html(self):
+        tok = self.zaloguj()
+        self.post_json("/api/rozmowa", {"tekst": "<script>alert(1)</script>"})
+        kod, html, _ = self.get("/api/eksport", tok)
+        self.assertNotIn(b"<script>alert", html)
+        self.assertIn(b"&lt;script&gt;", html)
+
+    def test_zuzycie(self):
+        tok = self.zaloguj()
+        self.post_json("/api/rozmowa", {"tekst": "Cześć"})
+        self.post("/api/tts", {"tekst": "Liczę znaki %f" % time.time(), "glos": "azure:pl-PL-ZofiaNeural"})
+        kod, tresc, _ = self.get("/api/zuzycie", tok)
+        d = json.loads(tresc)
+        self.assertEqual((d["claude_we"], d["claude_wy"]), (120, 30))
+        self.assertGreater(d["tts_azure_znaki"], 10)
+        self.assertEqual(d["tts_azure_limit"], 500000)
+        self.assertAlmostEqual(d["claude_koszt_usd"], 120 / 1e6 * 0.10 + 30 / 1e6 * 0.50, places=6)
+
+    def test_odblokuj_przerwe(self):
+        tok = self.zaloguj()
+        ks.stan_zapisz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": time.time() + 600})
+        self.assertFalse(ks.sprawdz_dostepnosc()["dostepna"])
+        self.assertEqual(self.post_json("/api/odblokuj", {})[0], 403)
+        kod, d = self.post_json("/api/odblokuj", {}, tok)
+        self.assertTrue(d["stan"]["dostepna"])
 
 
 class TestPrawdziwyClaudeBezSieci(unittest.TestCase):

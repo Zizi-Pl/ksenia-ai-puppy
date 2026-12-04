@@ -12,8 +12,10 @@ Działa jako jeden przenośny plik .exe. Wszystkie dane trzyma w folderze
 Do testów folder danych można wskazać zmienną środowiskową KSENIA_DANE.
 """
 import hashlib
+import hmac
 import json
 import os
+import secrets
 import socket
 import sqlite3
 import sys
@@ -706,6 +708,162 @@ def status_dla_tabletu():
     return s
 
 
+# --- panel rodzica: logowanie PIN-em ----------------------------------------
+TOKENY = {}                 # token → ważny do (czas); tylko w pamięci, restart wylogowuje
+TOKEN_WAZNY_S = 12 * 3600
+_proby_pin = {}             # ip → [liczba złych prób, zablokowany do]
+
+
+def pin_poprawny(pin):
+    return pin.isdigit() and 4 <= len(pin) <= 8
+
+
+def nowy_token():
+    teraz = time.time()
+    for t, do in list(TOKENY.items()):
+        if do < teraz:
+            TOKENY.pop(t, None)
+    t = secrets.token_urlsafe(24)
+    TOKENY[t] = teraz + TOKEN_WAZNY_S
+    return t
+
+
+def token_wazny(t):
+    return bool(t) and TOKENY.get(t, 0) > time.time()
+
+
+def blokada_pin(ip):
+    """Ile sekund jeszcze trwa blokada po złych próbach PIN-u (0 = brak blokady)."""
+    _, do = _proby_pin.get(ip, (0, 0))
+    return max(0, int(do - time.time() + 0.999))
+
+
+def zla_proba_pin(ip):
+    n, _ = _proby_pin.get(ip, (0, 0))
+    n += 1
+    # po 5 złych próbach 1 minuta przerwy, potem coraz dłużej (do 15 minut)
+    do = time.time() + min(900, 60 * 2 ** (n - 5)) if n >= 5 else 0
+    _proby_pin[ip] = (n, do)
+
+
+def dobra_proba_pin(ip):
+    _proby_pin.pop(ip, None)
+
+
+# --- panel rodzica: rozmowy, zużycie, eksport --------------------------------
+def dni_rozmow():
+    with db() as con:
+        wiersze = con.execute(
+            "SELECT dzien, SUM(rola IN ('dziecko','notatka')), SUM(zdjecie IS NOT NULL), COUNT(DISTINCT sesja_id), "
+            "MIN(substr(czas,12,5)), MAX(substr(czas,12,5)) FROM wiadomosci GROUP BY dzien ORDER BY dzien DESC"
+        ).fetchall()
+    return [{"dzien": d, "wiadomosci": w or 0, "zdjecia": z or 0, "rozmowy": s, "od": a, "do": b}
+            for d, w, z, s, a, b in wiersze]
+
+
+def rozmowy_rodzica(dzien=None, ile=1000, od=None, do=None):
+    """Wiadomości w kolejności czasu (dla dnia albo zakresu dni)."""
+    ile = max(1, min(5000, ile))
+    warunki, arg = [], []
+    if dzien:
+        warunki.append("dzien = ?"); arg.append(dzien)
+    if od:
+        warunki.append("dzien >= ?"); arg.append(od)
+    if do:
+        warunki.append("dzien <= ?"); arg.append(do)
+    sql = ("SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
+           "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(warunki) if warunki else ""))
+    with db() as con:
+        wiersze = con.execute(sql, arg + [ile]).fetchall()[::-1]
+    return [{"id": i, "sesja": s, "czas": c, "rola": r, "tekst": t, "tryb": tr, "emocja": e, "zdjecie": z}
+            for i, s, c, r, t, tr, e, z in wiersze]
+
+
+AZURE_TTS_DARMOWE = 500_000        # znaków miesięcznie w planie F0
+AZURE_STT_DARMOWE_S = 5 * 3600     # sekund miesięcznie w planie F0
+
+
+def raport_zuzycia():
+    miesiac = time.strftime("%Y-%m")
+    u = zuzycie_miesiac(miesiac)
+    cena = next((m["cena"] for m in MODELE if m["id"] == USTAWIENIA.get("model")), MODELE[0]["cena"])
+    with db() as con:
+        po_modelach = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy) FROM wiadomosci "
+                                  "WHERE rola='ksenia' AND substr(dzien,1,7)=? GROUP BY model", (miesiac,)).fetchall()
+        wczesniej = con.execute("SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
+                                "ORDER BY miesiac DESC LIMIT 60", (miesiac,)).fetchall()
+    koszt = 0.0
+    for model, we, wy in po_modelach:
+        c = next((m["cena"] for m in MODELE if m["id"] == model), cena)
+        koszt += (we or 0) / 1e6 * c[0] + (wy or 0) / 1e6 * c[1]
+    poprzednie = {}
+    for m, r, n in wczesniej:
+        poprzednie.setdefault(m, {})[r] = n
+    return {
+        "miesiac": miesiac,
+        "tts_azure_znaki": u.get("tts_azure", 0), "tts_azure_limit": AZURE_TTS_DARMOWE,
+        "tts_eleven_znaki": u.get("tts_eleven", 0),
+        "stt_azure_s": u.get("stt_azure_s", 0), "stt_azure_limit_s": AZURE_STT_DARMOWE_S,
+        "claude_we": u.get("claude_we", 0), "claude_wy": u.get("claude_wy", 0),
+        "claude_koszt_usd": round(koszt, 6),
+        "wiadomosci_dzis": wiadomosci_dzis(), "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
+        "kosteczki": stan_pobierz("kosteczki", 0),
+        "stan": sprawdz_dostepnosc(),
+        "poprzednie": [{"miesiac": m, **v} for m, v in sorted(poprzednie.items(), reverse=True)],
+    }
+
+
+NAZWY_TRYBOW = dict(TRYBY, rozmowa="Rozmowa", zdjecie="Zdjęcie", zagaduje="Ksenia zagaduje")
+
+
+def eksport_html(od=None, do=None):
+    """Jeden plik HTML z rozmowami i zdjęciami (zdjęcia wbudowane), do otwarcia w przeglądarce."""
+    import base64
+    from html import escape as h
+    wiad = rozmowy_rodzica(ile=5000, od=od, do=do)
+    czesci = ["<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'>",
+              "<meta name='viewport' content='width=device-width, initial-scale=1'>",
+              "<title>Ksenia – rozmowy</title><style>",
+              "body{font-family:system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 14px;color:#4a3210;"
+              "background:#fffaf3}h1{font-size:22px}h2{margin:28px 0 8px;font-size:18px;border-bottom:2px solid #f3d6a6}"
+              ".s{color:#a57a45;font-size:12px;margin:14px 0 6px}.m{margin:6px 0;padding:8px 12px;border-radius:14px;"
+              "max-width:85%;width:fit-content}.d{background:#e8f3ff;margin-left:auto}.k{background:#fdf0d8}.n{background:#f3f3f3;"
+              "color:#777;font-style:italic;font-size:13px}.t{font-size:11px;color:#a57a45}"
+              "img{max-width:260px;border-radius:10px;display:block;margin-top:6px}"
+              "</style></head><body>",
+              "<h1>🐾 Ksenia – rozmowy</h1><p class='t'>Wygenerowano %s%s.</p>" % (
+                  time.strftime("%Y-%m-%d %H:%M"),
+                  (" · zakres %s – %s" % (h(od or "początek"), h(do or "dziś"))) if od or do else "")]
+    dzien = sesja = None
+    for w in wiad:
+        if w["czas"][:10] != dzien:
+            dzien = w["czas"][:10]
+            czesci.append("<h2>%s</h2>" % h(dzien))
+            sesja = None
+        if w["sesja"] != sesja:
+            sesja = w["sesja"]
+            czesci.append("<div class='s'>Rozmowa od %s</div>" % h(w["czas"][11:16]))
+        kto = {"dziecko": "d", "ksenia": "k"}.get(w["rola"], "n")
+        etykieta = {"dziecko": "Dziecko", "ksenia": "Ksenia"}.get(w["rola"], "Aplikacja")
+        tryb = NAZWY_TRYBOW.get(w["tryb"]) if w["tryb"] not in (None, "rozmowa") else None
+        tekst = w["tekst"]
+        if w["rola"] == "notatka":
+            tekst = tekst.replace("[Notatka] ", "")
+        blok = "<div class='m %s'><div class='t'>%s · %s%s%s</div>%s" % (
+            kto, etykieta, h(w["czas"][11:16]), (" · " + h(tryb)) if tryb else "",
+            (" · " + h(w["emocja"])) if w.get("emocja") else "", h(tekst))
+        if w["zdjecie"]:
+            p = sciezka_zdjecia(w["zdjecie"])
+            if p:
+                with open(p, "rb") as f:
+                    blok += "<img alt='zdjęcie' src='data:image/jpeg;base64,%s'>" % base64.b64encode(f.read()).decode()
+        czesci.append(blok + "</div>")
+    if not wiad:
+        czesci.append("<p>Brak rozmów w tym okresie.</p>")
+    czesci.append("</body></html>")
+    return "".join(czesci)
+
+
 # --- serwer HTTP -----------------------------------------------------------
 def plik_www(nazwa):
     for baza in (os.path.join(APP_DIR, "www"), os.path.join(RES_DIR, "www")):
@@ -727,8 +885,9 @@ MAKS_ZAPYTANIE_ZDJECIE = 6_000_000
 class Obsluga(BaseHTTPRequestHandler):
     server_version = "Ksenia/" + WERSJA
 
-    def log_message(self, fmt, *args):  # cichszy log – tylko API
-        if "/api/" in (args[0] if args else ""):
+    def log_message(self, fmt, *args):  # cichszy log – tylko API, bez parametrów z adresu (tokeny)
+        if args and isinstance(args[0], str) and "/api/" in args[0]:
+            args = (args[0].split("?")[0] + (" HTTP" if "?" in args[0] else ""),) + args[1:]
             sys.stdout.write("%s  %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
 
     # pomocnicze
@@ -752,9 +911,22 @@ class Obsluga(BaseHTTPRequestHandler):
             raise ValueError("Za duże zapytanie")
         return json.loads(self.rfile.read(n) or b"{}")
 
-    def _pin_ok(self, pin):
-        wymagany = USTAWIENIA.get("pin_rodzica") or ""
-        return not wymagany or str(pin or "") == wymagany
+    # --- dostęp rodzica: PIN → token sesji (PIN nie krąży w adresach ani w logach) ---
+    def _token(self, q=None, dane=None):
+        t = self.headers.get("X-Token") or ""
+        if not t and q:
+            t = q.get("t", [""])[0]
+        if not t and isinstance(dane, dict):
+            t = str(dane.get("token") or "")
+        return t
+
+    def _rodzic(self, q=None, dane=None):
+        """True, gdy zapytanie ma ważny token rodzica. Inaczej wysyła 403 i zwraca False."""
+        if token_wazny(self._token(q, dane)):
+            return True
+        self._wyslij(403, {"blad": "Zaloguj się PIN-em rodzica.", "zaloguj": True,
+                           "ustaw_pin": not USTAWIENIA.get("pin_rodzica")})
+        return False
 
     # GET
     def do_GET(self):
@@ -781,14 +953,13 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._wyslij(200, {"glosy": lista_glosow(), "domyslny": USTAWIENIA.get("glos_domyslny", "")})
         if u.path == "/api/modele":
             return self._wyslij(200, MODELE)
+        if u.path in ("/api/ustawienia", "/api/historia", "/api/rozmowy", "/api/dni", "/api/zuzycie",
+                      "/api/eksport", "/api/zdjecie") and not self._rodzic(q):
+            return
         if u.path == "/api/ustawienia":
-            if not self._pin_ok(q.get("pin", [""])[0]):
-                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
             pokaz = {k: (MASKA if k in TAJNE and v else v) for k, v in USTAWIENIA.items()}
             return self._wyslij(200, pokaz)
         if u.path == "/api/historia":
-            if not self._pin_ok(q.get("pin", [""])[0]):
-                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
             ile = max(1, min(500, int(q.get("ile", ["100"])[0] or 100)))
             with db() as con:
                 wiersze = con.execute("SELECT czas, tekst, glos, z_pamieci FROM historia "
@@ -796,17 +967,19 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._wyslij(200, [{"czas": c, "tekst": t, "glos": g, "z_pamieci": bool(z)}
                                       for c, t, g, z in wiersze])
         if u.path == "/api/rozmowy":
-            if not self._pin_ok(q.get("pin", [""])[0]):
-                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
-            ile = max(1, min(1000, int(q.get("ile", ["200"])[0] or 200)))
-            with db() as con:
-                wiersze = con.execute("SELECT sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci "
-                                      "ORDER BY id DESC LIMIT ?", (ile,)).fetchall()
-            return self._wyslij(200, [{"sesja": s, "czas": c, "rola": r, "tekst": t, "tryb": tr, "emocja": e,
-                                       "zdjecie": z} for s, c, r, t, tr, e, z in wiersze])
+            return self._wyslij(200, rozmowy_rodzica(q.get("dzien", [""])[0] or None,
+                                                     int(q.get("ile", ["1000"])[0] or 1000)))
+        if u.path == "/api/dni":
+            return self._wyslij(200, dni_rozmow())
+        if u.path == "/api/zuzycie":
+            return self._wyslij(200, raport_zuzycia())
+        if u.path == "/api/eksport":
+            od, do = q.get("od", [""])[0], q.get("do", [""])[0]
+            html = eksport_html(od or None, do or None)
+            nazwa = "ksenia-rozmowy-%s.html" % (time.strftime("%Y-%m-%d"))
+            return self._wyslij(200, html, "text/html; charset=utf-8",
+                                {"Content-Disposition": 'attachment; filename="%s"' % nazwa})
         if u.path == "/api/zdjecie":
-            if not self._pin_ok(q.get("pin", [""])[0]):
-                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
             p = sciezka_zdjecia(q.get("plik", [""])[0])
             if not p:
                 return self._wyslij(404, {"blad": "Nie ma takiego zdjęcia."})
@@ -907,9 +1080,46 @@ class Obsluga(BaseHTTPRequestHandler):
             zakoncz_sesje()
             return self._wyslij(200, {"ok": True})
 
-        if u.path == "/api/ustawienia":
-            if not self._pin_ok(dane.get("pin")):
+        if u.path == "/api/zaloguj":
+            ip = self.client_address[0]
+            czekaj = blokada_pin(ip)
+            if czekaj:
+                return self._wyslij(429, {"blad": "Za dużo błędnych prób. Spróbuj za %d s." % czekaj})
+            if not USTAWIENIA.get("pin_rodzica"):
+                return self._wyslij(403, {"blad": "Najpierw ustaw PIN rodzica.", "ustaw_pin": True})
+            if not hmac.compare_digest(str(dane.get("pin") or ""), str(USTAWIENIA["pin_rodzica"])):
+                zla_proba_pin(ip)
                 return self._wyslij(403, {"blad": "Zły PIN rodzica."})
+            dobra_proba_pin(ip)
+            return self._wyslij(200, {"token": nowy_token()})
+
+        if u.path == "/api/ustaw_pin":
+            # tylko przy pierwszym uruchomieniu, gdy PIN-u jeszcze nie ma
+            if USTAWIENIA.get("pin_rodzica"):
+                return self._wyslij(403, {"blad": "PIN jest już ustawiony. Zmienisz go po zalogowaniu."})
+            pin = str(dane.get("pin") or "")
+            if not pin_poprawny(pin):
+                return self._wyslij(400, {"blad": "PIN to od 4 do 8 cyfr."})
+            USTAWIENIA["pin_rodzica"] = pin
+            zapisz_ustawienia(USTAWIENIA)
+            return self._wyslij(200, {"token": nowy_token()})
+
+        if u.path in ("/api/ustawienia", "/api/wyczysc_pamiec", "/api/odblokuj", "/api/wyloguj") \
+                and not self._rodzic(dane=dane):
+            return
+
+        if u.path == "/api/wyloguj":
+            TOKENY.pop(self._token(dane=dane), None)
+            return self._wyslij(200, {"ok": True})
+
+        if u.path == "/api/odblokuj":
+            # rodzic kończy wymuszoną przerwę wcześniej
+            stan_zapisz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
+            return self._wyslij(200, {"ok": True, "stan": sprawdz_dostepnosc()})
+
+        if u.path == "/api/ustawienia":
+            if "pin_rodzica" in dane and dane["pin_rodzica"] != MASKA and not pin_poprawny(str(dane["pin_rodzica"])):
+                return self._wyslij(400, {"blad": "PIN to od 4 do 8 cyfr."})
             nowe = dict(USTAWIENIA)
             for k in DOMYSLNE:
                 if k not in dane or k in LICZBOWE and dane[k] in ("", None):
@@ -937,8 +1147,6 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._wyslij(200, {"ok": True})
 
         if u.path == "/api/wyczysc_pamiec":
-            if not self._pin_ok(dane.get("pin")):
-                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
             n = 0
             for f in os.listdir(CACHE_DIR):
                 try:

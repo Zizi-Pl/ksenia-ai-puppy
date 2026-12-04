@@ -95,9 +95,16 @@ Obok exe tworzy się folder `dane`:
 
 Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
 
-## PIN rodzica
+## Panel rodzica (`/ustawienia`)
 
-Na stronie ustawień możesz ustawić PIN. Bez niego nie da się zmienić kluczy ani zobaczyć historii.
+Przy pierwszym wejściu panel prosi o ustawienie PIN-u (4–8 cyfr). Potem bez PIN-u nie da się zobaczyć rozmów ani zmienić ustawień. Po 5 błędnych próbach panel blokuje się na minutę (z każdą kolejną serią dłużej). PIN nie jest przesyłany w adresach stron – po zalogowaniu panel dostaje jednorazowy token ważny 12 godzin.
+
+- **Rozmowy:** lista dni z liczbą wiadomości i zdjęć, a w każdym dniu rozmowy w dymkach (dziecko, Ksenia, gry) ze zdjęciami – dotknij zdjęcia, żeby je powiększyć.
+- **Eksport:** jeden plik HTML z rozmowami z wybranego okresu, ze zdjęciami w środku. Otwiera się w każdej przeglądarce.
+- **Zużycie i limity:** czy Ksenia jest teraz dostępna (z przyciskiem „Zakończ przerwę teraz”), wiadomości dziś, kosteczki, znaki Azure w tym miesiącu na tle darmowych 500 tys., minuty rozpoznawania mowy, tokeny Claude i szacowany koszt, poprzednie miesiące.
+- **Ustawienia:** wszystkie klucze (Anthropic, Azure, ElevenLabs), model, dodatkowe instrukcje dla Kseni, limity, mówienie, domyślny głos, PIN i porty. Klucze są pokazywane jako kropki i nigdy nie trafiają na tablet.
+
+Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pole `"pin_rodzica": ""` i uruchom ponownie – panel poprosi o nowy PIN.
 
 ## Testy i tryb pokazowy (dla programisty)
 
