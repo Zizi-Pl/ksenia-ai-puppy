@@ -71,6 +71,9 @@ DOMYSLNE = {
     "zabawa_max_min": 30,            # ciągła zabawa, potem przerwa (0 = bez limitu)
     "przerwa_min": 30,
     "zagadywanie": True,             # Ksenia sama zagaduje, gdy jest cisza
+    # mówienie do Kseni
+    "stt": "przegladarka",           # 'przegladarka' (Web Speech w Chrome) albo 'azure' (przez serwer)
+    "zywa_rozmowa": True,            # po pytaniu Kseni mikrofon sam słucha odpowiedzi
 }
 TAJNE = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
 MASKA = "••••••••"
@@ -256,6 +259,32 @@ def eleven_tts(tekst, glos, wysokosc, szybkosc):
 
 
 DOSTAWCY = {"azure": azure_tts, "eleven": eleven_tts}
+
+
+def azure_stt(wav):
+    """Rozpoznaje mowę z nagrania WAV (PCM 16 kHz mono). Zwraca rozpoznany tekst ('' gdy cisza)."""
+    klucz, region = USTAWIENIA["azure_klucz"], USTAWIENIA["azure_region"]
+    if not klucz:
+        raise BladGlosu("Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.")
+    req = urllib.request.Request(
+        "https://%s.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
+        "?language=pl-PL&format=simple&profanity=masked" % region,
+        data=wav, method="POST",
+        headers={"Ocp-Apim-Subscription-Key": klucz,
+                 "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
+                 "Accept": "application/json"})
+    odp = json.loads(_http(req, timeout=30) or b"{}")
+    status = odp.get("RecognitionStatus")
+    if status == "Success":
+        return (odp.get("DisplayText") or "").strip()
+    if status in ("NoMatch", "InitialSilenceTimeout", "BabbleTimeout"):
+        return ""
+    raise BladGlosu("Azure nie rozpoznał mowy (%s)." % status)
+
+
+def czas_wav(wav):
+    """Długość nagrania WAV 16 kHz 16 bit mono w sekundach (do licznika zużycia)."""
+    return max(0, len(wav) - 44) / 32000.0
 
 _eleven_cache = {"czas": 0, "lista": []}
 
@@ -625,6 +654,9 @@ def status_dla_tabletu():
         "glosy_w_chmurze": bool(USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]),
         "pin": bool(USTAWIENIA.get("pin_rodzica")),
         "zagadywanie": bool(USTAWIENIA.get("zagadywanie")),
+        "stt": USTAWIENIA.get("stt") or "przegladarka",
+        "stt_azure": bool(USTAWIENIA["azure_klucz"]),
+        "zywa_rozmowa": bool(USTAWIENIA.get("zywa_rozmowa")),
         "kosteczki": stan_pobierz("kosteczki", 0),
         "wiadomosci_dzis": wiadomosci_dzis(),
         "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
@@ -735,6 +767,8 @@ class Obsluga(BaseHTTPRequestHandler):
     # POST
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path == "/api/stt":
+            return self._stt()
         try:
             dane = self._json(MAKS_ZAPYTANIE_ZDJECIE if u.path == "/api/rozmowa" else MAKS_ZAPYTANIE)
             if not isinstance(dane, dict):
@@ -796,8 +830,10 @@ class Obsluga(BaseHTTPRequestHandler):
                         return self._wyslij(400, {"blad": "Pole %s musi być liczbą." % k})
                 if k in ("godzina_od", "godzina_do") and _minuty(v) is None:
                     return self._wyslij(400, {"blad": "Godzinę wpisz jako GG:MM, np. 07:00."})
-                if k == "zagadywanie":
+                if k in ("zagadywanie", "zywa_rozmowa"):
                     v = v in (True, "1", "true", "tak", 1)
+                if k == "stt" and v not in ("przegladarka", "azure"):
+                    return self._wyslij(400, {"blad": "Nieznany sposób rozpoznawania mowy."})
                 nowe[k] = v
             USTAWIENIA.clear(); USTAWIENIA.update(nowe)
             zapisz_ustawienia(USTAWIENIA)
@@ -816,6 +852,27 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._wyslij(200, {"ok": True, "usunieto": n})
 
         self._wyslij(404, {"blad": "Nieznane polecenie."})
+
+    def _stt(self):
+        """Nagranie WAV z tabletu → tekst (Azure). Używane, gdy Chrome nie rozpoznaje mowy sam."""
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 44 or n > MAKS_NAGRANIE:
+            self.rfile.read(min(n, MAKS_NAGRANIE))
+            return self._wyslij(400, {"blad": "Nagranie jest puste albo za długie (najwyżej 30 sekund)."})
+        wav = self.rfile.read(n)
+        if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+            return self._wyslij(400, {"blad": "To nie jest nagranie WAV."})
+        try:
+            tekst = azure_stt(wav)
+        except BladGlosu as e:
+            return self._wyslij(502, {"blad": str(e)})
+        except Exception as e:
+            return self._wyslij(500, {"blad": "Błąd serwera: %s" % e})
+        dolicz_zuzycie("stt_azure_s", round(czas_wav(wav)))
+        return self._wyslij(200, {"tekst": tekst})
+
+
+MAKS_NAGRANIE = 44 + 32000 * 30   # 30 sekund WAV 16 kHz 16 bit mono
 
 
 def adres_lan():

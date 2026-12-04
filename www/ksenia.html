@@ -90,6 +90,12 @@
   .games button.math { background:#eafbe7; color:#256a1c; }
   .games button:active { transform:scale(.95); }
   .games button:disabled, .speak:disabled { opacity:.45; }
+  .mic { width:100%; font:inherit; font-weight:900; font-size:22px; color:#fff; border:none; border-radius:22px;
+         padding:20px 16px; background:linear-gradient(90deg,#ef5f7a,#f07a20); box-shadow:0 6px 16px rgba(239,95,122,.35);
+         touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .mic.on { background:linear-gradient(90deg,#22a06b,#3bb98a); box-shadow:0 0 0 0 rgba(34,160,107,.5); animation: pulse 1.2s infinite; }
+  .mic:disabled { opacity:.45; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(34,160,107,.5)} 70%{box-shadow:0 0 0 18px rgba(34,160,107,0)} 100%{box-shadow:0 0 0 0 rgba(34,160,107,0)} }
   .newchat { align-self:center; font:inherit; font-size:13px; font-weight:800; border:none; background:none; color:#b58a52; }
 
   .controls { margin-top:18px; display:flex; flex-direction:column; gap:14px; }
@@ -257,6 +263,7 @@
   </div>
 
   <div class="controls">
+    <button id="mic" class="mic" style="display:none">🎤 Przytrzymaj i mów</button>
     <div class="row">
       <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
       <button id="talk" class="speak">🗣️ Powiedz to!</button>
@@ -708,8 +715,8 @@ const jumper = document.getElementById('jumper');
 const bonesEl = document.getElementById('bones');
 const gamesBox = document.getElementById('gamesBox');
 const newChat = document.getElementById('newChat');
-const MOODS = ['think', 'wow', 'sad', 'sleep'];
-let moodTimer = null, busy = false, available = true;
+const MOODS = ['think', 'wow', 'sad', 'sleep', 'listen'];
+let moodTimer = null, busy = false, available = true, listenAfter = false;
 
 function setMood(m) {               // m: think | wow | sad | sleep | '' (neutralnie)
   MOODS.forEach(c => svgEl.classList.toggle(c, c === m));
@@ -771,6 +778,7 @@ async function ask(text, tryb) {
     if (d.niedostepna) { setAvailable(d.stan); speak(d.tekst); return; }
     showEmotion(d.emocja);
     if (d.kosteczka) setBones(d.kosteczki, true);
+    listenAfter = !!d.czeka_na_odpowiedz;           // żywa rozmowa: po odpowiedzi posłuchaj dziecka
     speak(d.tekst);
     if (d.stan) setAvailable(d.stan);
   } catch (e) {
@@ -786,7 +794,7 @@ async function ask(text, tryb) {
 }
 
 function onTalk() {
-  if (talking || cloudSrc) { speak(); return; }     // drugi klik zatrzymuje mówienie
+  if (talking || cloudSrc) { listenAfter = false; speak(); return; }     // drugi klik zatrzymuje mówienie
   if (ai.on) ask(txt.value); else speak();
 }
 talkBtn.onclick = onTalk;
@@ -803,7 +811,8 @@ async function loadStatus() {
     const s = await api('/api/status');
     const was = ai.on;
     ai.on = !!s.rozmowa;
-    gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
+    gamesBox.style.display = newChat.style.display = micBtn.style.display = ai.on ? '' : 'none';
+    mic.mode = s.stt || 'przegladarka'; mic.azure = !!s.stt_azure; mic.live = !!s.zywa_rozmowa;
     if (ai.on && !was) {
       txt.placeholder = 'Zapytaj Ksenię o coś…';
       document.getElementById('intro').textContent = 'Zapytaj mnie o coś albo wybierz zabawę. Dotknij mnie, żeby pogłaskać!';
@@ -814,6 +823,181 @@ async function loadStatus() {
     setAvailable(s);
   } catch (e) { /* brak serwera – działa samo powtarzanie */ }
 }
+
+// ===== MÓWIENIE DO KSENI: „Przytrzymaj i mów” i żywa rozmowa =====
+const micBtn = document.getElementById('mic');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = { mode: 'przegladarka', azure: false, live: true, on: false, auto: false, text: '',
+              rec: null, rc: null, stream: null, chunks: [], rate: 48000, started: 0, timer: null };
+const MIC_LABEL = '🎤 Przytrzymaj i mów';
+const BYE = /^\s*(pa+|pa pa|papa|do widzenia|dobranoc|koniec|na razie)(?=[\s,.!?]|$)|pa,?\s+ksenio/i;
+
+function sttKind() {
+  if (mic.mode === 'azure' && mic.azure) return 'azure';
+  if (SR) return 'web';
+  return mic.azure ? 'azure' : null;
+}
+
+function micProblem() {
+  if (!window.isSecureContext) return 'Mikrofon działa tylko przez bezpieczne połączenie (https). Poproś rodzica o włączenie HTTPS.';
+  if (!sttKind()) return 'Ten tablet nie rozpoznaje mowy. Rodzic może włączyć rozpoznawanie Azure w ustawieniach.';
+  return '';
+}
+
+function micUi(on) {
+  mic.on = on;
+  micBtn.classList.toggle('on', on);
+  micBtn.textContent = on ? (mic.auto ? '👂 Słucham… powiedz coś!' : '👂 Słucham… puść, gdy skończysz') : MIC_LABEL;
+  if (on) { clearTimeout(moodTimer); setMood('listen'); }
+  else if (svgEl.classList.contains('listen')) setMood('');
+}
+
+async function micStart(auto) {
+  if (mic.on || busy || !available) return;
+  const p = micProblem();
+  if (p) { if (!auto) { say('Hau! Nie słyszę cię… 🙉'); showStatus(p); } return; }
+  if (synth) synth.cancel(); stopCloud(); if (talking) stopTalking();
+  mic.auto = auto; mic.text = ''; mic.started = Date.now();
+  micUi(true);
+  say(auto ? 'Słucham cię! 👂' : 'Słucham… 👂');
+  try {
+    if (sttKind() === 'web') webStart(); else await azureStart();
+  } catch (e) {
+    micUi(false);
+    say('Hau! Nie słyszę cię… 🙉');
+    showStatus(e.name === 'NotAllowedError' ? 'Zezwól Chrome na używanie mikrofonu (ikonka kłódki przy adresie).' : 'Mikrofon: ' + e.message);
+  }
+}
+
+function micStop() {
+  if (!mic.on) return;
+  if (!mic.auto && Date.now() - mic.started < 400) {          // tylko stuknięcie – podpowiedz
+    micCancel(); say('Przytrzymaj przycisk i mów, a potem puść! 🎤'); return;
+  }
+  if (mic.rec) { try { mic.rec.stop(); } catch (e) {} }        // wynik przyjdzie w onend
+  else if (mic.rc) azureFinish();
+}
+
+function micCancel() {
+  if (mic.rec) { const r = mic.rec; mic.rec = null; r.onend = null; try { r.abort(); } catch (e) {} }
+  azureClose();
+  micUi(false);
+}
+
+function micDone(text) {
+  micUi(false);
+  text = (text || '').trim();
+  if (!text) { if (!mic.auto) say('Nic nie usłyszałam. Spróbuj jeszcze raz! 🐾'); else say('Hau! Jak zechcesz pogadać, przytrzymaj mikrofon. 🐶'); return; }
+  if (BYE.test(text)) { listenAfter = false; say(text); setTimeout(() => speak('Pa pa! Hau! Do zobaczenia! 🐾'), 300); return; }
+  showStatus('');
+  ask(text);
+}
+
+// --- rozpoznawanie w Chrome (Web Speech API) ---
+function webStart() {
+  const r = new SR();
+  r.lang = 'pl-PL'; r.interimResults = true; r.maxAlternatives = 1;
+  r.continuous = !mic.auto;            // przy przytrzymaniu słucha do puszczenia przycisku
+  let finals = '';
+  r.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finals += e.results[i][0].transcript + ' ';
+      else interim += e.results[i][0].transcript;
+    }
+    mic.text = finals;
+    const shown = (finals + interim).trim();
+    if (shown) say('👂 ' + shown);
+  };
+  r.onerror = e => {
+    if (e.error === 'not-allowed') showStatus('Zezwól Chrome na używanie mikrofonu (ikonka kłódki przy adresie).');
+    else if ((e.error === 'network' || e.error === 'service-not-allowed' || e.error === 'language-not-supported') && mic.azure) {
+      mic.mode = 'azure';              // rozpoznawanie Google nie działa – następnym razem przez serwer
+      showStatus('Rozpoznawanie mowy w Chrome nie działa, przełączam na Azure. Przytrzymaj mikrofon jeszcze raz.');
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') showStatus('Mikrofon: ' + e.error);
+  };
+  r.onend = () => { mic.rec = null; micDone(mic.text); };
+  mic.rec = r;
+  r.start();
+  if (mic.auto) mic.timer = setTimeout(() => { if (mic.rec === r) { try { r.stop(); } catch (e) {} } }, 9000);
+}
+
+// --- nagrywanie dla Azure (przez serwer): PCM → WAV 16 kHz ---
+async function azureStart() {
+  mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC(); mic.rc = ctx; mic.rate = ctx.sampleRate; mic.chunks = [];
+  const src = ctx.createMediaStreamSource(mic.stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  let heard = false, quietSince = Date.now();
+  proc.onaudioprocess = e => {
+    const d = e.inputBuffer.getChannelData(0);
+    mic.chunks.push(new Float32Array(d));
+    let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * d[i];
+    const loud = Math.sqrt(s / (d.length / 4)) > 0.02;
+    if (loud) { heard = true; quietSince = Date.now(); }
+    const t = Date.now() - mic.started;
+    if (t > 25000) azureFinish();                                  // najwyżej 25 sekund
+    else if (mic.auto && ((heard && Date.now() - quietSince > 1300) || (!heard && t > 8000))) azureFinish();
+  };
+  src.connect(proc); proc.connect(ctx.destination);
+}
+
+function azureClose() {
+  if (mic.stream) { mic.stream.getTracks().forEach(t => t.stop()); mic.stream = null; }
+  if (mic.rc) { const c = mic.rc; mic.rc = null; c.close().catch(() => {}); }
+}
+
+async function azureFinish() {
+  if (!mic.rc) return;
+  const chunks = mic.chunks, rate = mic.rate;
+  mic.chunks = [];
+  azureClose();
+  micBtn.textContent = '💭 Rozpoznaję…';
+  const total = chunks.reduce((a, c) => a + c.length, 0);
+  if (total < rate * 0.3) { micDone(''); return; }
+  try {
+    const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav16k(chunks, rate) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.blad || 'Błąd ' + r.status);
+    micDone(d.tekst);
+  } catch (e) { micUi(false); say('Hau! Nie zrozumiałam… 🙉'); showStatus(e.message); }
+}
+
+function wav16k(chunks, rate) {
+  const len = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(len);
+  let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+  const ratio = rate / 16000, n = Math.floor(len / ratio);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = a; j < b; j++) sum += all[j];
+    const x = Math.max(-1, Math.min(1, sum / Math.max(1, b - a)));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+micBtn.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); listenAfter = false;
+  if (mic.on && mic.auto) { clearTimeout(mic.timer); micCancel(); }
+  micBtn.setPointerCapture?.(e.pointerId); micStart(false); });
+['pointerup', 'pointercancel'].forEach(ev => micBtn.addEventListener(ev, () => { if (!mic.auto) micStop(); }));
+micBtn.addEventListener('contextmenu', e => e.preventDefault());
+
+// po skończonej wypowiedzi Kseni: jeśli zadała pytanie, sama nasłuchuje odpowiedzi
+const stopTalkingBase = stopTalking;
+stopTalking = function () {
+  stopTalkingBase();
+  if (listenAfter && mic.live && ai.on && available && !busy && !micProblem()) {
+    listenAfter = false;
+    setTimeout(() => { if (!talking && !cloudSrc) micStart(true); }, 450);
+  }
+};
 
 // co minutę: jeśli ekran Kseni jest widoczny, melduj obecność (liczy się do czasu zabawy)
 setInterval(async () => {

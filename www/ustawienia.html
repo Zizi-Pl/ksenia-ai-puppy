@@ -78,6 +78,17 @@
     </section>
 
     <section>
+      <h2>🎤 Mówienie do Kseni</h2>
+      <label for="stt">Rozpoznawanie mowy</label>
+      <select id="stt">
+        <option value="przegladarka">Chrome na tablecie (darmowe, nagranie trafia do Google)</option>
+        <option value="azure">Azure przez serwer (używa klucza Azure, 5 godzin miesięcznie za darmo)</option>
+      </select>
+      <div class="hint">Gdy rozpoznawanie w Chrome nie zadziała, Ksenia sama przełączy się na Azure (jeśli jest klucz).</div>
+      <label class="chk"><input id="zywa_rozmowa" type="checkbox"> Żywa rozmowa: po pytaniu Ksenia sama słucha odpowiedzi</label>
+    </section>
+
+    <section>
       <h2>☁️ Azure (Microsoft) – polskie głosy</h2>
       <label for="azure_klucz">Klucz</label>
       <input id="azure_klucz" type="password" autocomplete="off">
@@ -123,7 +134,7 @@
 
 <script>
 const F = ['anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
-           'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min',
+           'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port'];
 let pin = '';
 const $ = id => document.getElementById(id);
@@ -146,6 +157,7 @@ async function load() {
     if (u.model && !modele.some(m => m.id === u.model)) ms.add(new Option(u.model, u.model));
     F.forEach(k => $(k).value = Array.isArray(u[k]) ? u[k].join(', ') : (u[k] ?? ''));
     $('zagadywanie').checked = !!u.zagadywanie;
+    $('zywa_rozmowa').checked = !!u.zywa_rozmowa;
     $('pinBox').style.display = 'none'; $('panel').style.display = 'block';
     const g = await api('/api/glosy');
     const sel = $('glos_domyslny');
@@ -173,6 +185,7 @@ $('save').onclick = async () => {
   const body = {}; F.forEach(k => body[k] = $(k).value.trim());
   body.glos_domyslny = $('glos_domyslny').value;
   body.zagadywanie = $('zagadywanie').checked;
+  body.zywa_rozmowa = $('zywa_rozmowa').checked;
   try {
     await api('/api/ustawienia', body);
     if (body.pin_rodzica && !body.pin_rodzica.startsWith('•')) pin = body.pin_rodzica;

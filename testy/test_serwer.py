@@ -269,6 +269,59 @@ class TestSerwer(unittest.TestCase):
         kod, d = self.post_json("/api/ustawienia", {"pin": "1234", "godzina_do": "dwudziesta"})
         self.assertEqual(kod, 400)
 
+    # --- mówienie (Azure STT przez serwer) ---
+    def _wav(self, sekundy=1.0):
+        import struct
+        dane = b"\x00\x00" * int(16000 * sekundy)
+        return (b"RIFF" + struct.pack("<I", 36 + len(dane)) + b"WAVEfmt " +
+                struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" +
+                struct.pack("<I", len(dane)) + dane)
+
+    def _post_wav(self, dane):
+        req = urllib.request.Request(self.url + "/api/stt", data=dane, method="POST",
+                                     headers={"Content-Type": "audio/wav"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_stt_azure(self):
+        oryg = ks.azure_stt
+        nagrania = []
+        ks.azure_stt = lambda wav: nagrania.append(wav) or "Ile to siedem razy osiem?"
+        try:
+            kod, d = self._post_wav(self._wav(2))
+            self.assertEqual(kod, 200, d)
+            self.assertEqual(d["tekst"], "Ile to siedem razy osiem?")
+            self.assertEqual(len(nagrania), 1)
+            self.assertEqual(ks.zuzycie_miesiac().get("stt_azure_s"), 2)
+            kod, d = self._post_wav(b"to nie jest wav, tylko tekst udajacy nagranie" * 3)
+            self.assertEqual(kod, 400)
+            kod, d = self._post_wav(b"")
+            self.assertEqual(kod, 400)
+        finally:
+            ks.azure_stt = oryg
+
+    def test_stt_bez_klucza(self):
+        ks.USTAWIENIA["azure_klucz"] = ""
+        kod, d = self._post_wav(self._wav(1))
+        self.assertEqual(kod, 502)
+        self.assertIn("Azure", d["blad"])
+
+    def test_status_mowa(self):
+        kod, tresc, _ = self.get("/api/status")
+        d = json.loads(tresc)
+        self.assertEqual(d["stt"], "przegladarka")
+        self.assertTrue(d["stt_azure"])
+        self.assertTrue(d["zywa_rozmowa"])
+        ks.USTAWIENIA["pin_rodzica"] = "1"
+        self.assertEqual(self.post_json("/api/ustawienia", {"pin": "1", "stt": "google"})[0], 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"pin": "1", "stt": "azure",
+                                                            "zywa_rozmowa": False})[0], 200)
+        self.assertEqual(ks.USTAWIENIA["stt"], "azure")
+        self.assertFalse(ks.USTAWIENIA["zywa_rozmowa"])
+
     def test_rozmowy_dla_rodzica(self):
         ks.USTAWIENIA["pin_rodzica"] = "1234"
         self.post_json("/api/rozmowa", {"tekst": "Ile to siedem razy osiem?"})

@@ -20,6 +20,8 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 ## Co potrafi Ksenia
 
 - **Rozmowa:** dziecko pisze pytanie, Ksenia odpowiada krótko i od razu czyta odpowiedź na głos. Uczy, czym jest AI i jak mądrze z niej korzystać, zadaje pytania zwrotne, przyznaje się, gdy czegoś nie wie, nie pyta o dane osobowe, a w trudnych tematach odsyła do rodzica.
+- **Mówienie:** duży przycisk „Przytrzymaj i mów”. Ksenia nadstawia uszy, kiedy słucha. Mowę rozpoznaje Chrome na tablecie (darmowe, nagranie przetwarza Google); w ustawieniach można wybrać rozpoznawanie przez Azure na serwerze, a gdy Chrome zawiedzie, Ksenia sama przełączy się na Azure. Mikrofon działa tylko przez HTTPS (patrz niżej).
+- **Żywa rozmowa:** gdy Ksenia zada pytanie, po swojej odpowiedzi sama słucha kilka sekund, więc dziecko odpowiada bez klikania. „Pa, Ksenio” kończy rozmowę. Można to wyłączyć w ustawieniach.
 - **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
 - **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
 - **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
@@ -57,6 +59,8 @@ Szacunek dla 40 wiadomości dziennie przez cały miesiąc (ok. 1200 wiadomości)
 | Claude Sonnet 5.5 (2 / 10 USD) | to samo | ok. 10 USD |
 | Claude Opus 5.5 (4 / 20 USD) | to samo | ok. 20 USD |
 | Azure TTS, plan F0 | ok. 180 tys. znaków (limit darmowy: 0,5 mln) | 0 zł |
+| Azure rozpoznawanie mowy, plan F0 (tylko gdy włączone) | ok. 1–2 godziny nagrań (limit darmowy: 5 godzin) | 0 zł |
+| Rozpoznawanie mowy w Chrome | – | 0 zł |
 
 Powtarzające się zdania są brane z pamięci nagrań (`cache_glosu`), więc nie zużywają limitu Azure. Zużycie w bieżącym miesiącu serwer liczy w bazie (tabela `zuzycie`).
 
