@@ -574,7 +574,7 @@ def rozmowa(tekst, tryb="rozmowa", zdjecie_b64=None, zdjecie_plik=None, nowa=Fal
     klucz = USTAWIENIA.get("anthropic_klucz") or ""
     if not klucz:
         raise BladRozmowy("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
-    tryb = tryb if tryb in TRYBY or tryb == "zagaduje" else "rozmowa"
+    tryb = tryb if tryb in TRYBY or tryb in ("zagaduje", "zdjecie") else "rozmowa"
     tekst = (tekst or "").strip()[:500]
 
     dost = sprawdz_dostepnosc(teraz, aktywnosc=True)
@@ -639,6 +639,44 @@ def rozmowa(tekst, tryb="rozmowa", zdjecie_b64=None, zdjecie_plik=None, nowa=Fal
     return {"ok": True, "tekst": odp_tekst, "emocja": emocja, "kosteczka": kosteczka,
             "czeka_na_odpowiedz": czeka, "kosteczki": kosteczki, "sesja": sesja,
             "stan": sprawdz_dostepnosc()}
+
+
+ZDJECIA_DIR = os.path.join(DATA_DIR, "zdjecia")
+MAKS_ZDJECIE = 4_000_000
+
+
+def zapisz_zdjecie(b64, teraz=None):
+    """Sprawdza i zapisuje zdjęcie JPEG z tabletu. Zwraca (czysty_base64, ścieżka_względna)."""
+    import base64
+    import binascii
+    if not isinstance(b64, str):
+        raise BladRozmowy("Niepoprawne zdjęcie.")
+    if b64.startswith("data:"):
+        b64 = b64.split(",", 1)[-1]
+    try:
+        dane = base64.b64decode(b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise BladRozmowy("Niepoprawne zdjęcie.")
+    if not dane.startswith(b"\xff\xd8\xff"):
+        raise BladRozmowy("Zdjęcie musi być w formacie JPEG.")
+    if len(dane) > MAKS_ZDJECIE:
+        raise BladRozmowy("Zdjęcie jest za duże.")
+    lt = time.localtime(teraz or time.time())
+    dzien = time.strftime("%Y-%m-%d", lt)
+    nazwa = "%s_%s.jpg" % (time.strftime("%H%M%S", lt), hashlib.sha256(dane).hexdigest()[:8])
+    os.makedirs(os.path.join(ZDJECIA_DIR, dzien), exist_ok=True)
+    with open(os.path.join(ZDJECIA_DIR, dzien, nazwa), "wb") as f:
+        f.write(dane)
+    return base64.b64encode(dane).decode("ascii"), dzien + "/" + nazwa
+
+
+def sciezka_zdjecia(wzgledna):
+    """Bezpieczna ścieżka do zdjęcia w dane/zdjecia (bez wychodzenia poza folder)."""
+    p = os.path.realpath(os.path.join(ZDJECIA_DIR, str(wzgledna or "")))
+    baza = os.path.realpath(ZDJECIA_DIR)
+    if not p.startswith(baza + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
+        return None
+    return p
 
 
 def zakoncz_sesje():
@@ -751,6 +789,14 @@ class Obsluga(BaseHTTPRequestHandler):
                                       "ORDER BY id DESC LIMIT ?", (ile,)).fetchall()
             return self._wyslij(200, [{"sesja": s, "czas": c, "rola": r, "tekst": t, "tryb": tr, "emocja": e,
                                        "zdjecie": z} for s, c, r, t, tr, e, z in wiersze])
+        if u.path == "/api/zdjecie":
+            if not self._pin_ok(q.get("pin", [""])[0]):
+                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
+            p = sciezka_zdjecia(q.get("plik", [""])[0])
+            if not p:
+                return self._wyslij(404, {"blad": "Nie ma takiego zdjęcia."})
+            with open(p, "rb") as f:
+                return self._wyslij(200, f.read(), "image/jpeg")
         nazwa = os.path.basename(u.path)
         if nazwa and plik_www(nazwa):
             return self._plik(nazwa)
@@ -794,7 +840,14 @@ class Obsluga(BaseHTTPRequestHandler):
 
         if u.path == "/api/rozmowa":
             try:
-                wynik = rozmowa(str(dane.get("tekst") or ""), str(dane.get("tryb") or "rozmowa"),
+                b64 = plik = None
+                if dane.get("zdjecie"):
+                    if not sprawdz_dostepnosc()["dostepna"]:
+                        b64 = None              # i tak nie porozmawia – nie zapisuj zdjęcia
+                    else:
+                        b64, plik = zapisz_zdjecie(dane["zdjecie"])
+                tryb = "zdjecie" if plik else str(dane.get("tryb") or "rozmowa")
+                wynik = rozmowa(str(dane.get("tekst") or ""), tryb, zdjecie_b64=b64, zdjecie_plik=plik,
                                 nowa=bool(dane.get("nowa")))
             except BladRozmowy as e:
                 return self._wyslij(502, {"blad": str(e)})

@@ -22,6 +22,7 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 - **Rozmowa:** dziecko pisze pytanie, Ksenia odpowiada krótko i od razu czyta odpowiedź na głos. Uczy, czym jest AI i jak mądrze z niej korzystać, zadaje pytania zwrotne, przyznaje się, gdy czegoś nie wie, nie pyta o dane osobowe, a w trudnych tematach odsyła do rodzica.
 - **Mówienie:** duży przycisk „Przytrzymaj i mów”. Ksenia nadstawia uszy, kiedy słucha. Mowę rozpoznaje Chrome na tablecie (darmowe, nagranie przetwarza Google); w ustawieniach można wybrać rozpoznawanie przez Azure na serwerze, a gdy Chrome zawiedzie, Ksenia sama przełączy się na Azure. Mikrofon działa tylko przez HTTPS (patrz niżej).
 - **Żywa rozmowa:** gdy Ksenia zada pytanie, po swojej odpowiedzi sama słucha kilka sekund, więc dziecko odpowiada bez klikania. „Pa, Ksenio” kończy rozmowę. Można to wyłączyć w ustawieniach.
+- **Zdjęcia:** przycisk „Zrób zdjęcie” otwiera aparat tabletu. Zdjęcie jest zmniejszane na tablecie (do 1024 px) i wysyłane do Claude razem z pytaniem (domyślnie „Co to jest?”; można najpierw wpisać własne). Ksenia najpierw pyta „A jak myślisz, co to jest?”. Zdjęcia zapisują się w `dane/zdjecia/RRRR-MM-DD` i rodzic widzi je przy rozmowie.
 - **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
 - **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
 - **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
@@ -70,6 +71,7 @@ Obok exe tworzy się folder `dane`:
 
 - `ustawienia.json` – klucze, PIN rodzica, model, limity, port, domyślny głos,
 - `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
+- `zdjecia` – zdjęcia pokazane Kseni, w podfolderach z datą,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
 
 Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.

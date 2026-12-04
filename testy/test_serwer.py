@@ -322,6 +322,54 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(ks.USTAWIENIA["stt"], "azure")
         self.assertFalse(ks.USTAWIENIA["zywa_rozmowa"])
 
+    # --- zdjęcia ---
+    JPEG = b"\xff\xd8\xff\xe0" + b"udawany-jpeg" * 50 + b"\xff\xd9"
+
+    def test_zdjecie_do_claude_i_dla_rodzica(self):
+        import base64
+        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        b64 = "data:image/jpeg;base64," + base64.b64encode(self.JPEG).decode()
+        kod, d = self.post_json("/api/rozmowa", {"zdjecie": b64})
+        self.assertEqual(kod, 200, d)
+        tresc = self.claude.wywolania[0]["wiadomosci"][-1]["content"]
+        self.assertEqual(tresc[0]["type"], "image")
+        self.assertEqual(tresc[0]["source"]["media_type"], "image/jpeg")
+        self.assertEqual(base64.b64decode(tresc[0]["source"]["data"]), self.JPEG)
+        self.assertEqual(tresc[1], {"type": "text", "text": "Co to jest?"})
+        # zdjęcie zapisane i widoczne dla rodzica przy rozmowie
+        kod, tresc, _ = self.get("/api/rozmowy?pin=1234")
+        wpis = [w for w in json.loads(tresc) if w["rola"] == "dziecko"][0]
+        self.assertEqual(wpis["tryb"], "zdjecie")
+        self.assertTrue(wpis["zdjecie"].endswith(".jpg"))
+        self.assertTrue(os.path.isfile(os.path.join(TMP, "zdjecia", wpis["zdjecie"])))
+        kod, jpg, nagl = self.get("/api/zdjecie?pin=1234&plik=" + wpis["zdjecie"])
+        self.assertEqual((kod, jpg, nagl["Content-Type"]), (200, self.JPEG, "image/jpeg"))
+        self.assertEqual(self.get("/api/zdjecie?pin=0&plik=" + wpis["zdjecie"])[0], 403)
+        # w kolejnym pytaniu zdjęcie nie jest wysyłane drugi raz
+        self.post_json("/api/rozmowa", {"tekst": "Czy to kot?"})
+        hist = self.claude.wywolania[1]["wiadomosci"]
+        self.assertIsInstance(hist[0]["content"], str)
+        self.assertIn("zdjęcie", hist[0]["content"])
+
+    def test_zdjecie_z_pytaniem(self):
+        import base64
+        self.post_json("/api/rozmowa", {"zdjecie": base64.b64encode(self.JPEG).decode(), "tekst": "Jaki to ptak?"})
+        self.assertEqual(self.claude.wywolania[0]["wiadomosci"][-1]["content"][1]["text"], "Jaki to ptak?")
+
+    def test_zdjecie_zle(self):
+        import base64
+        kod, d = self.post_json("/api/rozmowa", {"zdjecie": base64.b64encode(b"GIF89a....").decode()})
+        self.assertEqual(kod, 502)
+        self.assertIn("JPEG", d["blad"])
+        kod, d = self.post_json("/api/rozmowa", {"zdjecie": "@@@ to nie base64 @@@"})
+        self.assertEqual(kod, 502)
+        self.assertEqual(self.claude.wywolania, [])
+
+    def test_zdjecie_bez_wychodzenia_z_folderu(self):
+        ks.USTAWIENIA["pin_rodzica"] = "1"
+        for zla in ("../ustawienia.json", "..\\ksenia.db", "C:/Windows/win.ini", "../../ksenia_serwer.py"):
+            self.assertEqual(self.get("/api/zdjecie?pin=1&plik=" + urllib.request.quote(zla))[0], 404, zla)
+
     def test_rozmowy_dla_rodzica(self):
         ks.USTAWIENIA["pin_rodzica"] = "1234"
         self.post_json("/api/rozmowa", {"tekst": "Ile to siedem razy osiem?"})

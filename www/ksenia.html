@@ -90,12 +90,21 @@
   .games button.math { background:#eafbe7; color:#256a1c; }
   .games button:active { transform:scale(.95); }
   .games button:disabled, .speak:disabled { opacity:.45; }
-  .mic { width:100%; font:inherit; font-weight:900; font-size:22px; color:#fff; border:none; border-radius:22px;
+  .mic { flex:1; min-width:0; font:inherit; font-weight:900; font-size:22px; color:#fff; border:none; border-radius:22px;
          padding:20px 16px; background:linear-gradient(90deg,#ef5f7a,#f07a20); box-shadow:0 6px 16px rgba(239,95,122,.35);
          touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .mic.on { background:linear-gradient(90deg,#22a06b,#3bb98a); box-shadow:0 0 0 0 rgba(34,160,107,.5); animation: pulse 1.2s infinite; }
   .mic:disabled { opacity:.45; }
   @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(34,160,107,.5)} 70%{box-shadow:0 0 0 18px rgba(34,160,107,0)} 100%{box-shadow:0 0 0 0 rgba(34,160,107,0)} }
+  .photo { flex:0 0 auto; width:110px; font:inherit; font-weight:900; font-size:30px; color:#1e4f86; border:none;
+           border-radius:22px; background:#e8f3ff; box-shadow:0 6px 16px rgba(30,79,134,.15); display:flex;
+           flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  .photo span { font-size:13px; }
+  .photo:active, .mic:active { transform:scale(.97); }
+  .photo:disabled { opacity:.45; }
+  .photoprev { align-self:center; max-width:180px; max-height:140px; border-radius:16px; border:3px solid #f5c97a;
+               box-shadow:0 4px 12px rgba(180,120,50,.2); object-fit:cover; }
+  #bigRow { flex-direction:row !important; }
   .newchat { align-self:center; font:inherit; font-size:13px; font-weight:800; border:none; background:none; color:#b58a52; }
 
   .controls { margin-top:18px; display:flex; flex-direction:column; gap:14px; }
@@ -263,7 +272,12 @@
   </div>
 
   <div class="controls">
-    <button id="mic" class="mic" style="display:none">🎤 Przytrzymaj i mów</button>
+    <div class="row" id="bigRow" style="display:none">
+      <button id="mic" class="mic">🎤 Przytrzymaj i mów</button>
+      <button id="photo" class="photo">📷<span>Zrób zdjęcie</span></button>
+      <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <img id="photoPrev" class="photoprev" alt="Zdjęcie dla Kseni" style="display:none">
     <div class="row">
       <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
       <button id="talk" class="speak">🗣️ Powiedz to!</button>
@@ -761,10 +775,10 @@ async function api(path, body) {
   return d;
 }
 
-async function ask(text, tryb) {
+async function ask(text, tryb, zdjecie) {
   if (busy) return;
   text = (text || '').trim();
-  if (!text && !tryb) { say('Napisz albo powiedz, o co chcesz zapytać! 🐾'); txt.focus(); return; }
+  if (!text && !tryb && !zdjecie) { say('Napisz albo powiedz, o co chcesz zapytać! 🐾'); txt.focus(); return; }
   unlockAudio();                                     // dźwięk musi się odblokować od razu po dotknięciu
   if (synth) synth.cancel(); stopCloud();
   busy = true; setAvailable({ dostepna: available });
@@ -773,7 +787,9 @@ async function ask(text, tryb) {
   setMood('think');
   txt.value = '';
   try {
-    const d = await api('/api/rozmowa', { tekst: text, tryb: tryb || 'rozmowa' });
+    const body = { tekst: text, tryb: tryb || 'rozmowa' };
+    if (zdjecie) body.zdjecie = zdjecie;
+    const d = await api('/api/rozmowa', body);
     setMood('');
     if (d.niedostepna) { setAvailable(d.stan); speak(d.tekst); return; }
     showEmotion(d.emocja);
@@ -811,7 +827,8 @@ async function loadStatus() {
     const s = await api('/api/status');
     const was = ai.on;
     ai.on = !!s.rozmowa;
-    gamesBox.style.display = newChat.style.display = micBtn.style.display = ai.on ? '' : 'none';
+    gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
+    document.getElementById('bigRow').style.display = ai.on ? 'flex' : 'none';
     mic.mode = s.stt || 'przegladarka'; mic.azure = !!s.stt_azure; mic.live = !!s.zywa_rozmowa;
     if (ai.on && !was) {
       txt.placeholder = 'Zapytaj Ksenię o coś…';
@@ -988,6 +1005,45 @@ micBtn.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio();
   micBtn.setPointerCapture?.(e.pointerId); micStart(false); });
 ['pointerup', 'pointercancel'].forEach(ev => micBtn.addEventListener(ev, () => { if (!mic.auto) micStop(); }));
 micBtn.addEventListener('contextmenu', e => e.preventDefault());
+
+// ===== ZDJĘCIE: aparat tabletu → zmniejszenie → Claude =====
+const photoBtn = document.getElementById('photo'), photoInput = document.getElementById('photoInput');
+const photoPrev = document.getElementById('photoPrev');
+photoBtn.onclick = () => {
+  if (busy || !available) { say('Hau! Teraz nie mogę oglądać zdjęć. 🐾'); return; }
+  unlockAudio(); listenAfter = false;
+  if (mic.on) micCancel();
+  photoInput.value = ''; photoInput.click();
+};
+photoInput.onchange = async () => {
+  const f = photoInput.files && photoInput.files[0];
+  if (!f) return;
+  try {
+    say('Ojej, pokaż! 📷');
+    const jpg = await shrinkPhoto(f, 1024, 0.8);
+    photoPrev.src = jpg; photoPrev.style.display = '';
+    const pytanie = txt.value.trim();             // można też najpierw wpisać pytanie do zdjęcia
+    await ask(pytanie || 'Co to jest?', 'zdjecie', jpg.split(',')[1]);
+  } catch (e) { say('Hau! Nie udało się wczytać zdjęcia. 🙉'); showStatus(e.message); }
+  setTimeout(() => { photoPrev.style.display = 'none'; }, 20000);
+};
+
+// zmniejsza zdjęcie do najwyżej `max` pikseli na dłuższym boku (JPEG), zwraca data URL
+async function shrinkPhoto(file, max, quality) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) {
+    img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i);
+      i.onerror = () => bad(new Error('To nie jest zdjęcie')); i.src = URL.createObjectURL(file); });
+  }
+  const w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  if (img.close) img.close();
+  return c.toDataURL('image/jpeg', quality);
+}
 
 // po skończonej wypowiedzi Kseni: jeśli zadała pytanie, sama nasłuchuje odpowiedzi
 const stopTalkingBase = stopTalking;
