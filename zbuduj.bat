@@ -8,7 +8,7 @@ echo.
 echo === Testy serwera (podstawione usługi, bez kluczy) ===
 python -m unittest discover -s testy || (echo Testy nie przeszły – exe nie zostanie zbudowany. & pause & exit /b 1)
 echo.
-python -m PyInstaller --onefile --clean --noconfirm --name Ksenia --icon ikona.ico --add-data "www;www" --collect-submodules anthropic ksenia_serwer.py || (pause & exit /b 1)
+python -m PyInstaller --onefile --clean --noconfirm --name Ksenia --icon ikona.ico --noconsole --add-data "www;www" --add-data "ikona.ico;." --hidden-import zasobnik --hidden-import pystray._win32 --collect-submodules anthropic ksenia_serwer.py || (pause & exit /b 1)
 if not exist Ksenia mkdir Ksenia
 copy /y dist\Ksenia.exe Ksenia\Ksenia.exe >nul
 rmdir /s /q build 2>nul

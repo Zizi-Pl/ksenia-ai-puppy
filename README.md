@@ -17,6 +17,20 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 
 Komputer powinien mieć stały adres IP w sieci domowej (np. ustawiony ręcznie albo zarezerwowany w routerze). Gdy adres się zmieni, Ksenia sama odnowi certyfikat serwera – tabletu nie trzeba ruszać, wystarczy otworzyć nowy adres.
 
+## Ikonka w zasobniku (obok zegara)
+
+Ksenia.exe działa bez okna konsoli – widać ją jako niebieską ikonkę z pieskiem w zasobniku obok zegara (jeśli jej nie widać, kliknij strzałkę ^ przy zegarze). Zamyka się ją tylko z menu tej ikonki. Dwuklik otwiera panel rodzica. Menu (prawy przycisk):
+
+- **Panel rodzica (bez PIN-u)** – na tym komputerze panel otwiera się od razu; tam w Ustawieniach zmienisz też PIN.
+- **Otwórz Ksenię** i **Połącz tablet (kod QR)** – strona z kodami QR: najpierw certyfikat, potem Ksenia.
+- **Stan:** czy Ksenia jest dostępna, czy tablet jest połączony, ile wiadomości dziś.
+- **Przerwa dla dziecka:** 15 min, 30 min, 1 godzina, do jutra albo „Wznów teraz”. W czasie przerwy ikonka ma pomarańczowy znak pauzy, a Ksenia na tablecie mówi, że idzie na spacerek, i odchodzi w dal; po przerwie wraca do ekranu.
+- **Folder danych**, **Dziennik** (zamiast okna konsoli – plik `dane/ksenia.log`).
+- **Uruchamiaj razem z Windows** – włącza i wyłącza autostart (wpis w rejestrze bieżącego użytkownika).
+- **Zakończ Ksenię.**
+
+Do szukania błędów można uruchomić `Ksenia.exe --konsola` – wtedy komunikaty pokazują się w oknie.
+
 ## Certyfikat na tablecie (HTTPS) – raz, około 2 minut
 
 Chrome pozwala używać mikrofonu i aparatu tylko przez bezpieczne połączenie (https). Ksenia przy pierwszym uruchomieniu tworzy własny, domowy urząd certyfikacji (`dane/certyfikaty`) i nim podpisuje certyfikat serwera.
@@ -90,7 +104,8 @@ Powtarzające się zdania są brane z pamięci nagrań (`cache_glosu`), więc ni
 
 Obok exe tworzy się folder `dane`:
 
-- `ustawienia.json` – klucze, PIN rodzica, model, limity, port, domyślny głos,
+- `ustawienia.json` – klucze, PIN rodzica, model, limity, porty, głos z wysokością i szybkością (wspólne dla wszystkich urządzeń),
+- `ksenia.log` – dziennik działania serwera,
 - `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
 - `zdjecia` – zdjęcia pokazane Kseni, w podfolderach z datą,
 - `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,

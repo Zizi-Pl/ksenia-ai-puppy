@@ -192,6 +192,11 @@
         <h2>🐶 Ksenia</h2>
         <label for="glos_domyslny">Domyślny głos</label>
         <select id="glos_domyslny"><option value="">(wybór na tablecie)</option></select>
+        <div class="two">
+          <div><label for="glos_wysokosc">Wysokość głosu (0,5–2)</label><input id="glos_wysokosc" type="number" min="0.5" max="2" step="0.05"></div>
+          <div><label for="glos_szybkosc">Szybkość (0,5–2)</label><input id="glos_szybkosc" type="number" min="0.5" max="2" step="0.05"></div>
+        </div>
+        <div class="hint">Głos, wysokość i szybkość zapisują się na komputerze, więc każde urządzenie mówi tak samo. Można je też zmienić na tablecie pod ⚙️.</div>
         <label for="pin_rodzica">PIN rodzica (4–8 cyfr)</label>
         <input id="pin_rodzica" type="password" inputmode="numeric" autocomplete="off">
         <div class="two">
@@ -213,10 +218,18 @@
 <script>
 const F = ['anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
            'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
-           'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https'];
+           'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
+           'glos_wysokosc','glos_szybkosc'];
+let loadedGlos = '';
 const CHECKS = ['zagadywanie', 'zywa_rozmowa'];
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem('ksenia-token') || '';
+// otwarcie z ikonki Kseni w zasobniku: token w części # adresu (bez wpisywania PIN-u na komputerze rodzica)
+if (location.hash.startsWith('#t=')) {
+  token = decodeURIComponent(location.hash.slice(3));
+  sessionStorage.setItem('ksenia-token', token);
+  history.replaceState(null, '', location.pathname);
+}
 let firstPin = false;
 
 function msg(t, ok) { const m = $('msg'); m.textContent = t; m.className = t ? (ok ? 'ok' : 'err') : ''; if (ok) setTimeout(() => msg(''), 3000); }
@@ -391,7 +404,9 @@ async function loadSettings() {
     const g = await api('/api/glosy');
     const sel = $('glos_domyslny'); sel.length = 1;
     g.glosy.forEach(v => sel.add(new Option(v.nazwa, v.id)));
-    sel.value = u.glos_domyslny || '';
+    const tab = (u.glos_tabletu || '').startsWith('cloud:') ? u.glos_tabletu.slice(6) : '';
+    sel.value = tab || u.glos_domyslny || '';
+    loadedGlos = sel.value;
   } catch (e) { if (e.message) msg(e.message); }
 }
 
@@ -399,6 +414,7 @@ $('save').onclick = async () => {
   const body = {}; F.forEach(k => body[k] = $(k).value.trim());
   CHECKS.forEach(k => body[k] = $(k).checked);
   body.glos_domyslny = $('glos_domyslny').value;
+  if (body.glos_domyslny !== loadedGlos) body.glos_tabletu = body.glos_domyslny ? 'cloud:' + body.glos_domyslny : '';
   try { await api('/api/ustawienia', body); msg('Zapisano ✔', true); loadSettings(); }
   catch (e) { if (e.message) msg(e.message); }
 };

@@ -64,6 +64,10 @@ DOMYSLNE = {
     "elevenlabs_klucz": "",
     "elevenlabs_model": "eleven_multilingual_v2",
     "glos_domyslny": "",
+    # głos wybrany na tablecie – trzymany na serwerze, żeby nie ginął przy zmianie adresu/przeglądarki
+    "glos_tabletu": "",              # np. "cloud:azure:pl-PL-ZofiaNeural" albo "tab:<głos tabletu>"
+    "glos_wysokosc": 1.35,
+    "glos_szybkosc": 1.0,
     # rozmowa z Claude
     "anthropic_klucz": "",
     "model": "claude-haiku-5-5",
@@ -378,6 +382,27 @@ def wiadomosci_dzis(teraz=None):
                            (dzien,)).fetchone()[0]
 
 
+def wstrzymaj(minuty=None, teraz=None):
+    """Rodzic robi przerwę: na podaną liczbę minut albo (None) do jutra do godziny startu."""
+    teraz = teraz or time.time()
+    if minuty:
+        do = teraz + minuty * 60
+    else:
+        od = _minuty(USTAWIENIA.get("godzina_od")) or 7 * 60
+        lt = time.localtime(teraz + 86400)
+        do = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, od // 60, od % 60, 0, 0, 0, -1))
+    stan_zapisz("pauza_rodzica", do)
+    return do
+
+
+def wznow():
+    stan_zapisz("pauza_rodzica", None)
+    stan_zapisz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
+
+
+TABLET = {"ip": None, "czas": 0}      # ostatnio widziany tablet (do ikonki w zasobniku)
+
+
 def sprawdz_dostepnosc(teraz=None, aktywnosc=False):
     """Czy Ksenia może teraz rozmawiać. aktywnosc=True liczy tę chwilę jako czas zabawy.
 
@@ -386,6 +411,15 @@ def sprawdz_dostepnosc(teraz=None, aktywnosc=False):
     teraz = teraz or time.time()
     u = USTAWIENIA
     wynik = {"dostepna": True, "powod": None, "komunikat": "", "wroc_o": None}
+
+    # 0. przerwa ustawiona przez rodzica (z ikonki w zasobniku)
+    pauza = stan_pobierz("pauza_rodzica", None)
+    if pauza and teraz < pauza:
+        jutro = time.localtime(pauza).tm_yday != time.localtime(teraz).tm_yday
+        kiedy = ("jutro o %s" if jutro else "o %s") % _godzina(pauza)
+        wynik.update(dostepna=False, powod="pauza", wroc_o=_godzina(pauza),
+                     komunikat="Teraz mam przerwę i odpoczywam. Wrócę %s! Hau!" % kiedy)
+        return wynik
 
     # 1. godziny dostępności
     od, do = _minuty(u.get("godzina_od")), _minuty(u.get("godzina_do"))
@@ -724,6 +758,9 @@ def status_dla_tabletu():
         "stt": USTAWIENIA.get("stt") or "przegladarka",
         "stt_azure": bool(USTAWIENIA["azure_klucz"]),
         "zywa_rozmowa": bool(USTAWIENIA.get("zywa_rozmowa")),
+        "glos": USTAWIENIA.get("glos_tabletu") or "",
+        "wysokosc": USTAWIENIA.get("glos_wysokosc", 1.35),
+        "szybkosc": USTAWIENIA.get("glos_szybkosc", 1.0),
         "kosteczki": stan_pobierz("kosteczki", 0),
         "wiadomosci_dzis": wiadomosci_dzis(),
         "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
@@ -887,6 +924,50 @@ def eksport_html(od=None, do=None):
     return "".join(czesci)
 
 
+def adresy_kseni():
+    """Adresy dla tabletu: (strona Kseni, strona certyfikatu)."""
+    ip = adres_lan()
+    port = int(USTAWIENIA.get("port") or 8765)
+    if CERT.get("port"):
+        return "https://%s:%d/" % (ip, CERT["port"]), "http://%s:%d/instaluj-certyfikat" % (ip, port)
+    return "http://%s:%d/" % (ip, port), None
+
+
+def kod_qr_svg(tekst):
+    try:
+        import qrcode
+        import qrcode.image.svg
+    except ImportError:
+        return ""
+    import io
+    buf = io.BytesIO()
+    qrcode.make(tekst, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=12, border=2).save(buf)
+    svg = buf.getvalue().decode("utf-8")
+    return svg[svg.find("<svg"):]
+
+
+def polacz_html():
+    """Strona z kodami QR: tablet skanuje aparatem i od razu otwiera Ksenię (albo stronę certyfikatu)."""
+    from html import escape as h
+    ksenia, cert = adresy_kseni()
+    karty = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
+    karty.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))
+    bloki = "".join(
+        "<section><h2>%s</h2><div class='qr'>%s</div><p><a href='%s'>%s</a></p></section>"
+        % (h(t), kod_qr_svg(a), h(a), h(a)) for t, a in karty)
+    return ("<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'><title>Ksenia – połącz tablet</title>"
+            "<style>body{font-family:system-ui,sans-serif;background:linear-gradient(135deg,#fff8f0,#ffe8d6);color:#5a3a12;"
+            "margin:0;padding:20px;display:flex;flex-direction:column;align-items:center}h1{font-size:24px}"
+            ".row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}section{background:#fff;border:1px solid #f3dcb8;"
+            "border-radius:20px;padding:16px 20px;text-align:center;width:320px}h2{font-size:17px;margin:0 0 10px}"
+            ".qr svg{width:260px;height:260px}a{color:#c46a10;font-weight:700;word-break:break-all}"
+            "p.hint{color:#a57a45;font-size:14px;max-width:660px;text-align:center}</style></head><body>"
+            "<h1>📱 Połącz tablet z Ksenią</h1><p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
+            "i zeskanuj kod. Tablet musi być w tej samej sieci Wi-Fi co ten komputer.</p>"
+            "<div class='row'>%s</div></body></html>" % bloki)
+
+
 # --- serwer HTTP -----------------------------------------------------------
 def plik_www(nazwa):
     for baza in (os.path.join(APP_DIR, "www"), os.path.join(RES_DIR, "www")):
@@ -964,6 +1045,8 @@ class Obsluga(BaseHTTPRequestHandler):
                                 {"Content-Disposition": 'attachment; filename="ksenia-ca.crt"'})
         if u.path == "/api/certyfikat":
             return self._wyslij(200, self._info_cert())
+        if u.path == "/polacz":
+            return self._wyslij(200, polacz_html())
         if self._przekieruj_na_https(u):
             return
         if u.path in ("/", "/index.html"):
@@ -971,6 +1054,7 @@ class Obsluga(BaseHTTPRequestHandler):
         if u.path in ("/ustawienia", "/ustawienia.html"):
             return self._plik("ustawienia.html")
         if u.path == "/api/status":
+            self._zapamietaj_tablet()
             return self._wyslij(200, status_dla_tabletu())
         if u.path == "/api/glosy":
             return self._wyslij(200, {"glosy": lista_glosow(), "domyslny": USTAWIENIA.get("glos_domyslny", "")})
@@ -1012,6 +1096,11 @@ class Obsluga(BaseHTTPRequestHandler):
         if nazwa and plik_www(nazwa):
             return self._plik(nazwa)
         self._wyslij(404, {"blad": "Nie ma takiej strony."})
+
+    def _zapamietaj_tablet(self):
+        ip = self.client_address[0]
+        if not ip.startswith("127.") and ip != adres_lan():
+            TABLET.update(ip=ip, czas=time.time())
 
     def _host(self):
         host = (self.headers.get("Host") or "").strip()
@@ -1094,6 +1183,9 @@ class Obsluga(BaseHTTPRequestHandler):
                 return self._wyslij(500, {"blad": "Błąd serwera: %s" % e})
             return self._wyslij(200, wynik)
 
+        if u.path in ("/api/obecnosc", "/api/rozmowa", "/api/tts"):
+            self._zapamietaj_tablet()
+
         if u.path == "/api/obecnosc":
             # tablet melduje co minutę, że ekran Kseni jest włączony – liczy się do czasu zabawy
             s = sprawdz_dostepnosc(aktywnosc=True)
@@ -1137,7 +1229,7 @@ class Obsluga(BaseHTTPRequestHandler):
 
         if u.path == "/api/odblokuj":
             # rodzic kończy wymuszoną przerwę wcześniej
-            stan_zapisz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
+            wznow()
             return self._wyslij(200, {"ok": True, "stan": sprawdz_dostepnosc()})
 
         if u.path == "/api/ustawienia":
@@ -1157,6 +1249,13 @@ class Obsluga(BaseHTTPRequestHandler):
                         v = max(0, int(v))
                     except (TypeError, ValueError):
                         return self._wyslij(400, {"blad": "Pole %s musi być liczbą." % k})
+                if k in ("glos_wysokosc", "glos_szybkosc"):
+                    try:
+                        v = round(min(2.0, max(0.5, float(v))), 2)
+                    except (TypeError, ValueError):
+                        return self._wyslij(400, {"blad": "Wysokość i szybkość głosu to liczby."})
+                if k in ("glos_tabletu", "glos_domyslny"):
+                    v = str(v)[:300]
                 if k in ("godzina_od", "godzina_do") and _minuty(v) is None:
                     return self._wyslij(400, {"blad": "Godzinę wpisz jako GG:MM, np. 07:00."})
                 if k in ("zagadywanie", "zywa_rozmowa", "https"):
@@ -1263,20 +1362,26 @@ def uruchom_https(port_https, katalog=None):
     return srv
 
 
-def main():
-    try:   # komunikaty od razu widoczne w oknie, polskie znaki bez krzaczków
-        sys.stdout.reconfigure(line_buffering=True, errors="replace")
-    except Exception:
+LOG_FILE = os.path.join(DATA_DIR, "ksenia.log")
+
+
+def dziennik_do_pliku():
+    """Bez okna konsoli komunikaty idą do dane/ksenia.log (stary dziennik > 1 MB → ksenia.log.1)."""
+    try:
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 1_000_000:
+            os.replace(LOG_FILE, LOG_FILE + ".1")
+        f = open(LOG_FILE, "a", encoding="utf-8", buffering=1, errors="replace")
+        sys.stdout = sys.stderr = f
+        print("\n--- %s ---" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    except OSError:
         pass
+
+
+def uruchom_serwery():
+    """Startuje http i https. Zwraca (srv_http, srv_https albo None). Rzuca OSError, gdy port zajęty."""
     port = int(USTAWIENIA.get("port") or 8765)
     port_https = int(USTAWIENIA.get("port_https") or 8443)
-    try:
-        srv = SerwerHTTP(("0.0.0.0", port), Obsluga)
-    except OSError as e:
-        print("Nie mogę uruchomić serwera na porcie %d: %s" % (port, e))
-        print("Najczęściej oznacza to, że Ksenia już działa w innym oknie.")
-        input("Naciśnij Enter, aby zamknąć…")
-        return
+    srv = SerwerHTTP(("0.0.0.0", port), Obsluga)
     srv_https = None
     if USTAWIENIA.get("https", True):
         try:
@@ -1299,19 +1404,59 @@ def main():
         print("  Na tablecie otwórz:   http://%s:%d" % (ip, port))
         print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
     print("  Dane:                 %s" % DATA_DIR)
-    print("  Zamknij to okno, aby wyłączyć serwer.")
     print("=" * 64)
-    if srv_https:
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        srv = srv_https
     if not USTAWIENIA.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]):
         print("  Brak kluczy do głosów w chmurze – Ksenia użyje głosu tabletu.")
-    if not (USTAWIENIA.get("anthropic_klucz") and (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"])):
-        print("  Klucze wpiszesz na stronie ustawień.")
+    for s in (srv, srv_https):
+        if s:
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+    return srv, srv_https
+
+
+def okno_komunikatu(tekst, tytul="Ksenia"):
     try:
-        srv.serve_forever()
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, tekst, tytul, 0x40)
+    except Exception:
+        print(tekst)
+
+
+def main():
+    """Domyślnie: ikonka w zasobniku, bez okna konsoli. Z parametrem --konsola: okno z komunikatami."""
+    konsola = "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
+    zasobnik = not konsola
+    if zasobnik:
+        try:
+            import zasobnik as modul_zasobnika
+        except ImportError:
+            zasobnik = False
+    if zasobnik or sys.stdout is None:
+        dziennik_do_pliku()
+    else:
+        try:   # komunikaty od razu widoczne w oknie, polskie znaki bez krzaczków
+            sys.stdout.reconfigure(line_buffering=True, errors="replace")
+        except Exception:
+            pass
+    try:
+        srv, srv_https = uruchom_serwery()
+    except OSError as e:
+        print("Nie mogę uruchomić serwera: %s" % e)
+        if zasobnik or sys.stdin is None:
+            okno_komunikatu("Ksenia już działa – jej ikonka (piesek) jest w zasobniku obok zegara.\n\n"
+                            "Jeśli jej tam nie ma, inny program zajął port Kseni.")
+        else:
+            print("Najczęściej oznacza to, że Ksenia już działa w innym oknie.")
+            input("Naciśnij Enter, aby zamknąć…")
+        return
+    if zasobnik:
+        modul_zasobnika.uruchom(srv, srv_https)      # blokuje do „Zakończ” w menu ikonki
+        return
+    print("  Zamknij to okno, aby wyłączyć serwer.")
+    try:
+        while True:
+            time.sleep(3600)
     except KeyboardInterrupt:
         pass
 

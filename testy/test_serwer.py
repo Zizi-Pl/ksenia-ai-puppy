@@ -3,6 +3,7 @@
 
 Uruchomienie:  python -m unittest discover -s testy -v
 """
+import atexit
 import json
 import os
 import shutil
@@ -21,6 +22,7 @@ import ksenia_serwer as ks  # noqa: E402
 
 ks.Obsluga.log_message = lambda *a: None   # cisza w logu testów
 ORYG_CLAUDE = ks.zapytaj_claude
+atexit.register(shutil.rmtree, ks.DATA_DIR, True)   # sprzątanie po wszystkich testach
 
 
 class PodstawionyClaude:
@@ -55,7 +57,6 @@ class TestSerwer(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
         ks.zapytaj_claude = ORYG_CLAUDE
-        shutil.rmtree(ks.DATA_DIR, ignore_errors=True)
 
     def setUp(self):
         ks.USTAWIENIA.clear()
@@ -318,6 +319,19 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(self.post_json("/api/ustawienia", {"godzina_do": "dwudziesta"}, tok)[0], 400)
         self.assertEqual(self.post_json("/api/ustawienia", {"pin_rodzica": "12"}, tok)[0], 400)
         self.assertEqual(self.post_json("/api/ustawienia", {"limit_dzienny": "5"})[0], 403)
+
+    def test_glos_zapisany_na_serwerze(self):
+        tok = self.zaloguj()
+        kod, d = self.post_json("/api/ustawienia", {"glos_tabletu": "cloud:azure:pl-PL-ZofiaNeural",
+                                                    "glos_wysokosc": 1.6, "glos_szybkosc": "0.9"}, tok)
+        self.assertEqual(kod, 200, d)
+        kod, tresc, _ = self.get("/api/status")                  # każde urządzenie dostaje to samo
+        s = json.loads(tresc)
+        self.assertEqual((s["glos"], s["wysokosc"], s["szybkosc"]), ("cloud:azure:pl-PL-ZofiaNeural", 1.6, 0.9))
+        self.assertEqual(self.post_json("/api/ustawienia", {"glos_wysokosc": 9}, tok)[0], 200)
+        self.assertEqual(ks.USTAWIENIA["glos_wysokosc"], 2.0)    # przycięte do zakresu
+        self.assertEqual(self.post_json("/api/ustawienia", {"glos_szybkosc": "szybko"}, tok)[0], 400)
+        self.assertEqual(self.post_json("/api/ustawienia", {"glos_tabletu": "x"})[0], 403)   # bez PIN-u nie
 
     def test_pierwszy_pin(self):
         ks.USTAWIENIA["pin_rodzica"] = ""
