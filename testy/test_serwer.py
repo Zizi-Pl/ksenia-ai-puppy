@@ -111,6 +111,19 @@ class TestSerwer(unittest.TestCase):
         self.assertTrue(d["rozmowa"])
         self.assertTrue(d["dostepna"])
 
+    def test_pwa(self):
+        kod, tresc, nagl = self.get("/manifest.webmanifest")
+        self.assertEqual(kod, 200)
+        self.assertIn("manifest+json", nagl["Content-Type"])
+        m = json.loads(tresc)
+        self.assertEqual(m["display"], "fullscreen")
+        for ikona in m["icons"]:
+            kod, png, nagl = self.get(ikona["src"])
+            self.assertEqual((kod, nagl["Content-Type"], png[:4]), (200, "image/png", b"\x89PNG"))
+        kod, js, nagl = self.get("/sw.js")
+        self.assertEqual(kod, 200)
+        self.assertIn("javascript", nagl["Content-Type"])
+
     def test_status_nie_zdradza_kluczy(self):
         kod, tresc, _ = self.get("/api/status")
         self.assertNotIn(b"sk-test", tresc)

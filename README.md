@@ -44,6 +44,9 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 - **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
 - **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
 - **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
+- **Ksenia zagaduje:** gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje, Ksenia sama proponuje zagadkę, ciekawostkę albo grę (najwyżej 3 razy na godzinę; można wyłączyć w panelu).
+- **Ekran dziecka:** duży mikrofon, aparat, pole pytania i kafelki gier; dymek pokazuje odpowiedź Kseni. Wybór głosu, suwaki, pełny ekran i wejście do panelu rodzica są schowane pod dyskretną ikonką ⚙️ w lewym górnym rogu, za PIN-em.
+- **Aplikacja na ekranie głównym (PWA):** w Chrome menu ⋮ → „Dodaj do ekranu głównego” (albo przycisk w ustawieniach tabletu). Ksenia otwiera się wtedy na pełnym ekranie, z własną ikonką.
 - **Limity rodzica:** godziny dostępności (domyślnie 7:00–20:00), limit wiadomości na dzień (domyślnie 40), czas zabawy bez przerwy (domyślnie 30 minut) i długość przerwy (domyślnie 30 minut). Gdy limit się wyczerpie, Ksenia mówi, kiedy można wrócić, i zasypia.
 
 ## Klucz Anthropic (rozmowa z Claude)
@@ -111,6 +114,9 @@ Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pol
 - `python -m unittest discover -s testy` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
 - `python testy\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
 
-## Dalej
+## Gdy coś nie działa
 
-Nowy panel rodzica (rozmowy po dniach, eksport, licznik zużycia) i uproszczony ekran dziecka dochodzą w kolejnych etapach.
+- **Tablet nie otwiera strony:** komputer i tablet muszą być w tej samej sieci Wi-Fi; sprawdź, czy zapora Windows pozwala Ksenia.exe w sieciach prywatnych.
+- **Chrome ostrzega o niebezpiecznym połączeniu:** certyfikat nie jest zainstalowany albo otwierasz adres inny niż ten z okna Ksenia.exe – zobacz „Certyfikat na tablecie”.
+- **Mikrofon nie słucha:** strona musi być otwarta przez `https://`; przy pierwszym użyciu zezwól Chrome na mikrofon. Jeśli rozpoznawanie Google nie działa, wpisz klucz Azure – Ksenia przełączy się sama.
+- **Ksenia odpowiada „coś mi nie wyszło”:** sprawdź klucz Anthropic i środki na koncie (console.anthropic.com), a także internet na komputerze.

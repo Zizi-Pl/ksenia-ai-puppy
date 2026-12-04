@@ -2,7 +2,12 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f0a020">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/ikona-192.png">
+<link rel="apple-touch-icon" href="/ikona-192.png">
 <title>Ksenia – wirtualny piesek</title>
 <style>
   * { box-sizing:border-box; }
@@ -134,11 +139,38 @@
   #status { display:none; font-size:13px; font-weight:700; color:#be123c; background:#fff1f2; border:1px solid #fecdd3;
             border-radius:12px; padding:8px 10px; text-align:center; }
   @media (max-width:420px) { .row:not(.vrow) { flex-direction:column; } .speak { padding:13px; } .sliders { grid-template-columns:1fr; } }
+
+  /* --- ekran dziecka: duży, dotykowy --- */
+  html, body { -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
+  body { padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+  main { max-width:620px; }
+  @media (min-width:700px) { svg { width:min(60vw,380px); } .bubble { max-width:460px; font-size:20px; } h1 { font-size:32px; } }
+  .bubble { font-size:18px; line-height:1.35; }
+  .gearbtn { position:absolute; left:0; top:0; width:40px; height:40px; border:none; border-radius:50%;
+             background:transparent; font-size:20px; opacity:.35; }
+  .gearbtn:active { opacity:.8; }
+  input[type=text] { font-size:18px; padding:15px 16px; }
+  .speak { font-size:19px; }
+  .games button { font-size:17px; padding:16px 10px; }
+  .modal { position:fixed; inset:0; background:rgba(90,58,18,.45); display:none; align-items:center;
+           justify-content:center; padding:16px; z-index:20; }
+  .modal.on { display:flex; }
+  .modal .card { width:100%; max-width:460px; max-height:92vh; overflow:auto; background:#fffaf3; border-radius:24px;
+                 padding:18px; box-shadow:0 14px 40px rgba(90,58,18,.35); display:flex; flex-direction:column; gap:12px; }
+  .modal h2 { margin:0; font-size:20px; color:#7a4a10; }
+  .modal input[type=password] { font:inherit; font-size:24px; letter-spacing:.3em; text-align:center; padding:12px;
+                 border-radius:14px; border:2px solid #f3d6a6; background:#fff; color:#5a3a12; }
+  .mtext { margin:0; font-size:14px; color:#a07440; }
+  .merr { min-height:18px; font-size:13px; font-weight:700; color:#be123c; }
+  .mbtns { display:flex; gap:10px; flex-wrap:wrap; }
+  .mbtns > * { flex:1 1 auto; padding:12px 14px; text-align:center; }
+  .linkbtn { text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
 </style>
 </head>
 <body>
 <main>
   <header>
+    <button id="gear" class="gearbtn" aria-label="Ustawienia dla rodzica (PIN)">⚙️</button>
     <span class="chip">🐾 Wirtualny pupil</span>
     <span id="bones" class="bones" title="Kosteczki zebrane przez Ksenię" style="display:none">🦴 0</span>
     <h1>Ksenia</h1>
@@ -293,7 +325,7 @@
         <button class="math" data-tryb="tabliczka">✖️ Tabliczka mnożenia</button>
       </div>
     </div>
-    <div>
+    <div id="quickBox">
       <div class="label">Szybkie zdania</div>
       <div class="quick">
         <button data-p="Hau! Cześć! Jestem Ksenia, kręcony piesek!">👋 Cześć!</button>
@@ -303,6 +335,24 @@
         <button class="love" data-p="Bardzo cię kocham! Jesteś moim najlepszym przyjacielem!">❤️ Kocham cię!</button>
       </div>
     </div>
+    <div id="status"></div>
+    <button id="newChat" class="newchat" style="display:none">🔄 Nowa rozmowa</button>
+  </div>
+</main>
+
+<!-- ustawienia tabletu – tylko dla rodzica, za PIN-em -->
+<div id="pinModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="card">
+    <h2 id="pinTitle">🔒 Dla rodzica</h2>
+    <p class="mtext">Wpisz PIN rodzica, żeby zmienić głos Kseni albo otworzyć panel.</p>
+    <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+    <div id="pinErr" class="merr"></div>
+    <div class="mbtns"><button id="pinOk" class="speak">Dalej</button><button class="testbtn mclose">Anuluj</button></div>
+  </div>
+</div>
+<div id="sheet" class="modal" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="card">
+    <h2 id="sheetTitle">⚙️ Ustawienia tabletu</h2>
     <div class="voicebox">
       <div class="label">Głos</div>
       <div class="row vrow">
@@ -315,11 +365,14 @@
       <div><span>🎵 Wysokość głosu <b id="pv">1.35</b></span><input id="pitch" type="range" min="0.7" max="1.8" step="0.05" value="1.35"></div>
       <div><span>⚡ Szybkość <b id="rv">1.00x</b></span><input id="rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></div>
     </div>
-    <div id="status"></div>
-    <button id="newChat" class="newchat" style="display:none">🔄 Nowa rozmowa</button>
-    <a href="/ustawienia" class="gear">⚙️ Ustawienia rodzica</a>
+    <div class="mbtns">
+      <button id="fullBtn" class="testbtn">⛶ Pełny ekran</button>
+      <button id="installBtn" class="testbtn" style="display:none">📲 Dodaj do ekranu głównego</button>
+      <a id="parentLink" href="/ustawienia" class="testbtn linkbtn">👨‍👩‍👧 Panel rodzica</a>
+      <button class="speak mclose">Gotowe</button>
+    </div>
   </div>
-</main>
+</div>
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
@@ -830,6 +883,8 @@ async function loadStatus() {
     gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
     document.getElementById('bigRow').style.display = ai.on ? 'flex' : 'none';
     mic.mode = s.stt || 'przegladarka'; mic.azure = !!s.stt_azure; mic.live = !!s.zywa_rozmowa;
+    aiNudge = !!s.zagadywanie; serverHasPin = !!s.pin;
+    document.getElementById('quickBox').style.display = ai.on ? 'none' : '';
     if (ai.on && !was) {
       txt.placeholder = 'Zapytaj Ksenię o coś…';
       document.getElementById('intro').textContent = 'Zapytaj mnie o coś albo wybierz zabawę. Dotknij mnie, żeby pogłaskać!';
@@ -1054,6 +1109,76 @@ stopTalking = function () {
     setTimeout(() => { if (!talking && !cloudSrc) micStart(true); }, 450);
   }
 };
+
+// ===== USTAWIENIA TABLETU ZA PIN-EM =====
+const pinModal = document.getElementById('pinModal'), sheet = document.getElementById('sheet');
+const pinIn = document.getElementById('pinIn'), pinErr = document.getElementById('pinErr');
+let serverHasPin = true;
+function openModal(m) { m.classList.add('on'); }
+function closeModals() { pinModal.classList.remove('on'); sheet.classList.remove('on'); }
+document.querySelectorAll('.mclose').forEach(b => b.onclick = closeModals);
+[pinModal, sheet].forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModals(); }));
+
+document.getElementById('gear').onclick = () => {
+  pinIn.value = ''; pinErr.textContent = '';
+  if (!serverHasPin) {
+    pinErr.textContent = 'Rodzic nie ustawił jeszcze PIN-u. Zrobi to w panelu rodzica na komputerze.';
+  }
+  openModal(pinModal); setTimeout(() => pinIn.focus(), 50);
+};
+async function checkPin() {
+  pinErr.textContent = '';
+  try {
+    const r = await fetch('/api/zaloguj', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify({ pin: pinIn.value.trim() }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { pinErr.textContent = d.blad || 'Zły PIN.'; pinIn.value = ''; return; }
+    try { sessionStorage.setItem('ksenia-token', d.token); } catch (e) {}   // panel rodzica nie zapyta drugi raz
+    pinModal.classList.remove('on'); openModal(sheet);
+  } catch (e) { pinErr.textContent = 'Brak połączenia z komputerem.'; }
+}
+document.getElementById('pinOk').onclick = checkPin;
+pinIn.addEventListener('keydown', e => { if (e.key === 'Enter') checkPin(); });
+
+// pełny ekran
+const fullBtn = document.getElementById('fullBtn');
+function goFull() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+}
+fullBtn.onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFull();
+  closeModals();
+};
+document.addEventListener('fullscreenchange', () => {
+  fullBtn.textContent = document.fullscreenElement ? '🗗 Zamknij pełny ekran' : '⛶ Pełny ekran';
+});
+if (!document.documentElement.requestFullscreen) fullBtn.style.display = 'none';
+
+// instalacja jako aplikacja (PWA)
+let installEvt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installBtn.style.display = ''; });
+installBtn.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; installBtn.style.display = 'none'; };
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').then(() => console.log('Ksenia: service worker OK'), e => console.warn('Ksenia: service worker', e));
+
+// ===== KSENIA SAMA ZAGADUJE =====
+// Gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje – Ksenia proponuje zabawę.
+// Najwyżej raz na jedną ciszę i najwyżej 3 razy na godzinę.
+let lastTouch = 0, nudgedAt = 0, nudges = [];
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, true));
+setInterval(() => {
+  const now = Date.now();
+  if (!ai.on || !aiNudge || !available || busy || talking || cloudSrc || mic.on || document.hidden) return;
+  if (pinModal.classList.contains('on') || sheet.classList.contains('on')) return;
+  if (!lastTouch || now - lastTouch < 120000 || now - lastTouch > 600000) return;
+  if (nudgedAt > lastTouch) return;                        // już zagadywała w tej ciszy
+  nudges = nudges.filter(t => now - t < 3600000);
+  if (nudges.length >= 3) return;
+  nudges.push(now); nudgedAt = now;
+  ask('', 'zagaduje');
+}, 15000);
+let aiNudge = true;
 
 // co minutę: jeśli ekran Kseni jest widoczny, melduj obecność (liczy się do czasu zabawy)
 setInterval(async () => {
