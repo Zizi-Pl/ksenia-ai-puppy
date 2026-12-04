@@ -67,13 +67,13 @@ def _klucz_pem(klucz):
                                serialization.NoEncryption())
 
 
-def utworz_ca(katalog, nazwa_komputera):
+def utworz_ca(katalog, nazwa_komputera, hosty=None):
     klucz = ec.generate_private_key(ec.SECP256R1())
     nazwa = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – domowy urząd certyfikacji (%s)" % nazwa_komputera),
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ksenia"),
     ])
-    hosty = nazwy_hosta()
+    hosty = sorted(set(hosty or nazwy_hosta()))
     ograniczenia = x509.NameConstraints(
         permitted_subtrees=[x509.IPAddress(ipaddress.ip_network(n)) for n in SIECI_DOMOWE] +
                            [x509.DNSName(h) for h in hosty],
@@ -133,6 +133,30 @@ def _wczytaj_cert(sciezka):
         return x509.load_pem_x509_certificate(f.read())
 
 
+def _ograniczenia(ca_cert):
+    try:
+        return ca_cert.extensions.get_extension_for_class(x509.NameConstraints).value.permitted_subtrees or []
+    except x509.ExtensionNotFound:
+        return None                    # urząd bez ograniczeń – wszystko dozwolone
+
+
+def _nazwa_dozwolona(ca_cert, nazwa):
+    dozwolone = _ograniczenia(ca_cert)
+    if dozwolone is None:
+        return True
+    nazwy = [d.value.lower() for d in dozwolone if isinstance(d, x509.DNSName)]
+    nazwa = nazwa.lower()
+    return any(nazwa == d or nazwa.endswith("." + d) for d in nazwy)
+
+
+def _ip_dozwolony(ca_cert, ip):
+    dozwolone = _ograniczenia(ca_cert)
+    if dozwolone is None:
+        return True
+    a = ipaddress.ip_address(ip)
+    return any(a in d.value for d in dozwolone if isinstance(d, x509.IPAddress))
+
+
 def przygotuj(katalog, ips=None, hosty=None):
     """Zapewnia urząd i aktualny certyfikat serwera. Zwraca słownik ze ścieżkami i informacjami."""
     os.makedirs(katalog, exist_ok=True)
@@ -148,11 +172,17 @@ def przygotuj(katalog, ips=None, hosty=None):
             ca_klucz = serialization.load_pem_private_key(f.read(), password=None)
         ca_cert = _wczytaj_cert(p_ca_crt)
         if ca_cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI):
-            ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname())
+            ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
             nowy_ca = True
     else:
-        ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname())
+        ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
         nowy_ca = True
+
+    # Folder „dane” mógł zostać skopiowany z innego komputera: urząd pozwala tylko na nazwy tamtego
+    # komputera. Nazwy spoza listy urzędu unieważniłyby cały certyfikat („permitted subtree violation”),
+    # więc zostawiamy tylko dozwolone – tablet i tak łączy się po adresie IP.
+    hosty = [h for h in hosty if _nazwa_dozwolona(ca_cert, h)]
+    ips = [ip for ip in ips if _ip_dozwolony(ca_cert, ip)]
 
     odnow = nowy_ca or not (os.path.exists(p_key) and os.path.exists(p_crt))
     if not odnow:
@@ -163,7 +193,8 @@ def przygotuj(katalog, ips=None, hosty=None):
             stare_dns = set(san.get_values_for_type(x509.DNSName))
         except x509.ExtensionNotFound:
             stare_ip, stare_dns = set(), set()
-        odnow = (not set(ips) <= stare_ip or not set(hosty) <= stare_dns
+        odnow = (not set(ips) <= stare_ip or set(hosty) != stare_dns
+                 or not all(_ip_dozwolony(ca_cert, ip) for ip in stare_ip)
                  or cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI)
                  or cert.issuer != ca_cert.subject)
     if odnow:

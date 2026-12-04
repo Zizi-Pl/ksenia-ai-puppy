@@ -55,6 +55,38 @@ class TestCertyfikaty(unittest.TestCase):
         self.assertFalse(info["nowy_ca"])
         self.assertFalse(info["odnowiony"])
 
+    def test_dane_skopiowane_z_innego_komputera(self):
+        # urząd powstał na „domowy-pc”, a serwer działa teraz na „inny-pc”
+        certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["domowy-pc", "localhost"])
+        info = certyfikaty.przygotuj(self.kat, ips=["192.168.1.172"], hosty=["inny-pc", "inny-pc.local", "localhost"])
+        self.assertFalse(info["nowy_ca"])                    # tablet z zainstalowanym urzędem dalej działa
+        srv = self._cert("serwer.crt")
+        san = srv.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        self.assertNotIn("inny-pc", san.get_values_for_type(x509.DNSName))
+        self.assertIn("192.168.1.172", {str(a) for a in san.get_values_for_type(x509.IPAddress)})
+        # i certyfikat naprawdę przechodzi weryfikację z ograniczeniami nazw
+        import ssl
+        ctx = ssl.create_default_context(cafile=os.path.join(self.kat, "ca.crt"))
+        ctx.check_hostname = False
+        srv_ssl = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        srv_ssl.load_cert_chain(os.path.join(self.kat, "serwer.crt"), os.path.join(self.kat, "serwer.key"))
+        import socket
+        import threading
+        lsock = socket.socket(); lsock.bind(("127.0.0.1", 0)); lsock.listen(1)
+        port = lsock.getsockname()[1]
+        def serwuj():
+            c, _ = lsock.accept()
+            try:
+                srv_ssl.wrap_socket(c, server_side=True).close()
+            except Exception:
+                c.close()
+        t = threading.Thread(target=serwuj, daemon=True); t.start()
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                ctx.wrap_socket(s, server_hostname="127.0.0.1").close()   # bez „permitted subtree violation”
+        finally:
+            t.join(5); lsock.close()
+
     def test_zmiana_ip_odnawia_tylko_serwer(self):
         stary = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["domowy-pc"])
         nowy = certyfikaty.przygotuj(self.kat, ips=["192.168.1.200"], hosty=["domowy-pc"])
