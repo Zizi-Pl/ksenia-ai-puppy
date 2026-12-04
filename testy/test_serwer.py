@@ -333,6 +333,34 @@ class TestSerwer(unittest.TestCase):
         self.assertEqual(self.post_json("/api/ustawienia", {"glos_szybkosc": "szybko"}, tok)[0], 400)
         self.assertEqual(self.post_json("/api/ustawienia", {"glos_tabletu": "x"})[0], 403)   # bez PIN-u nie
 
+    def test_zapis_klucza_anthropic(self):
+        tok = self.zaloguj()
+        # przeglądarka wpisała zapisany PIN w pole klucza – nie nadpisujemy klucza
+        kod, d = self.post_json("/api/ustawienia", {"anthropic_klucz": "1234"}, tok)
+        self.assertEqual(kod, 400)
+        self.assertIn("sk-ant-", d["blad"])
+        self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-test")
+        # spacje i entery z kopiowania znikają
+        kod, d = self.post_json("/api/ustawienia", {"anthropic_klucz": "  sk-ant-api03-abc\n def "}, tok)
+        self.assertEqual(kod, 200, d)
+        self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-ant-api03-abcdef")
+        # kropki z pola maski nie zastępują klucza
+        self.post_json("/api/ustawienia", {"anthropic_klucz": "•••••"}, tok)
+        self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-ant-api03-abcdef")
+
+    def test_sprawdz_klucz(self):
+        tok = self.zaloguj()
+        self.assertEqual(self.post_json("/api/sprawdz_klucz", {"klucz": "x"})[0], 403)
+        kod, d = self.post_json("/api/sprawdz_klucz", {"klucz": "zly"}, tok)
+        self.assertEqual(kod, 400)
+        oryg = ks.sprawdz_klucz_anthropic
+        ks.sprawdz_klucz_anthropic = lambda k, m: "OK %s %s" % (k, m)
+        try:
+            kod, d = self.post_json("/api/sprawdz_klucz", {"klucz": ks.MASKA, "model": "claude-haiku-5-5"}, tok)
+            self.assertEqual(d["komunikat"], "OK sk-test claude-haiku-5-5")      # maska = zapisany klucz
+        finally:
+            ks.sprawdz_klucz_anthropic = oryg
+
     def test_pierwszy_pin(self):
         ks.USTAWIENIA["pin_rodzica"] = ""
         kod, d = self.post_json("/api/zaloguj", {"pin": ""})

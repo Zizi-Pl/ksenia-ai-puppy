@@ -600,6 +600,30 @@ def zapytaj_claude(system, wiadomosci, model, klucz):
     return dane, we, wy
 
 
+def sprawdz_klucz_anthropic(klucz, model):
+    """Sprawdza klucz i dostęp do modelu (bez kosztów – tylko informacja o modelu)."""
+    if not klucz:
+        raise BladRozmowy("Brak klucza Anthropic.")
+    if not klucz.startswith("sk-ant-"):
+        raise BladRozmowy("Klucz Anthropic powinien zaczynać się od sk-ant-.")
+    import anthropic
+    klient = anthropic.Anthropic(api_key=klucz, timeout=20.0, max_retries=1)
+    try:
+        m = klient.models.retrieve(model)
+    except anthropic.AuthenticationError:
+        raise BladRozmowy("Anthropic nie przyjął tego klucza (401). Utwórz nowy klucz na console.anthropic.com → API Keys.")
+    except anthropic.PermissionDeniedError:
+        raise BladRozmowy("Klucz jest poprawny, ale nie ma dostępu do modelu %s." % model)
+    except anthropic.NotFoundError:
+        raise BladRozmowy("Klucz działa, ale model %s nie istnieje albo nie jest dostępny." % model)
+    except anthropic.APIConnectionError:
+        raise BladRozmowy("Brak połączenia z Anthropic – sprawdź internet na tym komputerze.")
+    except anthropic.APIStatusError as e:
+        raise BladRozmowy("Anthropic odpowiedział błędem %s." % e.status_code)
+    return "Klucz działa, model %s jest dostępny. (Środki na koncie sprawdzisz na console.anthropic.com → Billing.)" % (
+        getattr(m, "display_name", None) or model)
+
+
 def biezaca_sesja(con, teraz, nowa=False):
     po = int(USTAWIENIA.get("nowa_rozmowa_po_min") or 30) * 60
     w = con.execute("SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1").fetchone()
@@ -1242,9 +1266,19 @@ class Obsluga(BaseHTTPRequestHandler):
             zapisz_ustawienia(USTAWIENIA)
             return self._wyslij(200, {"token": nowy_token()})
 
-        if u.path in ("/api/ustawienia", "/api/wyczysc_pamiec", "/api/odblokuj", "/api/wyloguj") \
-                and not self._rodzic(dane=dane):
+        if u.path in ("/api/ustawienia", "/api/wyczysc_pamiec", "/api/odblokuj", "/api/wyloguj",
+                      "/api/sprawdz_klucz") and not self._rodzic(dane=dane):
             return
+
+        if u.path == "/api/sprawdz_klucz":
+            klucz = str(dane.get("klucz") or "").strip()
+            if not klucz or klucz == MASKA:
+                klucz = USTAWIENIA.get("anthropic_klucz") or ""
+            model = str(dane.get("model") or USTAWIENIA.get("model") or DOMYSLNE["model"])
+            try:
+                return self._wyslij(200, {"ok": True, "komunikat": sprawdz_klucz_anthropic(klucz, model)})
+            except BladRozmowy as e:
+                return self._wyslij(400, {"blad": str(e)})
 
         if u.path == "/api/wyloguj":
             TOKENY.pop(self._token(dane=dane), None)
@@ -1265,6 +1299,13 @@ class Obsluga(BaseHTTPRequestHandler):
                 v = dane[k]
                 if k in TAJNE and v == MASKA:      # nie zmieniono – zostaw stare
                     continue
+                if k in ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz"):
+                    v = "".join(str(v).split())    # bez spacji i entera z kopiowania
+                    if "•" in v:
+                        continue                   # przeglądarka zmieniła kropki – zostaw stary klucz
+                    if k == "anthropic_klucz" and v and not v.startswith("sk-ant-"):
+                        return self._wyslij(400, {"blad": "Klucz Anthropic powinien zaczynać się od sk-ant-. "
+                                                          "Sprawdź, czy wkleiłeś cały klucz."})
                 if k == "azure_glosy":
                     v = [g.strip() for g in (v if isinstance(v, list) else str(v).split(",")) if g.strip()]
                 if k in LICZBOWE:

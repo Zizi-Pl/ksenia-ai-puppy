@@ -19,6 +19,9 @@
   input, select, textarea { width:100%; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px;
                   border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
   textarea { resize:vertical; }
+  /* pola z kluczami: ukryte kropkami, ale NIE jako hasło – przeglądarka nie wpisze tam zapisanego PIN-u */
+  .secret { -webkit-text-security:disc; text-security:disc; }
+  .secret.show { -webkit-text-security:none; text-security:none; }
   input:focus, select:focus, textarea:focus { outline:none; border-color:#e59a2f; background:#fff; }
   .hint { font-size:12px; color:#a57a45; margin-top:4px; line-height:1.4; }
   .btns { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
@@ -130,8 +133,13 @@
       <section>
         <h2>🤖 Rozmowa z Claude (Anthropic)</h2>
         <label for="anthropic_klucz">Klucz API Anthropic</label>
-        <input id="anthropic_klucz" type="password" autocomplete="off">
-        <div class="hint">Z console.anthropic.com → API Keys. Klucz zostaje tylko na tym komputerze.</div>
+        <input id="anthropic_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+        <div class="btns" style="margin-top:8px">
+          <button id="checkKey" class="alt" type="button">🔑 Sprawdź klucz i model</button>
+          <button id="showKey" class="alt" type="button">👁️ Pokaż</button>
+        </div>
+        <div id="keyMsg" class="hint"></div>
+        <div class="hint">Z console.anthropic.com → API Keys (zaczyna się od <b>sk-ant-</b>). Klucz zostaje tylko na tym komputerze. Pole pokazuje kropki – zostaw je, jeśli nie zmieniasz klucza.</div>
         <label for="model">Model</label>
         <select id="model"></select>
         <label for="dodatkowe_instrukcje">Dodatkowe instrukcje dla Kseni</label>
@@ -172,7 +180,7 @@
       <section>
         <h2>☁️ Azure (Microsoft) – polskie głosy</h2>
         <label for="azure_klucz">Klucz</label>
-        <input id="azure_klucz" type="password" autocomplete="off">
+        <input id="azure_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
         <label for="azure_region">Region</label>
         <input id="azure_region" placeholder="np. westeurope">
         <label for="azure_glosy">Głosy (po przecinku)</label>
@@ -183,7 +191,7 @@
       <section>
         <h2>☁️ ElevenLabs – głosy postaci</h2>
         <label for="elevenlabs_klucz">Klucz</label>
-        <input id="elevenlabs_klucz" type="password" autocomplete="off">
+        <input id="elevenlabs_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
         <label for="elevenlabs_model">Model</label>
         <input id="elevenlabs_model">
         <div class="hint">Lista głosów pobiera się z Twojego konta ElevenLabs.</div>
@@ -199,7 +207,7 @@
         </div>
         <div class="hint">Głos, wysokość i szybkość zapisują się na komputerze, więc każde urządzenie mówi tak samo. Można je też zmienić na tablecie pod ⚙️.</div>
         <label for="pin_rodzica">PIN rodzica (4–8 cyfr)</label>
-        <input id="pin_rodzica" type="password" inputmode="numeric" autocomplete="off">
+        <input id="pin_rodzica" type="text" class="secret" inputmode="numeric" autocomplete="off" data-lpignore="true" data-1p-ignore>
         <div class="two">
           <div><label for="port">Port http</label><input id="port" type="number" min="1024" max="65535"></div>
           <div><label for="port_https">Port https</label><input id="port_https" type="number" min="1024" max="65535"></div>
@@ -419,8 +427,32 @@ $('save').onclick = async () => {
   CHECKS.forEach(k => body[k] = $(k).checked);
   body.glos_domyslny = $('glos_domyslny').value;
   if (body.glos_domyslny !== loadedGlos) body.glos_tabletu = body.glos_domyslny ? 'cloud:' + body.glos_domyslny : '';
-  try { await api('/api/ustawienia', body); msg('Zapisano ✔', true); loadSettings(); }
+  try { await api('/api/ustawienia', body); setDirty(false); msg('Zapisano ✔', true); loadSettings(); }
   catch (e) { if (e.message) msg(e.message); }
+};
+// --- niezapisane zmiany: przypomnienie przed wyjściem ---
+let dirty = false;
+function setDirty(v) {
+  dirty = v;
+  $('save').textContent = v ? '💾 Zapisz zmiany (niezapisane!)' : '💾 Zapisz';
+  $('save').style.boxShadow = v ? '0 0 0 4px rgba(240,122,32,.35)' : '';
+}
+$('tab-ustawienia').addEventListener('input', () => setDirty(true));
+$('tab-ustawienia').addEventListener('change', () => setDirty(true));
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', e => {
+  if (dirty && b.dataset.tab !== 'ustawienia' && !confirm('Masz niezapisane zmiany w ustawieniach. Wyjść bez zapisywania?')) {
+    e.stopImmediatePropagation();
+  } else if (b.dataset.tab !== 'ustawienia') setDirty(false);
+}, true));
+$('showKey').onclick = () => $('anthropic_klucz').classList.toggle('show');
+$('checkKey').onclick = async () => {
+  const km = $('keyMsg'); km.style.color = ''; km.textContent = 'Sprawdzam…';
+  try {
+    const k = $('anthropic_klucz').value.trim();
+    const d = await api('/api/sprawdz_klucz', { klucz: k, model: $('model').value });
+    km.style.color = '#166534'; km.textContent = '✅ ' + d.komunikat;
+  } catch (e) { km.style.color = '#be123c'; km.textContent = '❌ ' + (e.message || 'Nie udało się sprawdzić.'); }
 };
 $('clear').onclick = async () => {
   try { const d = await api('/api/wyczysc_pamiec', {}); msg('Usunięto nagrań: ' + d.usunieto, true); }
