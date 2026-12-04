@@ -75,5 +75,5 @@ Tests and `demo.py` work by replacing the module-level `ask_claude` and `PROVIDE
 - `dane/` (conversations, photos, keys, CA private key) is gitignored and holds a child's data.
 - The child's interests are entered by the parent in the panel; do not hardcode personal details.
 - `SYSTEM_PROMPT` carries the child-safety rules (no personal data, redirect hard topics to a parent). Replies are read aloud, so it forbids lists, emoji and symbols.
-- HTTPS is required on the tablet for microphone and camera; plain HTTP redirects to HTTPS except for `/api/*`, the certificate pages and `/polacz`.
+- HTTPS is required on the tablet for microphone and camera; plain HTTP redirects pages to HTTPS, and `/api/*` is refused there with 403 while HTTPS runs, except the certificate endpoints (`/api/certificate`, `/api/certificate.crt`, `/ksenia-ca.crt`), the certificate pages and `/polacz`.
 - The runtime target is Windows (SQLite connections are always closed by `db()`, `SO_REUSEADDR` is off on `nt`, `winreg` is imported lazily). Keep the server importable on other platforms.
