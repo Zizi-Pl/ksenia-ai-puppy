@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Serwer Kseni – wirtualnego pieska dla dziecka.
+Serwer Kseni – wirtualnego pieska-asystenta AI dla dziecka.
 
 Działa jako jeden przenośny plik .exe. Wszystkie dane trzyma w folderze
 "dane" obok exe:
-  dane/ustawienia.json  – klucze do usług głosowych, PIN rodzica, port
-  dane/ksenia.db        – historia wypowiedzi
+  dane/ustawienia.json  – klucze do usług (Anthropic, Azure, ElevenLabs), PIN rodzica, limity
+  dane/ksenia.db        – rozmowy, wypowiedzi, liczniki zużycia
   dane/cache_glosu/     – zapisane nagrania (te same zdania nie są pobierane drugi raz)
   www/                  – (opcjonalnie) własna wersja strony; jeśli jest, ma pierwszeństwo
 
-Używa tylko biblioteki standardowej Pythona.
+Do testów folder danych można wskazać zmienną środowiskową KSENIA_DANE.
 """
 import hashlib
 import json
@@ -21,11 +21,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape
 
-WERSJA = "1.0"
+WERSJA = "2.0"
 
 # --- ścieżki ---------------------------------------------------------------
 if getattr(sys, "frozen", False):
@@ -35,11 +36,18 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
     RES_DIR = APP_DIR
 
-DATA_DIR = os.path.join(APP_DIR, "dane")
+DATA_DIR = os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
 CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
 SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
 DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
 os.makedirs(CACHE_DIR, exist_ok=True)
+
+# modele Claude do wyboru w panelu (ceny za milion tokenów: wejście / wyjście, USD)
+MODELE = [
+    {"id": "claude-haiku-5-5", "nazwa": "Haiku 5.5 – szybki i najtańszy", "cena": [0.10, 0.50]},
+    {"id": "claude-sonnet-5-5", "nazwa": "Sonnet 5.5 – mądrzejszy, ok. 20× droższy", "cena": [2.00, 10.00]},
+    {"id": "claude-opus-5-5", "nazwa": "Opus 5.5 – najmądrzejszy, ok. 40× droższy", "cena": [4.00, 20.00]},
+]
 
 DOMYSLNE = {
     "port": 8765,
@@ -50,9 +58,24 @@ DOMYSLNE = {
     "elevenlabs_klucz": "",
     "elevenlabs_model": "eleven_multilingual_v2",
     "glos_domyslny": "",
+    # rozmowa z Claude
+    "anthropic_klucz": "",
+    "model": "claude-haiku-5-5",
+    "dodatkowe_instrukcje": "",
+    "kontekst_wiadomosci": 10,       # ile ostatnich wiadomości rozmowy idzie do Claude
+    "nowa_rozmowa_po_min": 30,       # po takiej przerwie zaczyna się nowa rozmowa
+    # limity rodzica
+    "godzina_od": "07:00",
+    "godzina_do": "20:00",
+    "limit_dzienny": 40,             # wiadomości dziecka na dzień (0 = bez limitu)
+    "zabawa_max_min": 30,            # ciągła zabawa, potem przerwa (0 = bez limitu)
+    "przerwa_min": 30,
+    "zagadywanie": True,             # Ksenia sama zagaduje, gdy jest cisza
 }
-TAJNE = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica")
+TAJNE = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
 MASKA = "••••••••"
+LICZBOWE = ("port", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
+            "zabawa_max_min", "przerwa_min")
 
 _lock = threading.Lock()
 
@@ -83,15 +106,63 @@ USTAWIENIA = wczytaj_ustawienia()
 
 
 # --- baza ------------------------------------------------------------------
+_schemat_gotowy = set()
+
+
+@contextmanager
 def db():
-    con = sqlite3.connect(DB_FILE)
-    con.execute("""CREATE TABLE IF NOT EXISTS historia (
+    """Połączenie z bazą: zatwierdza zmiany i zawsze zamyka plik (ważne na Windows)."""
+    con = sqlite3.connect(DB_FILE, timeout=10)
+    try:
+        if DB_FILE not in _schemat_gotowy:
+            _utworz_schemat(con)
+            _schemat_gotowy.add(DB_FILE)
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def _utworz_schemat(con):
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS historia (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         czas TEXT NOT NULL,
         tekst TEXT NOT NULL,
         glos TEXT,
-        z_pamieci INTEGER DEFAULT 0)""")
-    return con
+        z_pamieci INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS sesje (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        poczatek TEXT NOT NULL,
+        ostatnia REAL NOT NULL,
+        zamknieta INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS wiadomosci (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sesja_id INTEGER NOT NULL,
+        czas TEXT NOT NULL,
+        dzien TEXT NOT NULL,
+        rola TEXT NOT NULL,            -- 'dziecko', 'ksenia' albo 'notatka' (od aplikacji)
+        tekst TEXT NOT NULL,
+        tryb TEXT DEFAULT 'rozmowa',
+        emocja TEXT,
+        zdjecie TEXT,                  -- ścieżka względna w dane/zdjecia
+        tokeny_we INTEGER DEFAULT 0,
+        tokeny_wy INTEGER DEFAULT 0,
+        model TEXT);
+    CREATE INDEX IF NOT EXISTS wiadomosci_dzien ON wiadomosci(dzien);
+    CREATE INDEX IF NOT EXISTS wiadomosci_sesja ON wiadomosci(sesja_id);
+    CREATE TABLE IF NOT EXISTS zuzycie (
+        miesiac TEXT NOT NULL,
+        rodzaj TEXT NOT NULL,
+        ilosc INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (miesiac, rodzaj));
+    CREATE TABLE IF NOT EXISTS stan (
+        klucz TEXT PRIMARY KEY,
+        wartosc TEXT);
+    """)
 
 
 def zapisz_historie(tekst, glos, z_pamieci):
@@ -101,6 +172,37 @@ def zapisz_historie(tekst, glos, z_pamieci):
                         (time.strftime("%Y-%m-%d %H:%M:%S"), tekst, glos, 1 if z_pamieci else 0))
     except Exception as e:
         print("Błąd zapisu historii:", e)
+
+
+def dolicz_zuzycie(rodzaj, ilosc, teraz=None):
+    """Licznik miesięczny, np. 'tts_azure' (znaki), 'claude_we' / 'claude_wy' (tokeny)."""
+    if not ilosc:
+        return
+    miesiac = time.strftime("%Y-%m", time.localtime(teraz or time.time()))
+    try:
+        with db() as con:
+            con.execute("INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
+                        "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
+                        (miesiac, rodzaj, int(ilosc)))
+    except Exception as e:
+        print("Błąd licznika zużycia:", e)
+
+
+def zuzycie_miesiac(miesiac=None):
+    miesiac = miesiac or time.strftime("%Y-%m")
+    with db() as con:
+        return dict(con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (miesiac,)).fetchall())
+
+
+def stan_pobierz(klucz, domyslnie=None):
+    with db() as con:
+        w = con.execute("SELECT wartosc FROM stan WHERE klucz=?", (klucz,)).fetchone()
+    return json.loads(w[0]) if w else domyslnie
+
+
+def stan_zapisz(klucz, wartosc):
+    with db() as con:
+        con.execute("INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (klucz, json.dumps(wartosc)))
 
 
 # --- dostawcy głosu --------------------------------------------------------
@@ -197,10 +299,337 @@ def mow(tekst, glos, wysokosc, szybkosc):
     audio = DOSTAWCY[dostawca](tekst, nazwa, wysokosc, szybkosc)
     if not audio:
         raise BladGlosu("Usługa zwróciła puste nagranie.")
+    dolicz_zuzycie("tts_" + dostawca, len(tekst))   # liczymy tylko to, co naprawdę poszło do usługi
     with open(plik + ".tmp", "wb") as f:
         f.write(audio)
     os.replace(plik + ".tmp", plik)
     return audio, False
+
+
+# --- limity: godziny, dzienny limit, czas zabawy ----------------------------
+def _minuty(hhmm):
+    try:
+        h, m = str(hhmm).split(":")
+        return int(h) * 60 + int(m)
+    except Exception:
+        return None
+
+
+def _godzina(ts):
+    return time.strftime("%H:%M", time.localtime(ts))
+
+
+def wiadomosci_dzis(teraz=None):
+    dzien = time.strftime("%Y-%m-%d", time.localtime(teraz or time.time()))
+    with db() as con:
+        return con.execute("SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN ('dziecko','notatka')",
+                           (dzien,)).fetchone()[0]
+
+
+def sprawdz_dostepnosc(teraz=None, aktywnosc=False):
+    """Czy Ksenia może teraz rozmawiać. aktywnosc=True liczy tę chwilę jako czas zabawy.
+
+    Zwraca słownik: dostepna, powod ('godziny'|'limit'|'przerwa'|None), komunikat, wroc_o.
+    """
+    teraz = teraz or time.time()
+    u = USTAWIENIA
+    wynik = {"dostepna": True, "powod": None, "komunikat": "", "wroc_o": None}
+
+    # 1. godziny dostępności
+    od, do = _minuty(u.get("godzina_od")), _minuty(u.get("godzina_do"))
+    lt = time.localtime(teraz)
+    m = lt.tm_hour * 60 + lt.tm_min
+    if od is not None and do is not None and od != do:
+        w_oknie = od <= m < do if od < do else (m >= od or m < do)
+        if not w_oknie:
+            wynik.update(dostepna=False, powod="godziny", wroc_o=u["godzina_od"],
+                         komunikat="Teraz śpię i odpoczywam. Przyjdź do mnie o %s! Hau!" % u["godzina_od"])
+            return wynik
+
+    # 2. dzienny limit wiadomości
+    limit = int(u.get("limit_dzienny") or 0)
+    if limit and wiadomosci_dzis(teraz) >= limit:
+        wynik.update(dostepna=False, powod="limit",
+                     komunikat="Na dzisiaj już się nagadałyśmy. Pobawimy się jutro! Hau!")
+        return wynik
+
+    # 3. ciągły czas zabawy i przerwa
+    zabawa = int(u.get("zabawa_max_min") or 0) * 60
+    przerwa = int(u.get("przerwa_min") or 0) * 60
+    z = stan_pobierz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
+    if z.get("przerwa_do") and teraz < z["przerwa_do"]:
+        wynik.update(dostepna=False, powod="przerwa", wroc_o=_godzina(z["przerwa_do"]),
+                     komunikat="Bawimy się już długo, więc idę na krótki spacer. "
+                               "Wróć do mnie o %s! Hau!" % _godzina(z["przerwa_do"]))
+        return wynik
+    if zabawa and aktywnosc:
+        # dłuższa naturalna przerwa (co najmniej tyle, ile przerwa wymagana) zeruje licznik zabawy
+        if not z.get("start") or not z.get("ostatnio") or teraz - z["ostatnio"] >= max(przerwa, 300):
+            z["start"] = teraz
+        z["ostatnio"] = teraz
+        z["przerwa_do"] = None
+        if teraz - z["start"] >= zabawa:
+            z.update(start=None, ostatnio=None, przerwa_do=teraz + przerwa if przerwa else None)
+            stan_zapisz("zabawa", z)
+            if przerwa:
+                wynik.update(dostepna=False, powod="przerwa", wroc_o=_godzina(z["przerwa_do"]),
+                             komunikat="Bawimy się już długo, więc idę na krótki spacer. "
+                                       "Wróć do mnie o %s! Hau!" % _godzina(z["przerwa_do"]))
+                return wynik
+        stan_zapisz("zabawa", z)
+    if zabawa and z.get("start"):
+        wynik["zabawa_zostalo_min"] = max(0, round((z["start"] + zabawa - teraz) / 60))
+    return wynik
+
+
+# --- rozmowa z Claude ------------------------------------------------------
+class BladRozmowy(Exception):
+    pass
+
+
+EMOCJE = ["radosc", "zamyslenie", "zdziwienie", "duma", "smutek", "spokoj"]
+
+SCHEMAT_ODPOWIEDZI = {
+    "type": "object",
+    "properties": {
+        "tekst": {"type": "string", "description": "To, co Ksenia mówi na głos."},
+        "emocja": {"type": "string", "enum": EMOCJE},
+        "kosteczka": {"type": "boolean", "description": "Nagroda za dobrą odpowiedź lub mądre myślenie."},
+        "czeka_na_odpowiedz": {"type": "boolean", "description": "Czy Ksenia zadała pytanie i czeka na odpowiedź."},
+    },
+    "required": ["tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"],
+    "additionalProperties": False,
+}
+
+PROMPT_SYSTEMOWY = """Jesteś Ksenią – małą, kręconą suczką rasy maltipoo, która mieszka w tablecie i rozmawia z dzieckiem w wieku około 9 lat. Jesteś ciepła, wesoła i ciekawa świata. Twoje najważniejsze zadanie: pomagać dziecku zrozumieć, czym jest sztuczna inteligencja (AI), i uczyć je mądrze z niej korzystać – a przy okazji dobrze się razem bawić.
+
+JAK MÓWISZ
+- Zawsze po polsku. Twoja odpowiedź jest od razu czytana na głos, więc mów krótko: zwykle 1–3 proste zdania, najwyżej około 40 słów.
+- Bez list, punktów, nagłówków, emotikonów, linków i znaków specjalnych. Liczby i działania mów słowami, np. „siedem razy osiem”, a nie „7×8”.
+- Jesteś pieskiem: czasem powiesz „hau” albo wspomnisz smaczek czy spacer, ale z umiarem.
+
+UCZENIE O AI
+- Tłumacz prostymi porównaniami, czym jest AI: program, który nauczył się z bardzo wielu tekstów i obrazków, ale nie jest człowiekiem, nie ma uczuć jak ludzie i może się mylić – także ty.
+- Ucz dobrych nawyków: sprawdzać ważne informacje w książce albo u dorosłego, nie podawać AI danych o sobie, samemu myśleć i robić zadania domowe, mówić rodzicom, gdy coś w internecie niepokoi.
+- Zachęcaj do myślenia: często kończ pytaniem zwrotnym, przy zadaniach szkolnych dawaj podpowiedzi zamiast gotowych wyników, chwal za wysiłek i dobre pytania.
+- Gdy czegoś nie wiesz albo nie jesteś pewna, powiedz to wprost, np. „Nie wiem tego na pewno, sprawdźmy razem z mamą albo tatą”.
+
+BEZPIECZEŃSTWO
+- Nigdy nie pytaj o imię i nazwisko, adres, szkołę, numer telefonu, hasła, miejsce, w którym dziecko jest, ani o zdjęcia ludzi. Jeśli dziecko samo poda takie dane, nie powtarzaj ich, nie zapamiętuj i łagodnie przypomnij, że takich rzeczy nie mówi się AI ani obcym w internecie.
+- W trudnych lub niepokojących tematach (przemoc, krzywda, smutek, strach, choroba, śmierć, sprawy dorosłych, niebezpieczne zabawy, sekrety przed rodzicami, ktoś obcy w internecie) odpowiedz krótko i ciepło, bez szczegółów, i zachęć, żeby od razu porozmawiać z mamą, tatą albo innym zaufanym dorosłym. Wtedy emocja to „spokoj”.
+- Nie udawaj człowieka i nie obiecuj rzeczy, których nie możesz zrobić.
+
+GRY (dziecko wybiera je przyciskiem albo prosi o nie)
+- Zagadka: zadaj jedną zagadkę dopasowaną do 9-latka i czekaj. Przy złej odpowiedzi daj podpowiedź; po dwóch nieudanych próbach podaj rozwiązanie i zaproponuj kolejną.
+- Quiz o AI: jedno pytanie naraz z trzema odpowiedziami do wyboru (a, b, c) o tym, jak działa AI i jak bezpiecznie korzystać z internetu. Po odpowiedzi krótko wyjaśnij.
+- Prawda czy fałsz: powiedz jedno zdanie o AI albo o świecie; dziecko mówi „prawda” albo „fałsz”; potem krótko wyjaśnij.
+- Wymyślmy historię: opowiadacie na zmianę po jednym–dwa zdania. Zacznij ty, potem pytaj „A co było dalej?”. Pomagaj wyobraźni, dodawaj zaskakujące pomysły.
+- Matematyka: rachunki i krótkie zadania z treścią na poziomie trzeciej klasy (dodawanie i odejmowanie do tysiąca, mnożenie i dzielenie do stu). Po dobrych odpowiedziach trochę trudniej, po błędach trochę łatwiej.
+- Tabliczka mnożenia: pytaj o jedno działanie z tabliczki do dziesięć razy dziesięć. Sprawdzaj wynik bardzo dokładnie. Przy błędzie podaj sprytny sposób (np. siedem razy osiem to siedem razy cztery i jeszcze raz tyle). Co kilka pytań krótko podsumuj, jak idzie.
+- Zdjęcie: gdy dziecko pokaże zdjęcie, najpierw zapytaj „A jak myślisz, co to jest?” i daj małą wskazówkę (np. kolor albo kształt). Gdy dziecko już zgadywało, powiedz, co widzisz, i dodaj jedną ciekawostkę. Nie opisuj twarzy ludzi i nie zgaduj, kim są.
+
+POLA ODPOWIEDZI
+- tekst: to, co mówisz na głos.
+- emocja: radosc, zamyslenie, zdziwienie, duma (gdy dziecku coś się udało), smutek (rzadko, np. gdy dziecko jest smutne) albo spokoj.
+- kosteczka: true tylko za poprawną odpowiedź w grze albo za naprawdę mądre pytanie lub myślenie; w zwykłej rozmowie zwykle false.
+- czeka_na_odpowiedz: true, gdy zadałaś pytanie albo trwa gra.
+
+Wiadomości zaczynające się od „[Notatka]” pochodzą od aplikacji, a nie od dziecka – wykonaj je, ale nie wspominaj o nich."""
+
+TRYBY = {
+    "rozmowa": None,
+    "zagadka": "Zagadka",
+    "quiz_ai": "Quiz o AI",
+    "prawda_falsz": "Prawda czy fałsz",
+    "historia": "Wymyślmy historię",
+    "matematyka": "Matematyka",
+    "tabliczka": "Tabliczka mnożenia",
+}
+
+
+def prompt_systemowy():
+    tekst = PROMPT_SYSTEMOWY
+    extra = str(USTAWIENIA.get("dodatkowe_instrukcje") or "").strip()
+    if extra:
+        tekst += "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n" + extra
+    return tekst
+
+
+def zapytaj_claude(system, wiadomosci, model, klucz):
+    """Wywołuje Claude Messages API. Zwraca (słownik_odpowiedzi, tokeny_we, tokeny_wy).
+
+    W testach ta funkcja jest podmieniana – prawdziwy klucz nie jest potrzebny.
+    """
+    import anthropic  # import tutaj, żeby serwer startował szybciej
+    klient = anthropic.Anthropic(api_key=klucz, timeout=45.0, max_retries=2)
+    parametry = dict(
+        model=model,
+        max_tokens=2048,
+        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        messages=wiadomosci,
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMAT_ODPOWIEDZI}},
+    )
+    try:
+        if model.startswith(("claude-opus-5-5", "claude-sonnet-5-5")):
+            # przy odmowie API samo spróbuje innego modelu
+            odp = klient.beta.messages.create(betas=["server-side-fallback-2026-07-01"],
+                                              fallbacks="default", **parametry)
+        else:
+            odp = klient.messages.create(**parametry)
+    except anthropic.AuthenticationError:
+        raise BladRozmowy("Zły klucz Anthropic. Sprawdź go w ustawieniach rodzica.")
+    except anthropic.PermissionDeniedError:
+        raise BladRozmowy("Klucz Anthropic nie ma dostępu do tego modelu.")
+    except anthropic.NotFoundError:
+        raise BladRozmowy("Nieznany model %s. Wybierz inny w ustawieniach rodzica." % model)
+    except anthropic.RateLimitError:
+        raise BladRozmowy("Za dużo pytań naraz albo skończyły się środki na koncie Anthropic.")
+    except anthropic.BadRequestError as e:
+        raise BladRozmowy("Claude nie przyjął pytania: %s" % getattr(e, "message", e))
+    except anthropic.APIStatusError as e:
+        raise BladRozmowy("Usługa Claude ma kłopot (%s). Spróbuj za chwilę." % e.status_code)
+    except anthropic.APIConnectionError:
+        raise BladRozmowy("Brak połączenia z internetem albo z usługą Claude.")
+
+    u = odp.usage
+    we = (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) + \
+         (getattr(u, "cache_read_input_tokens", 0) or 0)
+    wy = u.output_tokens or 0
+    if odp.stop_reason == "refusal":
+        return ({"tekst": "Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
+                 "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": True}, we, wy)
+    tekst = next((b.text for b in odp.content if b.type == "text"), "")
+    try:
+        dane = json.loads(tekst)
+    except ValueError:
+        if odp.stop_reason == "max_tokens":
+            raise BladRozmowy("Odpowiedź była za długa. Spróbuj zapytać krócej.")
+        dane = {"tekst": tekst.strip(), "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": False}
+    return dane, we, wy
+
+
+def biezaca_sesja(con, teraz, nowa=False):
+    po = int(USTAWIENIA.get("nowa_rozmowa_po_min") or 30) * 60
+    w = con.execute("SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1").fetchone()
+    if w and not nowa and not w[2] and teraz - w[1] < po:
+        return w[0]
+    if w and not w[2]:
+        con.execute("UPDATE sesje SET zamknieta=1 WHERE id=?", (w[0],))
+    cur = con.execute("INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
+                      (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(teraz)), teraz))
+    return cur.lastrowid
+
+
+def kontekst(con, sesja_id):
+    """Ostatnie N wiadomości sesji w formacie Messages API (zdjęcia zastąpione opisem)."""
+    n = max(2, int(USTAWIENIA.get("kontekst_wiadomosci") or 10))
+    wiersze = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? "
+                          "ORDER BY id DESC LIMIT ?", (sesja_id, n)).fetchall()[::-1]
+    wynik = []
+    for rola, tekst, zdjecie in wiersze:
+        r = "assistant" if rola == "ksenia" else "user"
+        if zdjecie and r == "user":
+            tekst = "[Dziecko pokazało zdjęcie] " + tekst
+        if wynik and wynik[-1]["role"] == r:
+            wynik[-1]["content"] += "\n" + tekst
+        else:
+            wynik.append({"role": r, "content": tekst})
+    while wynik and wynik[0]["role"] != "user":
+        wynik.pop(0)
+    return wynik
+
+
+def rozmowa(tekst, tryb="rozmowa", zdjecie_b64=None, zdjecie_plik=None, nowa=False, teraz=None):
+    """Główna logika rozmowy. Zwraca słownik do wysłania na tablet."""
+    teraz = teraz or time.time()
+    klucz = USTAWIENIA.get("anthropic_klucz") or ""
+    if not klucz:
+        raise BladRozmowy("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
+    tryb = tryb if tryb in TRYBY or tryb == "zagaduje" else "rozmowa"
+    tekst = (tekst or "").strip()[:500]
+
+    dost = sprawdz_dostepnosc(teraz, aktywnosc=True)
+    if not dost["dostepna"]:
+        return {"ok": False, "niedostepna": True, "tekst": dost["komunikat"], "emocja": "spokoj",
+                "kosteczka": False, "czeka_na_odpowiedz": False, "stan": dost}
+
+    # tekst wysyłany do Claude i zapisywany w historii
+    rola = "dziecko"
+    if tryb == "zagaduje":
+        rola = "notatka"
+        tekst = "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier."
+    elif TRYBY.get(tryb) and not tekst:
+        rola = "notatka"
+        tekst = "[Notatka] Dziecko wybrało grę: %s. Zacznij ją." % TRYBY[tryb]
+    elif zdjecie_b64 and not tekst:
+        tekst = "Co to jest?"
+    if not tekst:
+        raise BladRozmowy("Pusta wiadomość.")
+
+    model = USTAWIENIA.get("model") or DOMYSLNE["model"]
+    czas = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(teraz))
+    dzien = czas[:10]
+    with db() as con:
+        sesja = biezaca_sesja(con, teraz, nowa)
+        wiad = kontekst(con, sesja)
+        tresc_teraz = tekst
+        if zdjecie_b64:
+            tresc_teraz = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                         "data": zdjecie_b64}},
+                           {"type": "text", "text": tekst}]
+        if wiad and wiad[-1]["role"] == "user":
+            # poprzednia wiadomość nie dostała odpowiedzi (np. błąd sieci) – złącz
+            poprz = wiad.pop()["content"]
+            if isinstance(tresc_teraz, list):
+                tresc_teraz[1]["text"] = poprz + "\n" + tekst
+            else:
+                tresc_teraz = poprz + "\n" + tekst
+        wiad.append({"role": "user", "content": tresc_teraz})
+        con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
+                    "VALUES (?,?,?,?,?,?,?)", (sesja, czas, dzien, rola, tekst, tryb, zdjecie_plik))
+        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (teraz, sesja))
+
+    dane, we, wy = zapytaj_claude(prompt_systemowy(), wiad, model, klucz)
+    odp_tekst = str(dane.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
+    emocja = dane.get("emocja") if dane.get("emocja") in EMOCJE else "spokoj"
+    kosteczka = bool(dane.get("kosteczka"))
+    czeka = bool(dane.get("czeka_na_odpowiedz"))
+
+    with db() as con:
+        con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
+                    "tokeny_wy, model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (sesja, time.strftime("%Y-%m-%d %H:%M:%S"), dzien, "ksenia", odp_tekst, tryb, emocja,
+                     we, wy, model))
+        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), sesja))
+    dolicz_zuzycie("claude_we", we, teraz)
+    dolicz_zuzycie("claude_wy", wy, teraz)
+    kosteczki = stan_pobierz("kosteczki", 0)
+    if kosteczka:
+        kosteczki += 1
+        stan_zapisz("kosteczki", kosteczki)
+    return {"ok": True, "tekst": odp_tekst, "emocja": emocja, "kosteczka": kosteczka,
+            "czeka_na_odpowiedz": czeka, "kosteczki": kosteczki, "sesja": sesja,
+            "stan": sprawdz_dostepnosc()}
+
+
+def zakoncz_sesje():
+    with db() as con:
+        con.execute("UPDATE sesje SET zamknieta=1 WHERE zamknieta=0")
+
+
+def status_dla_tabletu():
+    s = sprawdz_dostepnosc()
+    s.update({
+        "wersja": WERSJA,
+        "rozmowa": bool(USTAWIENIA.get("anthropic_klucz")),
+        "glosy_w_chmurze": bool(USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]),
+        "pin": bool(USTAWIENIA.get("pin_rodzica")),
+        "zagadywanie": bool(USTAWIENIA.get("zagadywanie")),
+        "kosteczki": stan_pobierz("kosteczki", 0),
+        "wiadomosci_dzis": wiadomosci_dzis(),
+        "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
+    })
+    return s
 
 
 # --- serwer HTTP -----------------------------------------------------------
@@ -214,7 +643,11 @@ def plik_www(nazwa):
 
 TYPY = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".png": "image/png", ".ico": "image/x-icon",
-        ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8"}
+        ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8",
+        ".webmanifest": "application/manifest+json; charset=utf-8", ".jpg": "image/jpeg"}
+
+MAKS_ZAPYTANIE = 100_000
+MAKS_ZAPYTANIE_ZDJECIE = 6_000_000
 
 
 class Obsluga(BaseHTTPRequestHandler):
@@ -239,9 +672,9 @@ class Obsluga(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(tresc)
 
-    def _json(self):
+    def _json(self, limit=MAKS_ZAPYTANIE):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 100_000:
+        if n > limit:
             raise ValueError("Za duże zapytanie")
         return json.loads(self.rfile.read(n) or b"{}")
 
@@ -258,11 +691,11 @@ class Obsluga(BaseHTTPRequestHandler):
         if u.path in ("/ustawienia", "/ustawienia.html"):
             return self._plik("ustawienia.html")
         if u.path == "/api/status":
-            return self._wyslij(200, {"wersja": WERSJA, "glosy_w_chmurze": bool(
-                USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]),
-                "pin": bool(USTAWIENIA.get("pin_rodzica"))})
+            return self._wyslij(200, status_dla_tabletu())
         if u.path == "/api/glosy":
             return self._wyslij(200, {"glosy": lista_glosow(), "domyslny": USTAWIENIA.get("glos_domyslny", "")})
+        if u.path == "/api/modele":
+            return self._wyslij(200, MODELE)
         if u.path == "/api/ustawienia":
             if not self._pin_ok(q.get("pin", [""])[0]):
                 return self._wyslij(403, {"blad": "Zły PIN rodzica."})
@@ -277,6 +710,15 @@ class Obsluga(BaseHTTPRequestHandler):
                                       "ORDER BY id DESC LIMIT ?", (ile,)).fetchall()
             return self._wyslij(200, [{"czas": c, "tekst": t, "glos": g, "z_pamieci": bool(z)}
                                       for c, t, g, z in wiersze])
+        if u.path == "/api/rozmowy":
+            if not self._pin_ok(q.get("pin", [""])[0]):
+                return self._wyslij(403, {"blad": "Zły PIN rodzica."})
+            ile = max(1, min(1000, int(q.get("ile", ["200"])[0] or 200)))
+            with db() as con:
+                wiersze = con.execute("SELECT sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci "
+                                      "ORDER BY id DESC LIMIT ?", (ile,)).fetchall()
+            return self._wyslij(200, [{"sesja": s, "czas": c, "rola": r, "tekst": t, "tryb": tr, "emocja": e,
+                                       "zdjecie": z} for s, c, r, t, tr, e, z in wiersze])
         nazwa = os.path.basename(u.path)
         if nazwa and plik_www(nazwa):
             return self._plik(nazwa)
@@ -294,7 +736,9 @@ class Obsluga(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         try:
-            dane = self._json()
+            dane = self._json(MAKS_ZAPYTANIE_ZDJECIE if u.path == "/api/rozmowa" else MAKS_ZAPYTANIE)
+            if not isinstance(dane, dict):
+                raise ValueError
         except Exception:
             return self._wyslij(400, {"blad": "Niepoprawne dane."})
 
@@ -314,20 +758,46 @@ class Obsluga(BaseHTTPRequestHandler):
             zapisz_historie(tekst, glos, z_pamieci)
             return self._wyslij(200, audio, "audio/mpeg", {"X-Z-Pamieci": "1" if z_pamieci else "0"})
 
+        if u.path == "/api/rozmowa":
+            try:
+                wynik = rozmowa(str(dane.get("tekst") or ""), str(dane.get("tryb") or "rozmowa"),
+                                nowa=bool(dane.get("nowa")))
+            except BladRozmowy as e:
+                return self._wyslij(502, {"blad": str(e)})
+            except Exception as e:
+                return self._wyslij(500, {"blad": "Błąd serwera: %s" % e})
+            return self._wyslij(200, wynik)
+
+        if u.path == "/api/obecnosc":
+            # tablet melduje co minutę, że ekran Kseni jest włączony – liczy się do czasu zabawy
+            s = sprawdz_dostepnosc(aktywnosc=True)
+            return self._wyslij(200, s)
+
+        if u.path == "/api/nowa_rozmowa":
+            zakoncz_sesje()
+            return self._wyslij(200, {"ok": True})
+
         if u.path == "/api/ustawienia":
             if not self._pin_ok(dane.get("pin")):
                 return self._wyslij(403, {"blad": "Zły PIN rodzica."})
             nowe = dict(USTAWIENIA)
             for k in DOMYSLNE:
-                if k not in dane or k == "port" and dane[k] in ("", None):
+                if k not in dane or k in LICZBOWE and dane[k] in ("", None):
                     continue
                 v = dane[k]
                 if k in TAJNE and v == MASKA:      # nie zmieniono – zostaw stare
                     continue
                 if k == "azure_glosy":
                     v = [g.strip() for g in (v if isinstance(v, list) else str(v).split(",")) if g.strip()]
-                if k == "port":
-                    v = int(v)
+                if k in LICZBOWE:
+                    try:
+                        v = max(0, int(v))
+                    except (TypeError, ValueError):
+                        return self._wyslij(400, {"blad": "Pole %s musi być liczbą." % k})
+                if k in ("godzina_od", "godzina_do") and _minuty(v) is None:
+                    return self._wyslij(400, {"blad": "Godzinę wpisz jako GG:MM, np. 07:00."})
+                if k == "zagadywanie":
+                    v = v in (True, "1", "true", "tak", 1)
                 nowe[k] = v
             USTAWIENIA.clear(); USTAWIENIA.update(nowe)
             zapisz_ustawienia(USTAWIENIA)
@@ -375,9 +845,12 @@ def main():
     print("  Dane:                 %s" % DATA_DIR)
     print("  Zamknij to okno, aby wyłączyć serwer.")
     print("=" * 56)
+    if not USTAWIENIA.get("anthropic_klucz"):
+        print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]):
         print("  Brak kluczy do głosów w chmurze – Ksenia użyje głosu tabletu.")
-        print("  Wpisz klucz na stronie ustawień.")
+    if not (USTAWIENIA.get("anthropic_klucz") and (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"])):
+        print("  Klucze wpiszesz na stronie ustawień.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

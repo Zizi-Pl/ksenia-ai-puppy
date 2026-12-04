@@ -61,6 +61,37 @@
   
   .blush { transition:opacity .3s; }
 
+  /* --- emocje Kseni --- */
+  #jumper { transform-box:view-box; transform-origin:150px 318px; }
+  #jumper.joy { animation: jump .42s ease-in-out 3; }
+  @keyframes jump { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-16px) scale(1.02,.98)} }
+  #earL, #earR { transition: transform .35s ease; }
+  svg.think #head { animation: think 2.4s ease-in-out infinite; }
+  @keyframes think { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(-11deg) translateY(-2px)} }
+  svg.think #pupils { transform: translate(-3px,-4px) !important; }
+  svg.wow #earL, svg.listen #earL { transform: translate(-4px,-14px) rotate(30deg); }
+  svg.wow #earR, svg.listen #earR { transform: translate(4px,-14px) rotate(-30deg); }
+  svg.wow #pupils { transform: scale(1.12) !important; transform-origin:150px 112px; }
+  svg.sad #earL { transform: translate(6px,8px) rotate(-10deg); }
+  svg.sad #earR { transform: translate(-6px,8px) rotate(10deg); }
+  svg.sad #tail { animation-duration: 1.6s; }
+  svg.sad #head:not(.talk) { transform: translateY(4px); }
+  svg.sleep #lids { transform: scaleY(1) !important; }
+  svg.sleep #tail { animation-duration: 3s; }
+  .dots::after { content:''; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+  .bones { position:absolute; right:0; top:0; font-weight:900; font-size:15px; color:#9a6418;
+           background:#fdf0d8; border-radius:99px; padding:4px 10px; }
+  .bones.bump { animation: pop .45s cubic-bezier(.18,.9,.32,1.28); }
+  header { position:relative; }
+  .games { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .games button { font:inherit; font-weight:900; font-size:15px; border:none; border-radius:14px; padding:12px 10px;
+                  background:#e8f3ff; color:#1e4f86; }
+  .games button.math { background:#eafbe7; color:#256a1c; }
+  .games button:active { transform:scale(.95); }
+  .games button:disabled, .speak:disabled { opacity:.45; }
+  .newchat { align-self:center; font:inherit; font-size:13px; font-weight:800; border:none; background:none; color:#b58a52; }
+
   .controls { margin-top:18px; display:flex; flex-direction:column; gap:14px; }
   .row { display:flex; gap:10px; }
   input[type=text] { flex:1; min-width:0; font:inherit; font-weight:700; font-size:16px; padding:13px 16px;
@@ -94,8 +125,9 @@
 <main>
   <header>
     <span class="chip">🐾 Wirtualny pupil</span>
+    <span id="bones" class="bones" title="Kosteczki zebrane przez Ksenię" style="display:none">🦴 0</span>
     <h1>Ksenia</h1>
-    <p>Napisz coś, a przeczytam to na głos. Dotknij mnie, żeby pogłaskać!</p>
+    <p id="intro">Napisz coś, a przeczytam to na głos. Dotknij mnie, żeby pogłaskać!</p>
   </header>
 
   <div class="stage">
@@ -129,6 +161,7 @@
 
   <ellipse cx="150" cy="318" rx="88" ry="9" fill="#c9852b" opacity=".13"/>
 
+  <g id="jumper">
   <g id="dog">
     <!-- ogonek zawinięty do góry -->
     <g id="tail">
@@ -218,6 +251,7 @@
       <ellipse class="blush" cx="194" cy="140" rx="10" ry="6" fill="#ff8fa3" opacity=".35"/>
     </g>
   </g>
+  </g>
 </svg>
     <span class="hint">✨ Dotknij mnie, aby pogłaskać</span>
   </div>
@@ -226,6 +260,17 @@
     <div class="row">
       <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
       <button id="talk" class="speak">🗣️ Powiedz to!</button>
+    </div>
+    <div id="gamesBox" style="display:none">
+      <div class="label">Pobawmy się!</div>
+      <div class="games">
+        <button data-tryb="zagadka">🧩 Zagadka</button>
+        <button data-tryb="quiz_ai">🤖 Quiz o AI</button>
+        <button data-tryb="prawda_falsz">✅ Prawda czy fałsz?</button>
+        <button data-tryb="historia">📖 Wymyślmy historię</button>
+        <button class="math" data-tryb="matematyka">➕ Matematyka</button>
+        <button class="math" data-tryb="tabliczka">✖️ Tabliczka mnożenia</button>
+      </div>
     </div>
     <div>
       <div class="label">Szybkie zdania</div>
@@ -250,6 +295,7 @@
       <div><span>⚡ Szybkość <b id="rv">1.00x</b></span><input id="rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></div>
     </div>
     <div id="status"></div>
+    <button id="newChat" class="newchat" style="display:none">🔄 Nowa rozmowa</button>
     <a href="/ustawienia" class="gear">⚙️ Ustawienia rodzica</a>
   </div>
 </main>
@@ -556,7 +602,9 @@ loadCloudVoices();
 
 const origStart = startTalking, origStop = stopTalking;
 startTalking = function () { origStart(); talkBtn.textContent = '⏹️ Zatrzymaj'; };
-stopTalking = function () { origStop(); talkBtn.textContent = '🗣️ Powiedz to!'; };
+stopTalking = function () { origStop(); talkBtn.textContent = talkLabel(); };
+function talkLabel() { return ai.on ? '🐶 Zapytaj!' : '🗣️ Powiedz to!'; }
+const ai = { on: false };   // czy serwer ma klucz do Claude (uzupełnia się z /api/status)
 
 // ----- odtwarzanie głosu z serwera, pyszczek w rytm głośności -----
 let audioCtx = null, cloudSrc = null, rafId = null, loading = 0;
@@ -641,7 +689,7 @@ function speak(text) {
   if (sel.startsWith('cloud:')) {
     unlockAudio();                                   // musi się stać od razu po kliknięciu
     speakCloud(text, sel.slice(6)).catch(e => {
-      talkBtn.textContent = '🗣️ Powiedz to!';
+      talkBtn.textContent = talkLabel();
       showStatus(e.message + ' – mówię głosem tabletu.');
       speakTablet(text, tabletVoice(''));
     });
@@ -652,9 +700,128 @@ function speak(text) {
   speakTablet(text, tabletVoice(sel.slice(4)));
 }
 
-talkBtn.onclick = () => speak();
-txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); speak(); } });
 document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { txt.value = b.dataset.p; speak(b.dataset.p); });
+
+// ===== ROZMOWA Z CLAUDE: emocje, gry, kosteczki, limity =====
+const svgEl = document.querySelector('svg');
+const jumper = document.getElementById('jumper');
+const bonesEl = document.getElementById('bones');
+const gamesBox = document.getElementById('gamesBox');
+const newChat = document.getElementById('newChat');
+const MOODS = ['think', 'wow', 'sad', 'sleep'];
+let moodTimer = null, busy = false, available = true;
+
+function setMood(m) {               // m: think | wow | sad | sleep | '' (neutralnie)
+  MOODS.forEach(c => svgEl.classList.toggle(c, c === m));
+}
+
+function showEmotion(e) {
+  clearTimeout(moodTimer);
+  setMood('');
+  if (e === 'radosc' || e === 'duma') {
+    jumper.classList.remove('joy'); void jumper.getBBox(); jumper.classList.add('joy');
+    setTimeout(() => jumper.classList.remove('joy'), 1400);
+    if (e === 'duma') hearts();
+  } else if (e === 'zdziwienie') setMood('wow');
+  else if (e === 'smutek') setMood('sad');
+  else if (e === 'zamyslenie') setMood('think');
+  if (e !== 'radosc' && e !== 'duma' && e !== 'spokoj') moodTimer = setTimeout(() => setMood(''), 6000);
+}
+
+function setBones(n, bump) {
+  bonesEl.style.display = ai.on ? '' : 'none';
+  bonesEl.textContent = '🦴 ' + (n || 0);
+  if (bump) { bonesEl.classList.remove('bump'); void bonesEl.offsetWidth; bonesEl.classList.add('bump'); }
+}
+
+function setAvailable(s) {
+  available = !!s.dostepna;
+  document.querySelectorAll('.games button').forEach(b => b.disabled = !available || busy);
+  talkBtn.disabled = ai.on && !available;
+  if (!available) {
+    if (!talking && !busy) { say(s.komunikat || 'Teraz odpoczywam. Hau!'); }
+    setMood('sleep');
+  } else if (svgEl.classList.contains('sleep')) {
+    setMood(''); say('Hau! Już jestem! Pobawimy się? 🐶');
+  }
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { cache: 'no-store' }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.blad || ('Błąd serwera ' + r.status));
+  return d;
+}
+
+async function ask(text, tryb) {
+  if (busy) return;
+  text = (text || '').trim();
+  if (!text && !tryb) { say('Napisz albo powiedz, o co chcesz zapytać! 🐾'); txt.focus(); return; }
+  unlockAudio();                                     // dźwięk musi się odblokować od razu po dotknięciu
+  if (synth) synth.cancel(); stopCloud();
+  busy = true; setAvailable({ dostepna: available });
+  talkBtn.textContent = '💭 Myślę…'; talkBtn.disabled = true;
+  bubble.innerHTML = '<span class="dots">Hmm, myślę</span>';
+  setMood('think');
+  txt.value = '';
+  try {
+    const d = await api('/api/rozmowa', { tekst: text, tryb: tryb || 'rozmowa' });
+    setMood('');
+    if (d.niedostepna) { setAvailable(d.stan); speak(d.tekst); return; }
+    showEmotion(d.emocja);
+    if (d.kosteczka) setBones(d.kosteczki, true);
+    speak(d.tekst);
+    if (d.stan) setAvailable(d.stan);
+  } catch (e) {
+    setMood('sad');
+    say('Ojej, coś mi nie wyszło. Spróbuj jeszcze raz! 🐾');
+    showStatus(e.message);
+    setTimeout(() => setMood(''), 4000);
+  } finally {
+    busy = false; talkBtn.disabled = ai.on && !available;
+    if (!talking) talkBtn.textContent = talkLabel();
+    document.querySelectorAll('.games button').forEach(b => b.disabled = !available);
+  }
+}
+
+function onTalk() {
+  if (talking || cloudSrc) { speak(); return; }     // drugi klik zatrzymuje mówienie
+  if (ai.on) ask(txt.value); else speak();
+}
+talkBtn.onclick = onTalk;
+txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onTalk(); } });
+document.querySelectorAll('.games button').forEach(b => b.onclick = () => ask('', b.dataset.tryb));
+newChat.onclick = async () => {
+  try { await api('/api/nowa_rozmowa', {}); } catch (e) {}
+  say('Hau! Zaczynamy od nowa. O czym pogadamy? 🐶');
+};
+
+async function loadStatus() {
+  if (!location.protocol.startsWith('http')) return;
+  try {
+    const s = await api('/api/status');
+    const was = ai.on;
+    ai.on = !!s.rozmowa;
+    gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
+    if (ai.on && !was) {
+      txt.placeholder = 'Zapytaj Ksenię o coś…';
+      document.getElementById('intro').textContent = 'Zapytaj mnie o coś albo wybierz zabawę. Dotknij mnie, żeby pogłaskać!';
+      say('Hau! Cześć! O czym dziś pogadamy? 🐶');
+    }
+    if (!talking) talkBtn.textContent = talkLabel();
+    setBones(s.kosteczki);
+    setAvailable(s);
+  } catch (e) { /* brak serwera – działa samo powtarzanie */ }
+}
+
+// co minutę: jeśli ekran Kseni jest widoczny, melduj obecność (liczy się do czasu zabawy)
+setInterval(async () => {
+  if (!ai.on || document.hidden) return;
+  try { setAvailable(await api('/api/obecnosc', {})); } catch (e) {}
+}, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
+loadStatus();
 </script>
 </body>
 </html>

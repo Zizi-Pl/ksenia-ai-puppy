@@ -13,6 +13,11 @@
   section { background:#fff; border:1px solid #f3dcb8; border-radius:20px; padding:16px; margin-bottom:14px; }
   h2 { font-size:16px; margin:0 0 10px; }
   label { display:block; font-size:13px; font-weight:700; margin:10px 0 4px; color:#8a5e28; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .chk { display:flex; align-items:center; gap:8px; font-weight:700; margin-top:12px; }
+  .chk input { width:auto; }
+  textarea { width:100%; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px;
+             border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; resize:vertical; }
   input, select { width:100%; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px;
                   border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
   input:focus, select:focus { outline:none; border-color:#e59a2f; background:#fff; }
@@ -42,6 +47,36 @@
   </section>
 
   <div id="panel" style="display:none">
+    <section>
+      <h2>🤖 Rozmowa z Claude (Anthropic)</h2>
+      <label for="anthropic_klucz">Klucz API Anthropic</label>
+      <input id="anthropic_klucz" type="password" autocomplete="off">
+      <div class="hint">Z console.anthropic.com → API Keys. Klucz zostaje tylko na tym komputerze.</div>
+      <label for="model">Model</label>
+      <select id="model"></select>
+      <label for="dodatkowe_instrukcje">Dodatkowe instrukcje dla Kseni</label>
+      <textarea id="dodatkowe_instrukcje" rows="4" placeholder="np. Dziecko ma na imię Ola i lubi konie. Ćwiczymy tabliczkę do 7."></textarea>
+      <label for="kontekst_wiadomosci">Ile ostatnich wiadomości Ksenia pamięta w rozmowie</label>
+      <input id="kontekst_wiadomosci" type="number" min="2" max="50">
+      <label for="nowa_rozmowa_po_min">Nowa rozmowa po przerwie (minuty)</label>
+      <input id="nowa_rozmowa_po_min" type="number" min="1" max="600">
+    </section>
+
+    <section>
+      <h2>⏰ Limity</h2>
+      <div class="two">
+        <div><label for="godzina_od">Dostępna od</label><input id="godzina_od" type="time"></div>
+        <div><label for="godzina_do">do</label><input id="godzina_do" type="time"></div>
+      </div>
+      <label for="limit_dzienny">Wiadomości dziennie (0 = bez limitu)</label>
+      <input id="limit_dzienny" type="number" min="0" max="1000">
+      <div class="two">
+        <div><label for="zabawa_max_min">Zabawa bez przerwy (min, 0 = bez limitu)</label><input id="zabawa_max_min" type="number" min="0" max="600"></div>
+        <div><label for="przerwa_min">Potem przerwa (min)</label><input id="przerwa_min" type="number" min="0" max="600"></div>
+      </div>
+      <label class="chk"><input id="zagadywanie" type="checkbox"> Ksenia sama zagaduje, gdy dziecko długo milczy</label>
+    </section>
+
     <section>
       <h2>☁️ Azure (Microsoft) – polskie głosy</h2>
       <label for="azure_klucz">Klucz</label>
@@ -87,7 +122,9 @@
 </main>
 
 <script>
-const F = ['azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port'];
+const F = ['anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
+           'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min',
+           'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port'];
 let pin = '';
 const $ = id => document.getElementById(id);
 function msg(t, ok) { const m = $('msg'); m.textContent = t; m.className = t ? (ok ? 'ok' : 'err') : ''; }
@@ -103,7 +140,12 @@ async function api(path, body) {
 async function load() {
   try {
     const u = await api('/api/ustawienia');
+    const modele = await api('/api/modele');
+    const ms = $('model'); ms.length = 0;
+    modele.forEach(m => ms.add(new Option(m.nazwa, m.id)));
+    if (u.model && !modele.some(m => m.id === u.model)) ms.add(new Option(u.model, u.model));
     F.forEach(k => $(k).value = Array.isArray(u[k]) ? u[k].join(', ') : (u[k] ?? ''));
+    $('zagadywanie').checked = !!u.zagadywanie;
     $('pinBox').style.display = 'none'; $('panel').style.display = 'block';
     const g = await api('/api/glosy');
     const sel = $('glos_domyslny');
@@ -130,6 +172,7 @@ $('pin').onkeydown = e => { if (e.key === 'Enter') $('pinGo').click(); };
 $('save').onclick = async () => {
   const body = {}; F.forEach(k => body[k] = $(k).value.trim());
   body.glos_domyslny = $('glos_domyslny').value;
+  body.zagadywanie = $('zagadywanie').checked;
   try {
     await api('/api/ustawienia', body);
     if (body.pin_rodzica && !body.pin_rodzica.startsWith('•')) pin = body.pin_rodzica;

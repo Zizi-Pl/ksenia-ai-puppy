@@ -1,28 +1,45 @@
 # Ksenia – serwer
 
-Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, głosy z chmury (Azure, ElevenLabs), historia wypowiedzi i ustawienia rodzica. Nic poza exe nie trzeba instalować.
+Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, głosy z chmury (Azure, ElevenLabs), historia rozmów i ustawienia rodzica. Nic poza exe nie trzeba instalować.
 
 ## Zbudowanie exe (raz)
 
 1. Na komputerze z Windows potrzebny jest Python (python.org, przy instalacji zaznacz „Add to PATH”).
-2. Uruchom `zbuduj.bat`.
+2. Uruchom `zbuduj.bat`. Skrypt sam doinstaluje potrzebne biblioteki (`wymagania.txt`), uruchomi testy i zbuduje exe.
 3. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
 
 ## Uruchomienie
 
-1. Uruchom `Ksenia.exe`. W oknie pojawi się adres, np. `http://192.168.1.20:8765`.
+1. Uruchom `Ksenia.exe`. W oknie pojawi się adres, np. `http://192.168.1.154:8765`.
 2. Za pierwszym razem Windows zapyta o zaporę – zezwól na **sieci prywatne**.
 3. Na tablecie (w tej samej sieci Wi-Fi) otwórz ten adres w Chrome.
-   Wskazówka: w menu Chrome „Dodaj do ekranu głównego” – Ksenia będzie miała własną ikonkę.
+4. Na stronie `http://ADRES:8765/ustawienia` wpisz klucze i ustaw PIN rodzica.
 
-Bez kluczy Ksenia mówi głosem tabletu, a z kluczami – głosami z chmury.
+Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosów mówi głosem tabletu.
+
+## Co potrafi Ksenia
+
+- **Rozmowa:** dziecko pisze pytanie, Ksenia odpowiada krótko i od razu czyta odpowiedź na głos. Uczy, czym jest AI i jak mądrze z niej korzystać, zadaje pytania zwrotne, przyznaje się, gdy czegoś nie wie, nie pyta o dane osobowe, a w trudnych tematach odsyła do rodzica.
+- **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
+- **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
+- **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
+- **Limity rodzica:** godziny dostępności (domyślnie 7:00–20:00), limit wiadomości na dzień (domyślnie 40), czas zabawy bez przerwy (domyślnie 30 minut) i długość przerwy (domyślnie 30 minut). Gdy limit się wyczerpie, Ksenia mówi, kiedy można wrócić, i zasypia.
+
+## Klucz Anthropic (rozmowa z Claude)
+
+1. Załóż konto na console.anthropic.com.
+2. W **Billing** doładuj konto (wystarczy najmniejsza kwota, np. 5 USD) i najlepiej ustaw miesięczny limit wydatków.
+3. W **API Keys** utwórz klucz i wklej go na stronie ustawień rodzica.
+4. Wybierz model. Domyślny jest **Haiku 5.5** – szybki i najtańszy; Sonnet 5.5 i Opus 5.5 są mądrzejsze, ale wyraźnie droższe.
+
+Klucz jest zapisany tylko w `dane/ustawienia.json` na komputerze. Tablet nigdy go nie dostaje.
 
 ## Klucz Azure (polskie głosy Zofia, Agnieszka, Marek)
 
 1. Załóż konto na portal.azure.com.
-2. Utwórz zasób **Speech** (Usługi mowy), wybierz region (np. West Europe) i bezpłatny plan, jeśli jest dostępny.
+2. Utwórz zasób **Speech** (Usługi mowy), wybierz region (np. West Europe) i bezpłatny plan **F0**.
 3. W zasobie otwórz **Klucze i punkt końcowy**, skopiuj **Klucz 1** i nazwę regionu (np. `westeurope`).
-4. Wpisz je na stronie `http://ADRES:8765/ustawienia` i zapisz.
+4. Wpisz je na stronie ustawień i zapisz.
 
 ## Klucz ElevenLabs (głosy postaci, bardziej „bajkowe”)
 
@@ -30,12 +47,25 @@ Bez kluczy Ksenia mówi głosem tabletu, a z kluczami – głosami z chmury.
 2. W ustawieniach profilu utwórz **API key** i wklej go na stronie ustawień.
 3. Głosy z Twojej biblioteki ElevenLabs pojawią się na liście w Kseni (mówią po polsku dzięki modelowi wielojęzycznemu).
 
+## Ile to kosztuje
+
+Szacunek dla 40 wiadomości dziennie przez cały miesiąc (ok. 1200 wiadomości), ceny z listopada 2026:
+
+| Usługa | Ile zużyje | Koszt miesięcznie |
+|---|---|---|
+| Claude Haiku 5.5 (0,10 / 0,50 USD za milion tokenów) | ok. 3 mln tokenów wejścia, 0,4 mln wyjścia | ok. 0,50 USD |
+| Claude Sonnet 5.5 (2 / 10 USD) | to samo | ok. 10 USD |
+| Claude Opus 5.5 (4 / 20 USD) | to samo | ok. 20 USD |
+| Azure TTS, plan F0 | ok. 180 tys. znaków (limit darmowy: 0,5 mln) | 0 zł |
+
+Powtarzające się zdania są brane z pamięci nagrań (`cache_glosu`), więc nie zużywają limitu Azure. Zużycie w bieżącym miesiącu serwer liczy w bazie (tabela `zuzycie`).
+
 ## Co gdzie jest
 
 Obok exe tworzy się folder `dane`:
 
-- `ustawienia.json` – klucze, PIN rodzica, port, domyślny głos,
-- `ksenia.db` – historia wypowiedzi (podgląd na stronie ustawień),
+- `ustawienia.json` – klucze, PIN rodzica, model, limity, port, domyślny głos,
+- `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
 
 Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
@@ -44,6 +74,11 @@ Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje 
 
 Na stronie ustawień możesz ustawić PIN. Bez niego nie da się zmienić kluczy ani zobaczyć historii.
 
+## Testy i tryb pokazowy (dla programisty)
+
+- `python -m unittest discover -s testy` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
+- `python testy\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+
 ## Dalej
 
-Mikrofon i aparat w przeglądarce tabletu wymagają połączenia HTTPS – dojdzie to razem z rozmową z Claude.
+Mikrofon („Przytrzymaj i mów”), zdjęcia, HTTPS i nowy panel rodzica dochodzą w kolejnych etapach.

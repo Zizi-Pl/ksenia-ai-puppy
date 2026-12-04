@@ -1,0 +1,329 @@
+# -*- coding: utf-8 -*-
+"""Testy serwera Kseni. Usługi Claude i TTS są podstawione – nie trzeba kluczy ani internetu.
+
+Uruchomienie:  python -m unittest discover -s testy -v
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+TMP = tempfile.mkdtemp(prefix="ksenia_test_")
+os.environ["KSENIA_DANE"] = TMP
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import ksenia_serwer as ks  # noqa: E402
+
+ks.Obsluga.log_message = lambda *a: None   # cisza w logu testów
+ORYG_CLAUDE = ks.zapytaj_claude
+
+
+class PodstawionyClaude:
+    """Udaje Claude: zapamiętuje zapytania i zwraca przygotowaną odpowiedź."""
+
+    def __init__(self):
+        self.wywolania = []
+        self.odpowiedz = {"tekst": "Hau! Cześć!", "emocja": "radosc", "kosteczka": False,
+                          "czeka_na_odpowiedz": True}
+
+    def __call__(self, system, wiadomosci, model, klucz):
+        self.wywolania.append({"system": system, "wiadomosci": json.loads(json.dumps(wiadomosci)),
+                               "model": model, "klucz": klucz})
+        return dict(self.odpowiedz), 120, 30
+
+
+class TestSerwer(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Obsluga)
+        cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.tts_wywolania = []
+
+        def tts(tekst, glos, wys, szy):
+            cls.tts_wywolania.append(tekst)
+            return b"ID3-udawane-mp3-" + tekst.encode("utf-8")
+        ks.DOSTAWCY["azure"] = tts
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        ks.zapytaj_claude = ORYG_CLAUDE
+        shutil.rmtree(TMP, ignore_errors=True)
+
+    def setUp(self):
+        ks.USTAWIENIA.clear()
+        ks.USTAWIENIA.update(dict(ks.DOMYSLNE))
+        ks.USTAWIENIA.update({"anthropic_klucz": "sk-test", "azure_klucz": "az-test",
+                              "godzina_od": "00:00", "godzina_do": "00:00"})   # cała doba
+        with ks.db() as con:
+            for t in ("wiadomosci", "sesje", "zuzycie", "stan", "historia"):
+                con.execute("DELETE FROM " + t)
+        self.claude = PodstawionyClaude()
+        ks.zapytaj_claude = self.claude
+        self.tts_wywolania.clear()
+
+    # pomocnicze
+    def get(self, sciezka):
+        try:
+            with urllib.request.urlopen(self.url + sciezka, timeout=10) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def post(self, sciezka, dane):
+        req = urllib.request.Request(self.url + sciezka, data=json.dumps(dane).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def post_json(self, sciezka, dane):
+        kod, tresc, _ = self.post(sciezka, dane)
+        return kod, json.loads(tresc)
+
+    # --- strony i status ---
+    def test_strony(self):
+        for s in ("/", "/ustawienia"):
+            kod, tresc, nagl = self.get(s)
+            self.assertEqual(kod, 200)
+            self.assertIn("text/html", nagl["Content-Type"])
+        kod, tresc, _ = self.get("/api/status")
+        d = json.loads(tresc)
+        self.assertTrue(d["rozmowa"])
+        self.assertTrue(d["dostepna"])
+
+    def test_status_nie_zdradza_kluczy(self):
+        kod, tresc, _ = self.get("/api/status")
+        self.assertNotIn(b"sk-test", tresc)
+        self.assertNotIn(b"az-test", tresc)
+
+    # --- TTS ---
+    def test_tts_i_cache(self):
+        kod, audio, nagl = self.post("/api/tts", {"tekst": "Hau hau", "glos": "azure:pl-PL-ZofiaNeural"})
+        self.assertEqual(kod, 200)
+        self.assertEqual(nagl["X-Z-Pamieci"], "0")
+        kod, audio2, nagl = self.post("/api/tts", {"tekst": "Hau hau", "glos": "azure:pl-PL-ZofiaNeural"})
+        self.assertEqual(nagl["X-Z-Pamieci"], "1")
+        self.assertEqual(audio, audio2)
+        self.assertEqual(self.tts_wywolania, ["Hau hau"])
+        self.assertEqual(ks.zuzycie_miesiac().get("tts_azure"), 7)   # z pamięci się nie liczy
+
+    # --- rozmowa ---
+    def test_rozmowa_podstawowa(self):
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "Co to jest AI?"})
+        self.assertEqual(kod, 200, d)
+        self.assertEqual(d["tekst"], "Hau! Cześć!")
+        self.assertEqual(d["emocja"], "radosc")
+        w = self.claude.wywolania[0]
+        self.assertEqual(w["model"], "claude-haiku-5-5")
+        self.assertEqual(w["klucz"], "sk-test")
+        self.assertIn("Ksenią", w["system"])
+        self.assertEqual(w["wiadomosci"], [{"role": "user", "content": "Co to jest AI?"}])
+        u = ks.zuzycie_miesiac()
+        self.assertEqual((u["claude_we"], u["claude_wy"]), (120, 30))
+
+    def test_kontekst_i_sesje(self):
+        self.post_json("/api/rozmowa", {"tekst": "Pierwsze"})
+        self.claude.odpowiedz["tekst"] = "Druga odpowiedź"
+        self.post_json("/api/rozmowa", {"tekst": "Drugie"})
+        role = [m["role"] for m in self.claude.wywolania[1]["wiadomosci"]]
+        self.assertEqual(role, ["user", "assistant", "user"])
+        # nowa rozmowa = czysty kontekst
+        self.post_json("/api/nowa_rozmowa", {})
+        self.post_json("/api/rozmowa", {"tekst": "Trzecie"})
+        self.assertEqual(len(self.claude.wywolania[2]["wiadomosci"]), 1)
+        with ks.db() as con:
+            self.assertEqual(con.execute("SELECT COUNT(DISTINCT sesja_id) FROM wiadomosci").fetchone()[0], 2)
+
+    def test_kontekst_ograniczony_do_n(self):
+        ks.USTAWIENIA["kontekst_wiadomosci"] = 4
+        for i in range(6):
+            self.post_json("/api/rozmowa", {"tekst": "Pytanie %d" % i})
+        ost = self.claude.wywolania[-1]["wiadomosci"]
+        self.assertLessEqual(len(ost), 5)                 # 4 z historii + bieżące
+        self.assertEqual(ost[0]["role"], "user")
+        self.assertEqual(ost[-1]["content"], "Pytanie 5")
+
+    def test_nowa_sesja_po_przerwie(self):
+        t = time.time()
+        ks.rozmowa("Raz", teraz=t)
+        ks.rozmowa("Dwa", teraz=t + 31 * 60)
+        self.assertEqual(len(self.claude.wywolania[1]["wiadomosci"]), 1)
+
+    def test_dodatkowe_instrukcje_rodzica(self):
+        ks.USTAWIENIA["dodatkowe_instrukcje"] = "Dziecko ma na imię Ola."
+        self.post_json("/api/rozmowa", {"tekst": "Cześć"})
+        self.assertIn("Dziecko ma na imię Ola.", self.claude.wywolania[0]["system"])
+
+    def test_gra_startuje_notatka(self):
+        kod, d = self.post_json("/api/rozmowa", {"tryb": "tabliczka"})
+        self.assertEqual(kod, 200)
+        tresc = self.claude.wywolania[0]["wiadomosci"][-1]["content"]
+        self.assertIn("Tabliczka mnożenia", tresc)
+        self.assertTrue(tresc.startswith("[Notatka]"))
+
+    def test_kosteczki(self):
+        self.claude.odpowiedz["kosteczka"] = True
+        self.post_json("/api/rozmowa", {"tekst": "56"})
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "42"})
+        self.assertEqual(d["kosteczki"], 2)
+        kod, tresc, _ = self.get("/api/status")
+        self.assertEqual(json.loads(tresc)["kosteczki"], 2)
+
+    def test_zla_emocja_zamieniona(self):
+        self.claude.odpowiedz["emocja"] = "wsciekla"
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "x"})
+        self.assertEqual(d["emocja"], "spokoj")
+
+    def test_brak_klucza(self):
+        ks.USTAWIENIA["anthropic_klucz"] = ""
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "x"})
+        self.assertEqual(kod, 502)
+        self.assertIn("klucza Anthropic", d["blad"])
+
+    def test_blad_claude_nie_gubi_pytania(self):
+        def zepsuty(*a):
+            raise ks.BladRozmowy("Brak połączenia")
+        ks.zapytaj_claude = zepsuty
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "Pierwsze pytanie"})
+        self.assertEqual(kod, 502)
+        ks.zapytaj_claude = self.claude
+        self.post_json("/api/rozmowa", {"tekst": "Drugie pytanie"})
+        w = self.claude.wywolania[0]["wiadomosci"]
+        self.assertEqual(len(w), 1)
+        self.assertIn("Pierwsze pytanie", w[0]["content"])
+        self.assertIn("Drugie pytanie", w[0]["content"])
+
+    # --- limity ---
+    def test_godziny(self):
+        ks.USTAWIENIA.update({"godzina_od": "07:00", "godzina_do": "20:00"})
+        noc = time.mktime(time.strptime("2026-12-04 22:30", "%Y-%m-%d %H:%M"))
+        d = ks.rozmowa("Hej", teraz=noc)
+        self.assertFalse(d["ok"])
+        self.assertEqual(d["stan"]["powod"], "godziny")
+        self.assertIn("07:00", d["tekst"])
+        self.assertEqual(self.claude.wywolania, [])
+        dzien = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
+        self.assertTrue(ks.rozmowa("Hej", teraz=dzien)["ok"])
+
+    def test_limit_dzienny(self):
+        ks.USTAWIENIA["limit_dzienny"] = 2
+        self.assertTrue(self.post_json("/api/rozmowa", {"tekst": "1"})[1]["ok"])
+        self.assertTrue(self.post_json("/api/rozmowa", {"tekst": "2"})[1]["ok"])
+        kod, d = self.post_json("/api/rozmowa", {"tekst": "3"})
+        self.assertFalse(d["ok"])
+        self.assertEqual(d["stan"]["powod"], "limit")
+        self.assertEqual(len(self.claude.wywolania), 2)
+
+    def test_czas_zabawy_i_przerwa(self):
+        ks.USTAWIENIA.update({"zabawa_max_min": 30, "przerwa_min": 30})
+        t = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
+        for minuta in range(0, 30, 5):                     # 25 minut zabawy – jeszcze można
+            self.assertTrue(ks.sprawdz_dostepnosc(t + minuta * 60, aktywnosc=True)["dostepna"])
+        s = ks.sprawdz_dostepnosc(t + 30 * 60, aktywnosc=True)
+        self.assertFalse(s["dostepna"])
+        self.assertEqual(s["powod"], "przerwa")
+        self.assertEqual(s["wroc_o"], "11:00")
+        self.assertFalse(ks.sprawdz_dostepnosc(t + 45 * 60)["dostepna"])
+        self.assertTrue(ks.sprawdz_dostepnosc(t + 61 * 60, aktywnosc=True)["dostepna"])
+
+    def test_naturalna_przerwa_zeruje_zabawe(self):
+        ks.USTAWIENIA.update({"zabawa_max_min": 30, "przerwa_min": 30})
+        t = time.time()
+        ks.sprawdz_dostepnosc(t, aktywnosc=True)
+        ks.sprawdz_dostepnosc(t + 20 * 60, aktywnosc=True)
+        # 40 minut bez używania, potem znów 20 minut – bez przerwy wymuszonej
+        self.assertTrue(ks.sprawdz_dostepnosc(t + 60 * 60, aktywnosc=True)["dostepna"])
+        self.assertTrue(ks.sprawdz_dostepnosc(t + 80 * 60, aktywnosc=True)["dostepna"])
+
+    def test_obecnosc(self):
+        kod, d = self.post_json("/api/obecnosc", {})
+        self.assertEqual(kod, 200)
+        self.assertTrue(d["dostepna"])
+
+    # --- ustawienia ---
+    def test_ustawienia_pin_i_maski(self):
+        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        kod, tresc, _ = self.get("/api/ustawienia?pin=0000")
+        self.assertEqual(kod, 403)
+        kod, tresc, _ = self.get("/api/ustawienia?pin=1234")
+        d = json.loads(tresc)
+        self.assertEqual(d["anthropic_klucz"], ks.MASKA)
+        self.assertNotIn(b"sk-test", tresc)
+        kod, d = self.post_json("/api/ustawienia", {"pin": "1234", "anthropic_klucz": ks.MASKA,
+                                                    "limit_dzienny": "25", "godzina_od": "08:30",
+                                                    "model": "claude-sonnet-5-5"})
+        self.assertEqual(kod, 200, d)
+        self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-test")
+        self.assertEqual(ks.USTAWIENIA["limit_dzienny"], 25)
+        self.assertEqual(ks.USTAWIENIA["model"], "claude-sonnet-5-5")
+        kod, d = self.post_json("/api/ustawienia", {"pin": "1234", "godzina_do": "dwudziesta"})
+        self.assertEqual(kod, 400)
+
+    def test_rozmowy_dla_rodzica(self):
+        ks.USTAWIENIA["pin_rodzica"] = "1234"
+        self.post_json("/api/rozmowa", {"tekst": "Ile to siedem razy osiem?"})
+        kod, tresc, _ = self.get("/api/rozmowy?pin=1234")
+        d = json.loads(tresc)
+        self.assertEqual([w["rola"] for w in d], ["ksenia", "dziecko"])
+        self.assertEqual(self.get("/api/rozmowy?pin=1")[0], 403)
+
+
+class TestPrawdziwyClaudeBezSieci(unittest.TestCase):
+    """Sprawdza, że prawdziwa funkcja buduje poprawne zapytanie do SDK (SDK podstawione)."""
+
+    def test_parametry_zapytania(self):
+        import types
+        zlapane = {}
+
+        class Odp:
+            stop_reason = "end_turn"
+            usage = types.SimpleNamespace(input_tokens=10, output_tokens=5, cache_creation_input_tokens=0,
+                                          cache_read_input_tokens=90)
+            content = [types.SimpleNamespace(type="text", text=json.dumps(
+                {"tekst": "Hau", "emocja": "radosc", "kosteczka": False, "czeka_na_odpowiedz": False}))]
+
+        class Msg:
+            def create(self, **kw):
+                zlapane.update(kw)
+                return Odp()
+
+        class Klient:
+            def __init__(self, **kw):
+                zlapane["klient"] = kw
+                self.messages = Msg()
+                self.beta = types.SimpleNamespace(messages=Msg())
+
+        import anthropic
+        oryg = anthropic.Anthropic
+        anthropic.Anthropic = Klient
+        try:
+            dane, we, wy = ORYG_CLAUDE("system", [{"role": "user", "content": "x"}],
+                                                  "claude-haiku-5-5", "sk-x")
+            self.assertEqual(dane["tekst"], "Hau")
+            self.assertEqual((we, wy), (100, 5))
+            self.assertEqual(zlapane["klient"]["api_key"], "sk-x")
+            self.assertEqual(zlapane["output_config"]["format"]["type"], "json_schema")
+            self.assertNotIn("fallbacks", zlapane)
+            zlapane.clear()
+            ORYG_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-opus-5-5", "k")
+            self.assertEqual(zlapane["fallbacks"], "default")
+            Odp.stop_reason = "refusal"
+            dane, _, _ = ORYG_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-haiku-5-5", "k")
+            self.assertIn("mamą", dane["tekst"])
+        finally:
+            anthropic.Anthropic = oryg
+
+
+if __name__ == "__main__":
+    unittest.main()
+

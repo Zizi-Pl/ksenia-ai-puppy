@@ -1,0 +1,6 @@
+dane/
+build/
+dist/
+Ksenia/
+*.spec
+__pycache__/
