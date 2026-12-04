@@ -16,13 +16,13 @@ Language rules:
 ## Commands
 
 ```sh
-pip install -r requirements.txt                              # use a virtualenv
-python -m unittest discover -s tests                      # all tests (Claude/TTS stubbed; no keys or internet)
-python -m unittest tests.test_server.TestServer.test_pages   # single test
-python -m unittest discover -s tests -k chat                    # tests matching a substring
-python tests/demo.py                                      # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
-python ksenia_server.py --konsola                         # real server, ports 8765 (http) / 8443 (https)
-build.bat                                                # Windows only: install deps, test, PyInstaller -> Ksenia/Ksenia.exe
+uv sync                                                      # create .venv and install deps (uv run does it automatically)
+uv run python -m unittest discover -s tests                      # all tests (Claude/TTS stubbed; no keys or internet)
+uv run python -m unittest tests.test_server.TestServer.test_pages   # single test
+uv run python -m unittest discover -s tests -k chat                    # tests matching a substring
+uv run python tests/demo.py                                      # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
+uv run python ksenia_server.py --konsola                         # real server, ports 8765 (http) / 8443 (https)
+uv run build.py                                          # Windows only: test, PyInstaller -> Ksenia/Ksenia.exe
 ```
 
 No linter or formatter is configured.
@@ -65,7 +65,7 @@ Tests and `demo.py` work by replacing the module-level `ask_claude` and `PROVIDE
 - **New game**: `Mode` in `constants.py`, `MODES`, the games section of `SYSTEM_PROMPT`, a `data-mode` button in `www/ksenia.html`, and its label in `MODE_NAMES` in `www/ustawienia.html`.
 - **New emotion**: `Emotion` (including `Emotion.ALL`) in `constants.py`, `SYSTEM_PROMPT`, the mood mapping and CSS in `www/ksenia.html`, and the icon (`EMO`) in `www/ustawienia.html`.
 - **New model**: `Model` in `constants.py`, `MODELS` (prices drive the usage-cost report; README has a cost table too). `ask_claude` selects the refusal-fallback beta call by model-ID prefix (`MODELS_WITH_FALLBACK`).
-- **New Python dependency or data file**: also check the PyInstaller flags in `build.bat` (`--add-data`, `--hidden-import`).
+- **New Python dependency or data file**: also check the PyInstaller flags in `build.py` (and `pyproject.toml` + `uv.lock`) (`--add-data`, `--hidden-import`).
 - **Changing the cached PWA shell**: bump `CACHE` in `www/sw.js`.
 
 ## Constraints
