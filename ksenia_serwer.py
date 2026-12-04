@@ -742,6 +742,14 @@ def sciezka_zdjecia(wzgledna):
     return p
 
 
+OSTATNI_BLAD = {"czas": None, "tekst": ""}     # dla rodzica: prawdziwy powód „coś mi nie wyszło”
+
+
+def zapisz_blad(tekst):
+    OSTATNI_BLAD.update(czas=time.strftime("%Y-%m-%d %H:%M:%S"), tekst=tekst)
+    print("%s  Błąd rozmowy: %s" % (time.strftime("%H:%M:%S"), tekst))
+
+
 def zakoncz_sesje():
     with db() as con:
         con.execute("UPDATE sesje SET zamknieta=1 WHERE zamknieta=0")
@@ -869,6 +877,7 @@ def raport_zuzycia():
         "wiadomosci_dzis": wiadomosci_dzis(), "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
         "kosteczki": stan_pobierz("kosteczki", 0),
         "stan": sprawdz_dostepnosc(),
+        "ostatni_blad": OSTATNI_BLAD if OSTATNI_BLAD["czas"] else None,
         "poprzednie": [{"miesiac": m, **v} for m, v in sorted(poprzednie.items(), reverse=True)],
     }
 
@@ -1188,8 +1197,12 @@ class Obsluga(BaseHTTPRequestHandler):
                 wynik = rozmowa(str(dane.get("tekst") or ""), tryb, zdjecie_b64=b64, zdjecie_plik=plik,
                                 nowa=bool(dane.get("nowa")))
             except BladRozmowy as e:
+                zapisz_blad(str(e))
                 return self._wyslij(502, {"blad": str(e)})
             except Exception as e:
+                import traceback
+                traceback.print_exc()
+                zapisz_blad("Błąd serwera: %r" % e)
                 return self._wyslij(500, {"blad": "Błąd serwera: %s" % e})
             return self._wyslij(200, wynik)
 

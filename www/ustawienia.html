@@ -112,6 +112,7 @@
       <section>
         <h2>Teraz</h2>
         <div class="stats" id="nowStats"></div>
+        <div id="lastErr" style="display:none;margin-top:10px;background:#fff1f2;color:#be123c;border:1px solid #fecdd3;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px"></div>
         <div class="btns" style="margin-top:10px"><button id="unlock" class="alt" style="display:none">⏩ Zakończ przerwę teraz</button></div>
       </section>
       <section>
@@ -370,7 +371,10 @@ async function loadUsage() {
       '<div class="stat"><span>Wiadomości dziś</span><b>' + n(u.wiadomosci_dzis) + (u.limit_dzienny ? ' / ' + n(u.limit_dzienny) : '') + '</b></div>' +
       '<div class="stat"><span>Kosteczki</span><b>🦴 ' + n(u.kosteczki) + '</b></div>' +
       (s.zabawa_zostalo_min != null ? '<div class="stat"><span>Do przerwy</span><b>' + n(s.zabawa_zostalo_min) + ' min</b></div>' : '');
-    $('unlock').style.display = s.powod === 'przerwa' ? '' : 'none';
+    $('unlock').style.display = (s.powod === 'przerwa' || s.powod === 'pauza') ? '' : 'none';
+    const b = u.ostatni_blad;
+    $('lastErr').style.display = b ? '' : 'none';
+    if (b) $('lastErr').textContent = '⚠️ Ostatni błąd rozmowy (' + b.czas.slice(5, 16) + '): ' + b.tekst;
     $('usageTitle').textContent = 'Ten miesiąc (' + u.miesiac + ')';
     $('usage').innerHTML =
       '<label>Azure – czytanie na głos (darmowe ' + n(u.tts_azure_limit) + ' znaków)</label>' + bar(u.tts_azure_znaki, u.tts_azure_limit) +
