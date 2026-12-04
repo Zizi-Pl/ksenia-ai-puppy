@@ -1213,7 +1213,12 @@ def adres_lan():
         return "127.0.0.1"
 
 
-class SerwerHTTPS(ThreadingHTTPServer):
+class SerwerHTTP(ThreadingHTTPServer):
+    """Na Windows SO_REUSEADDR pozwala dwóm Kseniom zająć ten sam port – wtedy drugie okno ma zgłosić błąd."""
+    allow_reuse_address = os.name != "nt"
+
+
+class SerwerHTTPS(SerwerHTTP):
     """Serwer HTTPS: szyfrowanie zestawiane w wątku zapytania, żeby wolny tablet nie blokował innych."""
     bezpieczny = True
 
@@ -1266,9 +1271,10 @@ def main():
     port = int(USTAWIENIA.get("port") or 8765)
     port_https = int(USTAWIENIA.get("port_https") or 8443)
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", port), Obsluga)
+        srv = SerwerHTTP(("0.0.0.0", port), Obsluga)
     except OSError as e:
         print("Nie mogę uruchomić serwera na porcie %d: %s" % (port, e))
+        print("Najczęściej oznacza to, że Ksenia już działa w innym oknie.")
         input("Naciśnij Enter, aby zamknąć…")
         return
     srv_https = None
