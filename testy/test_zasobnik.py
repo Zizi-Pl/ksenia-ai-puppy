@@ -78,6 +78,33 @@ class TestZasobnik(unittest.TestCase):
         ks.TABLET.update(ip="192.168.1.50", czas=time.time())
         self.assertEqual(zasobnik.tekst_tabletu(), "📱 Tablet: połączony")
 
+    def test_dymek(self):
+        ks.TABLET.update(ip="192.168.1.50", czas=time.time())
+        d = zasobnik.dymek()
+        self.assertLessEqual(len(d), 127)
+        self.assertIn("Tablet: połączony (192.168.1.50)", d)
+        self.assertIn(ks.adres_lan(), d)
+        ks.CERT.update(port=8443)
+        try:
+            self.assertIn(":8443 (https)", zasobnik.dymek())
+        finally:
+            ks.CERT.clear()
+
+    def test_strona_qr_jako_html(self):
+        import http.client
+        import threading
+        srv = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Obsluga)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+            c.request("GET", "/polacz")
+            r = c.getresponse()
+            self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
+            self.assertIn("https) nie działa".encode(), r.read())          # bez https – ostrzeżenie
+            c.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+
     def test_polecenie_autostartu(self):
         self.assertIn("ksenia_serwer.py", zasobnik._polecenie_startu())
 

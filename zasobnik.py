@@ -118,6 +118,23 @@ def tekst_wiadomosci():
     return "💬 Wiadomości dziś: %d%s" % (n, " / %d" % limit if limit else "")
 
 
+def dymek():
+    """Podpowiedź po najechaniu na ikonkę: stan, tablet, adres serwera (Windows pokazuje do 127 znaków)."""
+    stan = tekst_stanu().split(" ", 1)[1]
+    if ks.TABLET["czas"] and time.time() - ks.TABLET["czas"] < 120:
+        tablet = "Tablet: połączony (%s)" % ks.TABLET["ip"]
+    elif ks.TABLET["czas"]:
+        tablet = "Tablet: ostatnio %s" % time.strftime("%H:%M", time.localtime(ks.TABLET["czas"]))
+    else:
+        tablet = "Tablet: nie połączony"
+    ip = ks.adres_lan()
+    if ks.CERT.get("port"):
+        serwer = "Serwer: %s:%d (https), :%d (http)" % (ip, ks.CERT["port"], int(ks.USTAWIENIA.get("port") or 8765))
+    else:
+        serwer = "Serwer: %s:%d (bez https!)" % (ip, int(ks.USTAWIENIA.get("port") or 8765))
+    return ("Ksenia – %s\n%s\n%s" % (stan, tablet, serwer))[:127]
+
+
 # --- działania z menu -------------------------------------------------------
 def _adres_lokalny(sciezka=""):
     if ks.CERT.get("port"):
@@ -217,7 +234,7 @@ class Zasobnik:
     def odswiez(self):
         pauza = not ks.sprawdz_dostepnosc()["dostepna"]
         self.icon.icon = self.ikony[pauza]
-        self.icon.title = "Ksenia – " + tekst_stanu().split(" ", 1)[1]
+        self.icon.title = dymek()
         self.icon.update_menu()
 
     def _petla(self):
@@ -230,8 +247,12 @@ class Zasobnik:
     def _start(self, icon):
         icon.visible = True
         self.odswiez()
-        ksenia, _ = ks.adresy_kseni()
-        icon.notify("Ksenia działa. Na tablecie: %s" % ksenia, "Ksenia")
+        ksenia, cert = ks.adresy_kseni()
+        if cert:
+            icon.notify("Ksenia działa. Na tablecie: %s" % ksenia, "Ksenia")
+        else:
+            icon.notify("Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
+                        % (ks.BLAD_HTTPS["tekst"] or "wyłączone"), "Ksenia")
         threading.Thread(target=self._petla, daemon=True).start()
 
     def run(self):

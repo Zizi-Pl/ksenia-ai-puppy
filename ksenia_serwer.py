@@ -946,10 +946,18 @@ def kod_qr_svg(tekst):
     return svg[svg.find("<svg"):]
 
 
+BLAD_HTTPS = {"tekst": ""}    # powód, gdy HTTPS nie wystartowało (pokazywany rodzicowi)
+
+
 def polacz_html():
     """Strona z kodami QR: tablet skanuje aparatem i od razu otwiera Ksenię (albo stronę certyfikatu)."""
     from html import escape as h
     ksenia, cert = adresy_kseni()
+    ostrzezenie = ""
+    if not cert:
+        ostrzezenie = ("<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
+                       "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
+                       % (" – " + h(BLAD_HTTPS["tekst"]) if BLAD_HTTPS["tekst"] else ""))
     karty = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
     karty.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))
     bloki = "".join(
@@ -962,10 +970,12 @@ def polacz_html():
             ".row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}section{background:#fff;border:1px solid #f3dcb8;"
             "border-radius:20px;padding:16px 20px;text-align:center;width:320px}h2{font-size:17px;margin:0 0 10px}"
             ".qr svg{width:260px;height:260px}a{color:#c46a10;font-weight:700;word-break:break-all}"
-            "p.hint{color:#a57a45;font-size:14px;max-width:660px;text-align:center}</style></head><body>"
-            "<h1>📱 Połącz tablet z Ksenią</h1><p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
+            "p.hint{color:#a57a45;font-size:14px;max-width:660px;text-align:center}"
+            ".warn{background:#fff1f2;color:#be123c;border:1px solid #fecdd3;border-radius:14px;padding:10px 14px;"
+            "max-width:660px;font-weight:700}</style></head><body>"
+            "<h1>📱 Połącz tablet z Ksenią</h1>%s<p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
             "i zeskanuj kod. Tablet musi być w tej samej sieci Wi-Fi co ten komputer.</p>"
-            "<div class='row'>%s</div></body></html>" % bloki)
+            "<div class='row'>%s</div></body></html>" % (ostrzezenie, bloki))
 
 
 # --- serwer HTTP -----------------------------------------------------------
@@ -1046,7 +1056,7 @@ class Obsluga(BaseHTTPRequestHandler):
         if u.path == "/api/certyfikat":
             return self._wyslij(200, self._info_cert())
         if u.path == "/polacz":
-            return self._wyslij(200, polacz_html())
+            return self._wyslij(200, polacz_html(), "text/html; charset=utf-8")
         if self._przekieruj_na_https(u):
             return
         if u.path in ("/", "/index.html"):
@@ -1386,8 +1396,15 @@ def uruchom_serwery():
     if USTAWIENIA.get("https", True):
         try:
             srv_https = uruchom_https(port_https)
+            if not srv_https:
+                BLAD_HTTPS["tekst"] = "brak biblioteki cryptography"
         except Exception as e:
-            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % e)
+            import traceback
+            traceback.print_exc()
+            BLAD_HTTPS["tekst"] = ("port %d jest zajęty przez inny program" % port_https
+                                   if isinstance(e, OSError) and getattr(e, "winerror", None) in (10048, 10013)
+                                   else str(e))
+            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % BLAD_HTTPS["tekst"])
     ip = adres_lan()
     print("=" * 64)
     print("  Ksenia – serwer działa (wersja %s)" % WERSJA)
