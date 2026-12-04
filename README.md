@@ -81,6 +81,30 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 
 Komputer powinien mieć stały adres IP w sieci domowej (np. ustawiony ręcznie albo zarezerwowany w routerze). Gdy adres się zmieni, Ksenia sama odnowi certyfikat serwera – tabletu nie trzeba ruszać, wystarczy otworzyć nowy adres.
 
+## Uruchomienie na macOS (ze źródeł)
+
+Na Macu Ksenię uruchamia się w oknie Terminala – gotowej aplikacji ani ikonki na pasku menu nie ma.
+
+1. Potrzebny jest Python 3 (python.org albo `brew install python`).
+2. W folderze z Ksenią (raz):
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/pip install -r wymagania.txt
+   ```
+
+3. Uruchomienie:
+
+   ```sh
+   caffeinate -i .venv/bin/python ksenia_serwer.py
+   ```
+
+   `caffeinate -i` nie pozwala Macowi zasnąć z bezczynności, dopóki Ksenia działa (zamknięcie klapy laptopa nadal go usypia). Ksenię zamyka się klawiszami Ctrl+C.
+
+4. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
+
+Dane są w folderze `dane` obok `ksenia_serwer.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
+
 ## Ikonka w zasobniku (obok zegara)
 
 Ksenia.exe działa bez okna konsoli – widać ją jako niebieską ikonkę z pieskiem w zasobniku obok zegara (jeśli jej nie widać, kliknij strzałkę ^ przy zegarze). Zamyka się ją tylko z menu tej ikonki. Dwuklik otwiera panel rodzica. Menu (prawy przycisk):

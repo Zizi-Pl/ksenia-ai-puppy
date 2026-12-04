@@ -9,11 +9,15 @@ z sieci domowej i nazwy tego komputera, więc nawet gdyby ktoś wykradł jego kl
 nie podrobi nim żadnej prawdziwej strony (banku, Google itd.).
 
 Certyfikat serwera odnawia się sam, gdy zmieni się adres IP albo zbliża się koniec ważności.
+Nazwy, których urząd nie obejmuje (np. po zmianie nazwy komputera), są w nim pomijane –
+inaczej tablet odrzuciłby cały certyfikat, także przy łączeniu po adresie IP.
 """
 import datetime
 import ipaddress
 import os
 import socket
+import subprocess
+import sys
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -50,8 +54,22 @@ def adresy_ip():
     return sorted(ip for ip in ips if any(ipaddress.ip_address(ip) in s for s in sieci))
 
 
+def nazwa_komputera():
+    """Nazwa komputera małymi literami. Na macOS bierzemy LocalHostName (nazwa w sieci .local),
+    bo gethostname() potrafi zwracać nazwę nadaną przez router, inną w każdej sieci."""
+    if sys.platform == "darwin":
+        try:
+            nazwa = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True,
+                                   text=True, timeout=5, check=True).stdout.strip()
+            if nazwa:
+                return nazwa.lower()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return socket.gethostname().lower()
+
+
 def nazwy_hosta():
-    h = socket.gethostname().lower()
+    h = nazwa_komputera()
     return sorted({h, h + ".local", "localhost"})
 
 
@@ -67,13 +85,12 @@ def _klucz_pem(klucz):
                                serialization.NoEncryption())
 
 
-def utworz_ca(katalog, nazwa_komputera):
+def utworz_ca(katalog, nazwa_w_tytule, hosty):
     klucz = ec.generate_private_key(ec.SECP256R1())
     nazwa = x509.Name([
-        x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – domowy urząd certyfikacji (%s)" % nazwa_komputera),
+        x509.NameAttribute(NameOID.COMMON_NAME, "Ksenia – domowy urząd certyfikacji (%s)" % nazwa_w_tytule),
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Ksenia"),
     ])
-    hosty = nazwy_hosta()
     ograniczenia = x509.NameConstraints(
         permitted_subtrees=[x509.IPAddress(ipaddress.ip_network(n)) for n in SIECI_DOMOWE] +
                            [x509.DNSName(h) for h in hosty],
@@ -133,6 +150,13 @@ def _wczytaj_cert(sciezka):
         return x509.load_pem_x509_certificate(f.read())
 
 
+def _objete_urzedem(ca_cert, host):
+    """Czy ograniczenie nazw urzędu pozwala poświadczyć tę nazwę (samą albo jako poddomenę)."""
+    nc = ca_cert.extensions.get_extension_for_class(x509.NameConstraints).value
+    return any(host == d or host.endswith("." + d)
+               for d in (n.value for n in nc.permitted_subtrees if isinstance(n, x509.DNSName)))
+
+
 def przygotuj(katalog, ips=None, hosty=None):
     """Zapewnia urząd i aktualny certyfikat serwera. Zwraca słownik ze ścieżkami i informacjami."""
     os.makedirs(katalog, exist_ok=True)
@@ -148,11 +172,12 @@ def przygotuj(katalog, ips=None, hosty=None):
             ca_klucz = serialization.load_pem_private_key(f.read(), password=None)
         ca_cert = _wczytaj_cert(p_ca_crt)
         if ca_cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI):
-            ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname())
+            ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
             nowy_ca = True
     else:
-        ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname())
+        ca_klucz, ca_cert = utworz_ca(katalog, socket.gethostname(), hosty)
         nowy_ca = True
+    hosty = [h for h in hosty if _objete_urzedem(ca_cert, h)]
 
     odnow = nowy_ca or not (os.path.exists(p_key) and os.path.exists(p_crt))
     if not odnow:
@@ -164,6 +189,7 @@ def przygotuj(katalog, ips=None, hosty=None):
         except x509.ExtensionNotFound:
             stare_ip, stare_dns = set(), set()
         odnow = (not set(ips) <= stare_ip or not set(hosty) <= stare_dns
+                 or not all(_objete_urzedem(ca_cert, h) for h in stare_dns)
                  or cert.not_valid_after_utc - _teraz() < datetime.timedelta(days=ODNOW_PRZED_DNI)
                  or cert.issuer != ca_cert.subject)
     if odnow:

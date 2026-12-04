@@ -3,17 +3,21 @@
 import http.client
 import os
 import shutil
+import socket
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 os.environ.setdefault("KSENIA_DANE", tempfile.mkdtemp(prefix="ksenia_test_"))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import certyfikaty  # noqa: E402
 import ksenia_serwer as ks  # noqa: E402
 from cryptography import x509  # noqa: E402
+from cryptography.hazmat.primitives import serialization  # noqa: E402
 
 ks.Obsluga.log_message = lambda *a: None
 
@@ -63,6 +67,62 @@ class TestCertyfikaty(unittest.TestCase):
         self.assertEqual(stary["odcisk"], nowy["odcisk"])
         san = self._cert("serwer.crt").extensions.get_extension_for_class(x509.SubjectAlternativeName).value
         self.assertIn("192.168.1.200", {str(a) for a in san.get_values_for_type(x509.IPAddress)})
+
+    def _polacz(self, info, adres):
+        """Prawdziwe zestawienie TLS (w pamięci) – klient ufa tylko urzędowi Kseni, jak tablet."""
+        srv = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        srv.load_cert_chain(info["cert"], info["klucz"])
+        kli = ssl.create_default_context(cafile=info["ca"])
+        do_srv, do_kli = ssl.MemoryBIO(), ssl.MemoryBIO()
+        strony = [kli.wrap_bio(do_kli, do_srv, server_hostname=adres),
+                  srv.wrap_bio(do_srv, do_kli, server_side=True)]
+        for _ in range(10):
+            gotowe = 0
+            for strona in strony:
+                try:
+                    strona.do_handshake()
+                    gotowe += 1
+                except ssl.SSLWantReadError:
+                    pass
+            if gotowe == 2:
+                return
+        self.fail("TLS nie zestawił się")
+
+    def test_zmiana_nazwy_komputera_nie_psuje_https(self):
+        stary = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["mac.lan", "localhost"])
+        self._polacz(stary, "mac.lan")
+        nowy = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["mac.home", "localhost"])
+        self.assertFalse(nowy["nowy_ca"])                    # tabletu nie trzeba ruszać
+        self._polacz(nowy, "192.168.1.10")
+        self._polacz(nowy, "localhost")
+        self.assertEqual(nowy["hosty"], ["localhost"])       # nazwy spoza urzędu nie trafiają do certyfikatu
+        znowu = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["mac.home", "localhost"])
+        self.assertFalse(znowu["odnowiony"])
+
+    def test_naprawia_certyfikat_z_nazwa_spoza_urzedu(self):
+        info = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["mac.lan"])
+        with open(os.path.join(self.kat, "ca.key"), "rb") as f:
+            ca_klucz = serialization.load_pem_private_key(f.read(), password=None)
+        certyfikaty.utworz_certyfikat_serwera(self.kat, ca_klucz, self._cert("ca.crt"),
+                                              ["192.168.1.10"], ["mac.home", "mac.lan"])
+        with self.assertRaises(ssl.SSLCertVerificationError):
+            self._polacz(info, "192.168.1.10")
+        nowy = certyfikaty.przygotuj(self.kat, ips=["192.168.1.10"], hosty=["mac.lan"])
+        self.assertTrue(nowy["odnowiony"])
+        self._polacz(nowy, "192.168.1.10")
+
+    def test_na_macu_nazwa_nie_zalezy_od_sieci(self):
+        wynik = subprocess.CompletedProcess([], 0, stdout="Domowy-Mac\n")
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(subprocess, "run", return_value=wynik), \
+                mock.patch.object(socket, "gethostname", return_value="inna-nazwa.lan"):
+            self.assertEqual(certyfikaty.nazwy_hosta(), ["domowy-mac", "domowy-mac.local", "localhost"])
+
+    def test_na_macu_bez_scutil_zostaje_nazwa_systemowa(self):
+        with mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(subprocess, "run", side_effect=OSError), \
+                mock.patch.object(socket, "gethostname", return_value="Komputer"):
+            self.assertEqual(certyfikaty.nazwy_hosta(), ["komputer", "komputer.local", "localhost"])
 
 
 class TestSerweryHttpIHttps(unittest.TestCase):
