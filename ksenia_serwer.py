@@ -1365,7 +1365,20 @@ def uruchom_https(port_https, katalog=None):
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(info["cert"], info["klucz"])
-    srv = SerwerHTTPS(("0.0.0.0", port_https), Obsluga, ctx)
+    # Windows (Hyper-V, WSL, Docker) potrafi zarezerwować port 8443 – wtedy próbujemy kolejnych
+    srv, bledy = None, []
+    porty = [0] if port_https == 0 else list(dict.fromkeys([port_https, 8444, 9443, 10443, 18443, 28443]))
+    for p in porty:
+        try:
+            srv = SerwerHTTPS(("0.0.0.0", p), Obsluga, ctx)
+            break
+        except OSError as e:
+            bledy.append("%d: %s" % (p, e))
+    if srv is None:
+        raise OSError("żaden port HTTPS nie jest wolny (%s)" % "; ".join(bledy))
+    if bledy:
+        print("  Port %d był zajęty lub zablokowany przez Windows – HTTPS działa na porcie %d."
+              % (port_https, srv.server_address[1]))
     CERT.clear()
     CERT.update(info)
     CERT["port"] = srv.server_address[1]
@@ -1380,7 +1393,13 @@ def dziennik_do_pliku():
     try:
         if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 1_000_000:
             os.replace(LOG_FILE, LOG_FILE + ".1")
-        f = open(LOG_FILE, "a", encoding="utf-8", buffering=1, errors="replace")
+        if os.path.exists(LOG_FILE):
+            with open(LOG_FILE, "rb") as stary:
+                if stary.read(3) != b"\xef\xbb\xbf":       # stary dziennik bez znacznika UTF-8 – odłóż
+                    stary.close()
+                    os.replace(LOG_FILE, LOG_FILE + ".1")
+        # utf-8-sig: znacznik BOM na początku pliku, żeby Notatnik pokazał polskie znaki
+        f = open(LOG_FILE, "a", encoding="utf-8-sig", buffering=1, errors="replace")
         sys.stdout = sys.stderr = f
         print("\n--- %s ---" % time.strftime("%Y-%m-%d %H:%M:%S"))
     except OSError:
@@ -1398,6 +1417,11 @@ def uruchom_serwery():
             srv_https = uruchom_https(port_https)
             if not srv_https:
                 BLAD_HTTPS["tekst"] = "brak biblioteki cryptography"
+            elif srv_https.server_address[1] != port_https:
+                # zapamiętaj działający port, żeby adres na tablecie nie zmieniał się przy każdym starcie
+                USTAWIENIA["port_https"] = srv_https.server_address[1]
+                zapisz_ustawienia(USTAWIENIA)
+                port_https = srv_https.server_address[1]
         except Exception as e:
             import traceback
             traceback.print_exc()

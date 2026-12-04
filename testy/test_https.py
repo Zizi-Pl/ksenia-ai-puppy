@@ -127,6 +127,24 @@ class TestSerweryHttpIHttps(unittest.TestCase):
         kod, tresc, _, _ = self._http("/api/status")         # API nie jest przekierowywane
         self.assertEqual(kod, 200)
 
+    def test_zapasowy_port_https(self):
+        import socket
+        zajety = socket.socket()
+        zajety.bind(("0.0.0.0", 0))
+        zajety.listen(1)
+        port = zajety.getsockname()[1]
+        zapis = dict(ks.CERT)
+        try:
+            srv = ks.uruchom_https(port, katalog=self.kat)    # port zajęty → serwer na zapasowym
+            try:
+                self.assertNotEqual(srv.server_address[1], port)
+                self.assertIn(srv.server_address[1], (8444, 9443, 10443, 18443, 28443))
+            finally:
+                srv.server_close()
+        finally:
+            zajety.close()
+            ks.CERT.clear(); ks.CERT.update(zapis)
+
     def test_info_certyfikatu(self):
         import json
         kod, tresc, _, _ = self._http("/api/certyfikat")
