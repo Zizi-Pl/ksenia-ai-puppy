@@ -1,0 +1,137 @@
+# Ksenia – serwer
+
+Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, głosy z chmury (Azure, ElevenLabs), historia rozmów i ustawienia rodzica. Nic poza exe nie trzeba instalować.
+
+## Zbudowanie exe (raz)
+
+1. Na komputerze z Windows potrzebny jest Python (python.org, przy instalacji zaznacz „Add to PATH”).
+2. Uruchom `zbuduj.bat`. Skrypt sam doinstaluje potrzebne biblioteki (`wymagania.txt`), uruchomi testy i zbuduje exe.
+3. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
+
+## Uruchomienie
+
+1. Uruchom `Ksenia.exe`. W oknie pojawią się adresy, np. `https://192.168.1.20:8443` (Ksenia) i `http://192.168.1.20:8765/instaluj-certyfikat` (certyfikat dla tabletu).
+2. Za pierwszym razem Windows zapyta o zaporę – zezwól na **sieci prywatne**.
+3. Za pierwszym razem zainstaluj na tablecie certyfikat (niżej). Potem otwieraj w Chrome adres `https://…:8443`.
+4. Na stronie `https://ADRES:8443/ustawienia` wpisz klucze i ustaw PIN rodzica.
+
+Komputer powinien mieć stały adres IP w sieci domowej (np. ustawiony ręcznie albo zarezerwowany w routerze). Gdy adres się zmieni, Ksenia sama odnowi certyfikat serwera – tabletu nie trzeba ruszać, wystarczy otworzyć nowy adres.
+
+## Ikonka w zasobniku (obok zegara)
+
+Ksenia.exe działa bez okna konsoli – widać ją jako niebieską ikonkę z pieskiem w zasobniku obok zegara (jeśli jej nie widać, kliknij strzałkę ^ przy zegarze). Zamyka się ją tylko z menu tej ikonki. Dwuklik otwiera panel rodzica. Menu (prawy przycisk):
+
+- **Panel rodzica (bez PIN-u)** – na tym komputerze panel otwiera się od razu; tam w Ustawieniach zmienisz też PIN.
+- **Otwórz Ksenię** i **Połącz tablet (kod QR)** – strona z kodami QR: najpierw certyfikat, potem Ksenia.
+- **Stan:** czy Ksenia jest dostępna, czy tablet jest połączony, ile wiadomości dziś.
+- **Przerwa dla dziecka:** 15 min, 30 min, 1 godzina, do jutra albo „Wznów teraz”. W czasie przerwy ikonka ma pomarańczowy znak pauzy, a Ksenia na tablecie mówi, że idzie na spacerek, i odchodzi w dal; po przerwie wraca do ekranu.
+- **Folder danych**, **Dziennik** (zamiast okna konsoli – plik `dane/ksenia.log`).
+- **Uruchamiaj razem z Windows** – włącza i wyłącza autostart (wpis w rejestrze bieżącego użytkownika).
+- **Zakończ Ksenię.**
+
+Do szukania błędów można uruchomić `Ksenia.exe --konsola` – wtedy komunikaty pokazują się w oknie.
+
+## Certyfikat na tablecie (HTTPS) – raz, około 2 minut
+
+Chrome pozwala używać mikrofonu i aparatu tylko przez bezpieczne połączenie (https). Ksenia przy pierwszym uruchomieniu tworzy własny, domowy urząd certyfikacji (`dane/certyfikaty`) i nim podpisuje certyfikat serwera.
+
+1. Tablet musi mieć blokadę ekranu (PIN, wzór lub hasło).
+2. Na tablecie otwórz w Chrome `http://ADRES:8765/instaluj-certyfikat` i dotknij **Pobierz certyfikat Kseni**.
+3. **Samsung:** Ustawienia → Bezpieczeństwo i prywatność → Więcej ustawień zabezpieczeń → Zainstaluj z pamięci urządzenia → Certyfikat CA → Zainstaluj mimo to → wybierz `ksenia-ca.crt` z Pobranych.
+   **Inne tablety:** Ustawienia → wyszukaj „certyfikat” → Certyfikat CA → Zainstaluj mimo to → wybierz `ksenia-ca.crt`.
+4. Zamknij Chrome całkowicie, otwórz `https://ADRES:8443` i w menu Chrome wybierz **Dodaj do ekranu głównego**.
+
+Android pokaże wtedy komunikat „sieć może być monitorowana” – to normalne przy własnym certyfikacie.
+
+**Czy to bezpieczne?** Urząd Kseni ma wbudowane ograniczenie nazw (Name Constraints): może poświadczać tylko adresy z sieci domowej (192.168.x.x, 10.x.x.x, 172.16–31.x.x) i nazwę tego komputera. Nawet gdyby ktoś wykradł jego klucz, nie podrobi nim prawdziwych stron, np. banku. Klucz urzędu (`dane/certyfikaty/ca.key`) nigdy nie opuszcza komputera – nie wysyłaj go nikomu. Usunięcie folderu `dane/certyfikaty` tworzy nowy urząd i wtedy certyfikat na tablecie trzeba zainstalować ponownie.
+
+**Dlaczego nie Tailscale?** Tailscale też da HTTPS (z prawdziwym certyfikatem, bez instalowania niczego w ustawieniach), ale wymaga konta, aplikacji VPN na tablecie (którą dziecko może wyłączyć i która zużywa baterię) i działania internetu. Własny urząd działa w całości w domu. Tailscale warto rozważyć dopiero, gdyby Ksenia miała działać poza domem.
+
+Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosów mówi głosem tabletu.
+
+## Co potrafi Ksenia
+
+- **Rozmowa:** dziecko pisze pytanie, Ksenia odpowiada krótko i od razu czyta odpowiedź na głos. Uczy, czym jest AI i jak mądrze z niej korzystać, zadaje pytania zwrotne, przyznaje się, gdy czegoś nie wie, nie pyta o dane osobowe, a w trudnych tematach odsyła do rodzica.
+- **Mówienie:** duży przycisk „Przytrzymaj i mów”. Ksenia nadstawia uszy, kiedy słucha. Mowę rozpoznaje Chrome na tablecie (darmowe, nagranie przetwarza Google); w ustawieniach można wybrać rozpoznawanie przez Azure na serwerze, a gdy Chrome zawiedzie, Ksenia sama przełączy się na Azure. Mikrofon działa tylko przez HTTPS (patrz niżej).
+- **Żywa rozmowa:** gdy Ksenia zada pytanie, po swojej odpowiedzi sama słucha kilka sekund, więc dziecko odpowiada bez klikania. „Pa, Ksenio” kończy rozmowę. Można to wyłączyć w ustawieniach.
+- **Zdjęcia:** przycisk „Zrób zdjęcie” otwiera aparat tabletu. Zdjęcie jest zmniejszane na tablecie (do 1024 px) i wysyłane do Claude razem z pytaniem (domyślnie „Co to jest?”; można najpierw wpisać własne). Ksenia najpierw pyta „A jak myślisz, co to jest?”. Zdjęcia zapisują się w `dane/zdjecia/RRRR-MM-DD` i rodzic widzi je przy rozmowie.
+- **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
+- **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
+- **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
+- **Ksenia zagaduje:** gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje, Ksenia sama proponuje zagadkę, ciekawostkę albo grę (najwyżej 3 razy na godzinę; można wyłączyć w panelu).
+- **Ekran dziecka:** duży mikrofon, aparat, pole pytania i kafelki gier; dymek pokazuje odpowiedź Kseni. Wybór głosu, suwaki, pełny ekran i wejście do panelu rodzica są schowane pod dyskretną ikonką ⚙️ w lewym górnym rogu, za PIN-em.
+- **Aplikacja na ekranie głównym (PWA):** w Chrome menu ⋮ → „Dodaj do ekranu głównego” (albo przycisk w ustawieniach tabletu). Ksenia otwiera się wtedy na pełnym ekranie, z własną ikonką.
+- **Limity rodzica:** godziny dostępności (domyślnie 7:00–20:00), limit wiadomości na dzień (domyślnie 40), czas zabawy bez przerwy (domyślnie 30 minut) i długość przerwy (domyślnie 30 minut). Gdy limit się wyczerpie, Ksenia mówi, kiedy można wrócić, i zasypia.
+
+## Klucz Anthropic (rozmowa z Claude)
+
+1. Załóż konto na console.anthropic.com.
+2. W **Billing** doładuj konto (wystarczy najmniejsza kwota, np. 5 USD) i najlepiej ustaw miesięczny limit wydatków.
+3. W **API Keys** utwórz klucz i wklej go na stronie ustawień rodzica.
+4. Wybierz model. Domyślny jest **Haiku 5.5** – szybki i najtańszy; Sonnet 5.5 i Opus 5.5 są mądrzejsze, ale wyraźnie droższe.
+
+Klucz jest zapisany tylko w `dane/ustawienia.json` na komputerze. Tablet nigdy go nie dostaje.
+
+## Klucz Azure (polskie głosy Zofia, Agnieszka, Marek)
+
+1. Załóż konto na portal.azure.com.
+2. Utwórz zasób **Speech** (Usługi mowy), wybierz region (np. West Europe) i bezpłatny plan **F0**.
+3. W zasobie otwórz **Klucze i punkt końcowy**, skopiuj **Klucz 1** i nazwę regionu (np. `westeurope`).
+4. Wpisz je na stronie ustawień i zapisz.
+
+## Klucz ElevenLabs (głosy postaci, bardziej „bajkowe”)
+
+1. Załóż konto na elevenlabs.io.
+2. W ustawieniach profilu utwórz **API key** i wklej go na stronie ustawień.
+3. Głosy z Twojej biblioteki ElevenLabs pojawią się na liście w Kseni (mówią po polsku dzięki modelowi wielojęzycznemu).
+
+## Ile to kosztuje
+
+Szacunek dla 40 wiadomości dziennie przez cały miesiąc (ok. 1200 wiadomości), ceny z listopada 2026:
+
+| Usługa | Ile zużyje | Koszt miesięcznie |
+|---|---|---|
+| Claude Haiku 5.5 (0,10 / 0,50 USD za milion tokenów) | ok. 3 mln tokenów wejścia, 0,4 mln wyjścia | ok. 0,50 USD |
+| Claude Sonnet 5.5 (2 / 10 USD) | to samo | ok. 10 USD |
+| Claude Opus 5.5 (4 / 20 USD) | to samo | ok. 20 USD |
+| Azure TTS, plan F0 | ok. 180 tys. znaków (limit darmowy: 0,5 mln) | 0 zł |
+| Azure rozpoznawanie mowy, plan F0 (tylko gdy włączone) | ok. 1–2 godziny nagrań (limit darmowy: 5 godzin) | 0 zł |
+| Rozpoznawanie mowy w Chrome | – | 0 zł |
+
+Powtarzające się zdania są brane z pamięci nagrań (`cache_glosu`), więc nie zużywają limitu Azure. Zużycie w bieżącym miesiącu serwer liczy w bazie (tabela `zuzycie`).
+
+## Co gdzie jest
+
+Obok exe tworzy się folder `dane`:
+
+- `ustawienia.json` – klucze, PIN rodzica, model, limity, porty, głos z wysokością i szybkością (wspólne dla wszystkich urządzeń),
+- `ksenia.log` – dziennik działania serwera,
+- `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
+- `zdjecia` – zdjęcia pokazane Kseni, w podfolderach z datą,
+- `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,
+- `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
+
+Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
+
+## Panel rodzica (`/ustawienia`)
+
+Przy pierwszym wejściu panel prosi o ustawienie PIN-u (4–8 cyfr). Potem bez PIN-u nie da się zobaczyć rozmów ani zmienić ustawień. Po 5 błędnych próbach panel blokuje się na minutę (z każdą kolejną serią dłużej). PIN nie jest przesyłany w adresach stron – po zalogowaniu panel dostaje jednorazowy token ważny 12 godzin.
+
+- **Rozmowy:** lista dni z liczbą wiadomości i zdjęć, a w każdym dniu rozmowy w dymkach (dziecko, Ksenia, gry) ze zdjęciami – dotknij zdjęcia, żeby je powiększyć.
+- **Eksport:** jeden plik HTML z rozmowami z wybranego okresu, ze zdjęciami w środku. Otwiera się w każdej przeglądarce.
+- **Zużycie i limity:** czy Ksenia jest teraz dostępna (z przyciskiem „Zakończ przerwę teraz”), wiadomości dziś, kosteczki, znaki Azure w tym miesiącu na tle darmowych 500 tys., minuty rozpoznawania mowy, tokeny Claude i szacowany koszt, poprzednie miesiące.
+- **Ustawienia:** wszystkie klucze (Anthropic, Azure, ElevenLabs), model, dodatkowe instrukcje dla Kseni, limity, mówienie, domyślny głos, PIN i porty. Klucze są pokazywane jako kropki i nigdy nie trafiają na tablet.
+
+Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pole `"pin_rodzica": ""` i uruchom ponownie – panel poprosi o nowy PIN.
+
+## Testy i tryb pokazowy (dla programisty)
+
+- `python -m unittest discover -s testy` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
+- `python testy\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+
+## Gdy coś nie działa
+
+- **Tablet nie otwiera strony:** komputer i tablet muszą być w tej samej sieci Wi-Fi; sprawdź, czy zapora Windows pozwala Ksenia.exe w sieciach prywatnych.
+- **Chrome ostrzega o niebezpiecznym połączeniu:** certyfikat nie jest zainstalowany albo otwierasz adres inny niż ten z okna Ksenia.exe – zobacz „Certyfikat na tablecie”.
+- **Mikrofon nie słucha:** strona musi być otwarta przez `https://`; przy pierwszym użyciu zezwól Chrome na mikrofon. Jeśli rozpoznawanie Google nie działa, wpisz klucz Azure – Ksenia przełączy się sama.
+- **Ksenia odpowiada „coś mi nie wyszło”:** sprawdź klucz Anthropic i środki na koncie (console.anthropic.com), a także internet na komputerze.
