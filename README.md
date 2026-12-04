@@ -44,6 +44,7 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 - **Serwer:** Python 3 (biblioteka standardowa + `anthropic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
 - **Strona:** czysty HTML, CSS i JavaScript bez frameworków; piesek rysowany w SVG, futerko generowane w JS; Web Speech API, Web Audio, PWA (manifest + service worker).
 - **AI:** Claude Messages API ze strukturalną odpowiedzią (JSON Schema); domyślnie model Haiku, do zmiany w panelu.
+- **Pamięć podręczna (prompt caching):** prompt systemowy i cała dotychczasowa rozmowa są czytane z cache Claude (ok. 10× taniej). Kontekst nie jest oknem przesuwanym o jedną wiadomość, tylko rośnie od N do 3×N wiadomości i wtedy jednym skokiem wraca do N ostatnich – dzięki temu początek rozmowy jest stały i cache trafia. Panel pokazuje, jaka część wejścia przyszła z cache.
 - **Testy:** ponad 60 testów `unittest` z podstawionymi usługami Claude i TTS – bez kluczy i bez internetu.
 
 ## Pliki w repozytorium

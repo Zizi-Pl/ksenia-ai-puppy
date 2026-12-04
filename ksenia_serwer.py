@@ -188,7 +188,9 @@ def _utworz_schemat(con):
         zdjecie TEXT,                  -- ścieżka względna w dane/zdjecia
         tokeny_we INTEGER DEFAULT 0,
         tokeny_wy INTEGER DEFAULT 0,
-        model TEXT);
+        model TEXT,
+        cache_odczyt INTEGER DEFAULT 0,  -- tokeny wejścia przeczytane z pamięci podręcznej Claude
+        cache_zapis INTEGER DEFAULT 0);  -- tokeny zapisane do pamięci podręcznej
     CREATE INDEX IF NOT EXISTS wiadomosci_dzien ON wiadomosci(dzien);
     CREATE INDEX IF NOT EXISTS wiadomosci_sesja ON wiadomosci(sesja_id);
     CREATE TABLE IF NOT EXISTS zuzycie (
@@ -200,6 +202,11 @@ def _utworz_schemat(con):
         klucz TEXT PRIMARY KEY,
         wartosc TEXT);
     """)
+    # starsze bazy: dopisz kolumny pamięci podręcznej
+    kolumny = {w[1] for w in con.execute("PRAGMA table_info(wiadomosci)")}
+    for k in ("cache_odczyt", "cache_zapis"):
+        if k not in kolumny:
+            con.execute("ALTER TABLE wiadomosci ADD COLUMN %s INTEGER DEFAULT 0" % k)
 
 
 def zapisz_historie(tekst, glos, z_pamieci):
@@ -582,8 +589,12 @@ def zapytaj_claude(system, wiadomosci, model, klucz):
     parametry = dict(
         model=model,
         max_tokens=2048,
+        # pamięć podręczna (prompt caching): stały prompt systemowy ma własny punkt zapisu,
+        # a automatyczny punkt na końcu rozmowy sprawia, że przy kolejnym pytaniu cała dotychczasowa
+        # rozmowa (rosnący prefiks) jest czytana z cache – ok. 10× taniej niż zwykłe tokeny wejścia
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         messages=wiadomosci,
+        cache_control={"type": "ephemeral"},
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMAT_ODPOWIEDZI}},
     )
     try:
@@ -609,12 +620,14 @@ def zapytaj_claude(system, wiadomosci, model, klucz):
         raise BladRozmowy("Brak połączenia z internetem albo z usługą Claude.")
 
     u = odp.usage
-    we = (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) + \
-         (getattr(u, "cache_read_input_tokens", 0) or 0)
+    zapis = getattr(u, "cache_creation_input_tokens", 0) or 0
+    odczyt = getattr(u, "cache_read_input_tokens", 0) or 0
+    we = (u.input_tokens or 0) + zapis + odczyt
     wy = u.output_tokens or 0
+    cache = {"zapis": zapis, "odczyt": odczyt}
     if odp.stop_reason == "refusal":
         return ({"tekst": "Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
-                 "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": True}, we, wy)
+                 "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": True}, we, wy, cache)
     tekst = next((b.text for b in odp.content if b.type == "text"), "")
     try:
         dane = json.loads(tekst)
@@ -622,7 +635,7 @@ def zapytaj_claude(system, wiadomosci, model, klucz):
         if odp.stop_reason == "max_tokens":
             raise BladRozmowy("Odpowiedź była za długa. Spróbuj zapytać krócej.")
         dane = {"tekst": tekst.strip(), "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": False}
-    return dane, we, wy
+    return dane, we, wy, cache
 
 
 def sprawdz_klucz_anthropic(klucz, model):
@@ -661,11 +674,27 @@ def biezaca_sesja(con, teraz, nowa=False):
     return cur.lastrowid
 
 
+def poczatek_kontekstu(ile, n):
+    """Od której wiadomości sesji zaczyna się kontekst.
+
+    Okno NIE przesuwa się o jedną wiadomość (wtedy początek rozmowy zmieniałby się przy każdym pytaniu
+    i pamięć podręczna Claude nigdy by nie trafiała). Kontekst rośnie od N do 3×N wiadomości, a potem
+    jednym skokiem skraca się z powrotem do N ostatnich – między skokami początek jest stały,
+    więc kolejne pytania czytają dotychczasową rozmowę z cache.
+    """
+    maks = 3 * n
+    if ile <= maks:
+        return 0
+    krok = maks - n
+    return ((ile - n) // krok) * krok
+
+
 def kontekst(con, sesja_id):
-    """Ostatnie N wiadomości sesji w formacie Messages API (zdjęcia zastąpione opisem)."""
+    """Wiadomości sesji do Claude (od stałego początku, patrz poczatek_kontekstu), zdjęcia jako opis."""
     n = max(2, int(USTAWIENIA.get("kontekst_wiadomosci") or 10))
-    wiersze = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? "
-                          "ORDER BY id DESC LIMIT ?", (sesja_id, n)).fetchall()[::-1]
+    wiersze = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id",
+                          (sesja_id,)).fetchall()
+    wiersze = wiersze[poczatek_kontekstu(len(wiersze), n):]
     wynik = []
     for rola, tekst, zdjecie in wiersze:
         r = "assistant" if rola == "ksenia" else "user"
@@ -730,7 +759,9 @@ def rozmowa(tekst, tryb="rozmowa", zdjecie_b64=None, zdjecie_plik=None, nowa=Fal
                     "VALUES (?,?,?,?,?,?,?)", (sesja, czas, dzien, rola, tekst, tryb, zdjecie_plik))
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (teraz, sesja))
 
-    dane, we, wy = zapytaj_claude(prompt_systemowy(), wiad, model, klucz)
+    wynik_claude = zapytaj_claude(prompt_systemowy(), wiad, model, klucz)
+    dane, we, wy = wynik_claude[:3]
+    cache = wynik_claude[3] if len(wynik_claude) > 3 else {"zapis": 0, "odczyt": 0}
     odp_tekst = str(dane.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
     emocja = dane.get("emocja") if dane.get("emocja") in EMOCJE else "spokoj"
     kosteczka = bool(dane.get("kosteczka"))
@@ -738,12 +769,14 @@ def rozmowa(tekst, tryb="rozmowa", zdjecie_b64=None, zdjecie_plik=None, nowa=Fal
 
     with db() as con:
         con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
-                    "tokeny_wy, model) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    "tokeny_wy, model, cache_odczyt, cache_zapis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (sesja, time.strftime("%Y-%m-%d %H:%M:%S"), dzien, "ksenia", odp_tekst, tryb, emocja,
-                     we, wy, model))
+                     we, wy, model, cache["odczyt"], cache["zapis"]))
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), sesja))
     dolicz_zuzycie("claude_we", we, teraz)
     dolicz_zuzycie("claude_wy", wy, teraz)
+    dolicz_zuzycie("claude_cache_odczyt", cache["odczyt"], teraz)
+    dolicz_zuzycie("claude_cache_zapis", cache["zapis"], teraz)
     kosteczki = stan_pobierz("kosteczki", 0)
     if kosteczka:
         kosteczki += 1
@@ -905,14 +938,18 @@ def raport_zuzycia():
     u = zuzycie_miesiac(miesiac)
     cena = next((m["cena"] for m in MODELE if m["id"] == USTAWIENIA.get("model")), MODELE[0]["cena"])
     with db() as con:
-        po_modelach = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy) FROM wiadomosci "
-                                  "WHERE rola='ksenia' AND substr(dzien,1,7)=? GROUP BY model", (miesiac,)).fetchall()
+        po_modelach = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
+                                  "SUM(cache_zapis) FROM wiadomosci WHERE rola='ksenia' AND substr(dzien,1,7)=? "
+                                  "GROUP BY model", (miesiac,)).fetchall()
         wczesniej = con.execute("SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
                                 "ORDER BY miesiac DESC LIMIT 60", (miesiac,)).fetchall()
     koszt = 0.0
-    for model, we, wy in po_modelach:
+    for model, we, wy, odczyt, zapis in po_modelach:
         c = next((m["cena"] for m in MODELE if m["id"] == model), cena)
-        koszt += (we or 0) / 1e6 * c[0] + (wy or 0) / 1e6 * c[1]
+        we, odczyt, zapis = we or 0, odczyt or 0, zapis or 0
+        # cennik Anthropic: odczyt z cache 0,1× ceny wejścia, zapis do cache (5 min) 1,25×
+        zwykle = max(0, we - odczyt - zapis)
+        koszt += (zwykle + 1.25 * zapis + 0.1 * odczyt) / 1e6 * c[0] + (wy or 0) / 1e6 * c[1]
     poprzednie = {}
     for m, r, n in wczesniej:
         poprzednie.setdefault(m, {})[r] = n
@@ -923,6 +960,7 @@ def raport_zuzycia():
         "stt_azure_s": u.get("stt_azure_s", 0), "stt_azure_limit_s": AZURE_STT_DARMOWE_S,
         "claude_we": u.get("claude_we", 0), "claude_wy": u.get("claude_wy", 0),
         "claude_koszt_usd": round(koszt, 6),
+        "claude_cache_odczyt": u.get("claude_cache_odczyt", 0), "claude_cache_zapis": u.get("claude_cache_zapis", 0),
         "wiadomosci_dzis": wiadomosci_dzis(), "limit_dzienny": int(USTAWIENIA.get("limit_dzienny") or 0),
         "kosteczki": stan_pobierz("kosteczki", 0),
         "stan": sprawdz_dostepnosc(),

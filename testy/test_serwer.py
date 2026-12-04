@@ -170,12 +170,53 @@ class TestSerwer(unittest.TestCase):
 
     def test_kontekst_ograniczony_do_n(self):
         ks.USTAWIENIA["kontekst_wiadomosci"] = 4
-        for i in range(6):
+        for i in range(8):
             self.post_json("/api/rozmowa", {"tekst": "Pytanie %d" % i})
         ost = self.claude.wywolania[-1]["wiadomosci"]
-        self.assertLessEqual(len(ost), 5)                 # 4 z historii + bieżące
-        self.assertEqual(ost[0]["role"], "user")
-        self.assertEqual(ost[-1]["content"], "Pytanie 5")
+        self.assertLessEqual(len(ost), 13)                # najwyżej 3×N wiadomości + bieżące
+        self.assertGreaterEqual(len(ost), 4)
+        ks.USTAWIENIA["kontekst_wiadomosci"] = 4
+        self.post_json("/api/rozmowa", {"tekst": "Pytanie 8"})
+        ost = self.claude.wywolania[-1]["wiadomosci"]
+        self.assertEqual(ost[-1]["content"], "Pytanie 8")
+
+    def test_poczatek_kontekstu_skacze_a_nie_przesuwa_sie(self):
+        # przy N=10 kontekst rośnie do 30, potem skacze do ostatnich 10 i znowu rośnie
+        starts = [ks.poczatek_kontekstu(ile, 10) for ile in range(1, 80)]
+        self.assertEqual(starts[:30], [0] * 30)
+        for ile in range(1, 80):
+            s = ks.poczatek_kontekstu(ile, 10)
+            self.assertGreaterEqual(ile - s, 10 if ile >= 10 else ile)
+            self.assertLessEqual(ile - s, 30)
+        # początek zmienia się rzadko (co 20 wiadomości), więc prefiks rozmowy trafia w cache
+        self.assertLessEqual(len(set(starts)), 4)
+
+    def test_kontekst_staly_prefiks(self):
+        ks.USTAWIENIA["kontekst_wiadomosci"] = 4            # maks. 12 wiadomości w kontekście
+        for i in range(8):
+            self.post_json("/api/rozmowa", {"tekst": "Pytanie %d" % i})
+        w = self.claude.wywolania
+        for a, b in zip(w[:5], w[1:6]):                      # dopóki nie ma skoku – stary kontekst jest prefiksem
+            self.assertEqual(b["wiadomosci"][:len(a["wiadomosci"])], a["wiadomosci"])
+        self.assertLessEqual(max(len(x["wiadomosci"]) for x in w), 13)   # 3×N z historii + bieżące
+
+    def test_liczniki_cache(self):
+        tok = self.zaloguj()
+        self.claude_zwraca_cache = True
+        oryg = self.claude.__class__.__call__
+        def z_cache(slf, system, wiadomosci, model, klucz):
+            d, we, wy = oryg(slf, system, wiadomosci, model, klucz)
+            return d, 1000, 30, {"zapis": 100, "odczyt": 800}
+        self.claude.__class__.__call__ = z_cache
+        try:
+            self.post_json("/api/rozmowa", {"tekst": "Cześć"})
+        finally:
+            self.claude.__class__.__call__ = oryg
+        kod, tresc, _ = self.get("/api/zuzycie", tok)
+        d = json.loads(tresc)
+        self.assertEqual((d["claude_cache_odczyt"], d["claude_cache_zapis"]), (800, 100))
+        oczekiwany = (100 + 1.25 * 100 + 0.1 * 800) / 1e6 * 0.10 + 30 / 1e6 * 0.50
+        self.assertAlmostEqual(d["claude_koszt_usd"], oczekiwany, places=6)
 
     def test_nowa_sesja_po_przerwie(self):
         t = time.time()
@@ -577,10 +618,12 @@ class TestPrawdziwyClaudeBezSieci(unittest.TestCase):
         oryg = anthropic.Anthropic
         anthropic.Anthropic = Klient
         try:
-            dane, we, wy = ORYG_CLAUDE("system", [{"role": "user", "content": "x"}],
+            dane, we, wy, cache = ORYG_CLAUDE("system", [{"role": "user", "content": "x"}],
                                                   "claude-haiku-5-5", "sk-x")
             self.assertEqual(dane["tekst"], "Hau")
             self.assertEqual((we, wy), (100, 5))
+            self.assertEqual(cache, {"zapis": 0, "odczyt": 90})
+            self.assertEqual(zlapane["cache_control"], {"type": "ephemeral"})
             self.assertEqual(zlapane["klient"]["api_key"], "sk-x")
             self.assertEqual(zlapane["output_config"]["format"]["type"], "json_schema")
             self.assertNotIn("fallbacks", zlapane)
@@ -588,7 +631,7 @@ class TestPrawdziwyClaudeBezSieci(unittest.TestCase):
             ORYG_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-opus-5-5", "k")
             self.assertEqual(zlapane["fallbacks"], "default")
             Odp.stop_reason = "refusal"
-            dane, _, _ = ORYG_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-haiku-5-5", "k")
+            dane = ORYG_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-haiku-5-5", "k")[0]
             self.assertIn("mamą", dane["tekst"])
         finally:
             anthropic.Anthropic = oryg

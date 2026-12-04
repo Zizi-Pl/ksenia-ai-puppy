@@ -411,6 +411,8 @@ async function loadUsage() {
       '<label>Claude</label><div class="stats" style="margin-top:6px">' +
       '<div class="stat"><span>Tokeny wejścia</span><b>' + n(u.claude_we) + '</b></div>' +
       '<div class="stat"><span>Tokeny wyjścia</span><b>' + n(u.claude_wy) + '</b></div>' +
+      '<div class="stat"><span>Wejście z pamięci podręcznej (10× taniej)</span><b>' +
+        (u.claude_we ? Math.round(100 * (u.claude_cache_odczyt || 0) / u.claude_we) : 0) + '%</b></div>' +
       '<div class="stat"><span>Szacowany koszt</span><b>$' + Number(u.claude_koszt_usd).toFixed(u.claude_koszt_usd < 1 ? 3 : 2) + '</b></div></div>' +
       '<div class="hint">Koszt wg cennika Anthropic (bez podatku). Dokładny rachunek: console.anthropic.com → Usage.</div>';
     const p = u.poprzednie || [];
