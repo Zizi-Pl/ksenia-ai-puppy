@@ -1,4 +1,5 @@
 dane/
+.venv/
 build/
 dist/
 Ksenia/
