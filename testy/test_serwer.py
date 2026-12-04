@@ -194,6 +194,30 @@ class TestSerwer(unittest.TestCase):
         self.assertIn("Tabliczka mnożenia", tresc)
         self.assertTrue(tresc.startswith("[Notatka]"))
 
+    def test_nowe_gry(self):
+        for tryb, nazwa in (("angielski", "Angielski"), ("rymy", "Rymy hip-hop"), ("ciekawostki", "Ciekawostki")):
+            self.post_json("/api/rozmowa", {"tryb": tryb})
+            self.assertIn(nazwa, self.claude.wywolania[-1]["wiadomosci"][-1]["content"])
+        self.assertIn("spajder", ks.PROMPT_SYSTEMOWY)
+
+    def test_instrukcje_startowe(self):
+        plik, oryg = ks.SETTINGS_FILE, ks.SETTINGS_FILE
+        try:
+            ks.SETTINGS_FILE = plik = os.path.join(ks.DATA_DIR, "ustawienia_test.json")
+            with open(plik, "w", encoding="utf-8") as f:
+                json.dump({"dodatkowe_instrukcje": "", "pin_rodzica": "1234"}, f)
+            u = ks.wczytaj_ustawienia()                       # istniejąca instalacja z pustymi instrukcjami
+            self.assertIn("pająki", u["dodatkowe_instrukcje"])
+            self.assertIn("Ksenia", u["dodatkowe_instrukcje"])
+            u["dodatkowe_instrukcje"] = ""                    # rodzic świadomie wyczyścił
+            ks.zapisz_ustawienia(u)
+            self.assertEqual(ks.wczytaj_ustawienia()["dodatkowe_instrukcje"], "")
+            with open(plik, "w", encoding="utf-8") as f:
+                json.dump({"dodatkowe_instrukcje": "Własne"}, f)
+            self.assertEqual(ks.wczytaj_ustawienia()["dodatkowe_instrukcje"], "Własne")   # nie nadpisuje
+        finally:
+            ks.SETTINGS_FILE = oryg
+
     def test_kosteczki(self):
         self.claude.odpowiedz["kosteczka"] = True
         self.post_json("/api/rozmowa", {"tekst": "56"})

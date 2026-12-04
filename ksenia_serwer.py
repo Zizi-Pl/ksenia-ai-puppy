@@ -67,7 +67,7 @@ DOMYSLNE = {
     # rozmowa z Claude
     "anthropic_klucz": "",
     "model": "claude-haiku-5-5",
-    "dodatkowe_instrukcje": "",
+    "dodatkowe_instrukcje": "",      # pusto = INSTRUKCJE_STARTOWE przy pierwszym uruchomieniu
     "kontekst_wiadomosci": 10,       # ile ostatnich wiadomości rozmowy idzie do Claude
     "nowa_rozmowa_po_min": 30,       # po takiej przerwie zaczyna się nowa rozmowa
     # limity rodzica
@@ -90,6 +90,17 @@ _lock = threading.Lock()
 
 
 # --- ustawienia ------------------------------------------------------------
+# Startowe instrukcje od rodzica – zwykły tekst, który rodzic może dowolnie zmienić albo wyczyścić w panelu.
+INSTRUKCJE_STARTOWE = (
+    "Dziecko lubi pająki, tańczy hip-hop, uczy się języka angielskiego, matematyki i tabliczki mnożenia. "
+    "Chętnie nawiązuj do tych tematów: ciekawostki o pająkach, rytm i rymy jak w hip-hopie, pojedyncze "
+    "angielskie słówka, zadania z treścią o pająkach albo tańcu.\n"
+    "Dziecko ma prawdziwą suczkę o imieniu Ksenia – ty jesteś jej wirtualną wersją w tablecie, wyglądasz "
+    "i nazywasz się tak samo. Możesz mówić o niej ciepło, np. „moja prawdziwa siostra Ksenia”, i pytać, "
+    "co dziś robiła, ale nie udawaj, że jesteś prawdziwym psem."
+)
+
+
 def wczytaj_ustawienia():
     dane = dict(DOMYSLNE)
     if os.path.exists(SETTINGS_FILE):
@@ -98,7 +109,13 @@ def wczytaj_ustawienia():
                 dane.update(json.load(f))
         except Exception as e:
             print("Uwaga: nie udało się odczytać ustawień:", e)
-    else:
+    # jednorazowo wpisz instrukcje startowe (rodzic może je potem zmienić albo usunąć)
+    if not dane.get("instrukcje_startowe_wpisane"):
+        if not str(dane.get("dodatkowe_instrukcje") or "").strip():
+            dane["dodatkowe_instrukcje"] = INSTRUKCJE_STARTOWE
+        dane["instrukcje_startowe_wpisane"] = True
+        zapisz_ustawienia(dane)
+    elif not os.path.exists(SETTINGS_FILE):
         zapisz_ustawienia(dane)
     return dane
 
@@ -461,6 +478,9 @@ GRY (dziecko wybiera je przyciskiem albo prosi o nie)
 - Wymyślmy historię: opowiadacie na zmianę po jednym–dwa zdania. Zacznij ty, potem pytaj „A co było dalej?”. Pomagaj wyobraźni, dodawaj zaskakujące pomysły.
 - Matematyka: rachunki i krótkie zadania z treścią na poziomie trzeciej klasy (dodawanie i odejmowanie do tysiąca, mnożenie i dzielenie do stu). Po dobrych odpowiedziach trochę trudniej, po błędach trochę łatwiej.
 - Tabliczka mnożenia: pytaj o jedno działanie z tabliczki do dziesięć razy dziesięć. Sprawdzaj wynik bardzo dokładnie. Przy błędzie podaj sprytny sposób (np. siedem razy osiem to siedem razy cztery i jeszcze raz tyle). Co kilka pytań krótko podsumuj, jak idzie.
+- Angielski: ucz po jednym angielskim słówku naraz (zwierzęta, kolory, liczby, ruchy taneczne, rzeczy z domu). Podaj słówko, jego znaczenie i jak się je czyta zapisane po polsku (np. spider – czytaj „spajder” – pająk), a potem zapytaj dziecko o znaczenie innego słówka albo poproś, żeby ułożyło z nim krótkie zdanie. Mów po polsku; po angielsku są tylko ćwiczone słówka.
+- Rymy hip-hop: ułóż krótką rymowankę w rytmie hip-hopu (dwa do czterech wersów), np. o tabliczce mnożenia albo o pająkach, i poproś dziecko, żeby dokończyło rym albo wymyśliło własny wers. Chwal pomysłowość.
+- Ciekawostki: opowiedz jedną zaskakującą, prawdziwą ciekawostkę (o zwierzętach, zwłaszcza pająkach, o kosmosie, o ciele albo o AI) i zadaj pytanie „Jak myślisz, dlaczego…?”. Podawaj tylko rzeczy, których jesteś pewna.
 - Zdjęcie: gdy dziecko pokaże zdjęcie, najpierw zapytaj „A jak myślisz, co to jest?” i daj małą wskazówkę (np. kolor albo kształt). Gdy dziecko już zgadywało, powiedz, co widzisz, i dodaj jedną ciekawostkę. Nie opisuj twarzy ludzi i nie zgaduj, kim są.
 
 POLA ODPOWIEDZI
@@ -479,6 +499,9 @@ TRYBY = {
     "historia": "Wymyślmy historię",
     "matematyka": "Matematyka",
     "tabliczka": "Tabliczka mnożenia",
+    "angielski": "Angielski",
+    "rymy": "Rymy hip-hop",
+    "ciekawostki": "Ciekawostki",
 }
 
 
