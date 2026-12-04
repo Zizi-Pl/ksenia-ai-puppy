@@ -1,4 +1,67 @@
-# Ksenia – serwer
+# 🐾 Ksenia – wirtualny piesek-asystent AI dla dziecka
+
+<p align="center"><img src="www/ikona-512.png" alt="Ksenia" width="180"></p>
+
+**Ksenia** to animowany, kręcony piesek (maltipoo), z którym dziecko w wieku około 9 lat rozmawia na tablecie. Odpowiada głosem, pokazuje emocje, gra z dzieckiem w gry matematyczne i słowne, a przy okazji uczy, **czym jest sztuczna inteligencja i jak z niej mądrze korzystać**: AI może się mylić, warto sprawdzać informacje, nie podaje się jej danych o sobie, a o trudnych sprawach rozmawia się z rodzicem.
+
+Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w domu: komputer z Windows jest serwerem, a tablet z Androidem tylko wyświetla stronę w Chrome. **Klucze do usług AI są wyłącznie na komputerze rodzica**, tablet nigdy ich nie dostaje.
+
+## Co potrafi
+
+| | |
+|---|---|
+| 💬 **Rozmowa** | Krótkie, proste odpowiedzi czytane na głos, pytania zwrotne zamiast gotowych rozwiązań, uczciwe „nie wiem”. Nie pyta o dane osobowe, w trudnych tematach odsyła do rodzica. |
+| 🎤 **Mówienie** | Duży przycisk „Przytrzymaj i mów” (rozpoznawanie mowy w Chrome albo Azure). „Żywa rozmowa”: po pytaniu Ksenia sama nasłuchuje odpowiedzi i nadstawia uszy. |
+| 📷 **Zdjęcia** | „Co to jest?” – aparat tabletu, zdjęcie zmniejszone na tablecie i opisane przez Claude. Ksenia najpierw pyta: „A jak myślisz?”. |
+| 🎲 **Gry** | Zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka, tabliczka mnożenia, angielskie słówka, rymy hip-hop, ciekawostki. |
+| 🐶 **Emocje i animacje** | Podskakuje z radości, przechyla głowę, gdy myśli, opuszcza uszy, gdy smutno; zbiera kosteczki 🦴 za dobre odpowiedzi; na przerwę „idzie na spacer” i znika w oddali, a potem wraca. |
+| ⏰ **Limity rodzica** | Godziny dostępności, dzienny limit wiadomości, maksymalny czas zabawy bez przerwy i długość przerwy, ręczne wstrzymanie albo dodatkowe minuty. |
+| 👨‍👩‍👧 **Panel rodzica** | Za PIN-em: rozmowy z podziałem na dni ze zdjęciami, eksport do pliku HTML, zużycie (znaki TTS, tokeny Claude, szacowany koszt), wszystkie klucze i ustawienia. |
+| 🖥️ **Ikonka w zasobniku** | Serwer działa bez okna konsoli: ikonka obok zegara z panelem rodzica, kodem QR dla tabletu, przerwą dla dziecka i autostartem. |
+
+## Jak to działa
+
+```
+ ┌───────────── Tablet (Android, Chrome) ─────────────┐        ┌──────── Komputer z Windows ─────────┐
+ │  ksenia.html: piesek w SVG + animacje              │ https  │  Ksenia.exe (Python, jeden plik)    │
+ │  mikrofon, aparat, dymek, gry, kosteczki   ───────────────▶ │  • serwer HTTP/HTTPS                │──▶ Claude API (rozmowa, zdjęcia)
+ │  odtwarza nagranie i rusza pyszczkiem      ◀─────────────── │  • limity, sesje, historia (SQLite)  │──▶ Azure / ElevenLabs (głos)
+ └────────────────────────────────────────────────────┘        │  • panel rodzica, ikonka w zasobniku │
+                                                                └─────────────────────────────────────┘
+```
+
+1. Dziecko mówi albo pisze; tablet wysyła tekst (i ewentualnie zmniejszone zdjęcie) do serwera.
+2. Serwer sprawdza limity, dokleja kilka ostatnich wiadomości rozmowy i wysyła je do Claude z promptem systemowym Kseni i instrukcjami rodzica.
+3. Claude zwraca odpowiedź w ustalonym formacie JSON: tekst, emocję, czy należy się kosteczka i czy Ksenia czeka na odpowiedź.
+4. Tablet pokazuje emocję, prosi serwer o nagranie głosu (Azure/ElevenLabs, z pamięcią podręczną) i odtwarza je, a pyszczek rusza się w rytm głośności. Gdy Ksenia zadała pytanie, mikrofon sam słucha odpowiedzi.
+
+**HTTPS w domu.** Chrome pozwala używać mikrofonu i aparatu tylko przez bezpieczne połączenie. Ksenia przy pierwszym uruchomieniu tworzy własny, domowy urząd certyfikacji z **ograniczeniem nazw** (może poświadczać tylko adresy z sieci domowej i nazwę tego komputera), a rodzic raz instaluje go na tablecie.
+
+**Prywatność.** Rozmowy, zdjęcia, klucze i PIN są tylko w folderze `dane` obok exe (nie ma go w repozytorium). Do Claude trafia wyłącznie treść rozmowy; zainteresowania dziecka rodzic wpisuje sam w panelu.
+
+## Technologia
+
+- **Serwer:** Python 3 (biblioteka standardowa + `anthropic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
+- **Strona:** czysty HTML, CSS i JavaScript bez frameworków; piesek rysowany w SVG, futerko generowane w JS; Web Speech API, Web Audio, PWA (manifest + service worker).
+- **AI:** Claude Messages API ze strukturalną odpowiedzią (JSON Schema); domyślnie model Haiku, do zmiany w panelu.
+- **Testy:** ponad 60 testów `unittest` z podstawionymi usługami Claude i TTS – bez kluczy i bez internetu.
+
+## Pliki w repozytorium
+
+| Plik | Co zawiera |
+|---|---|
+| `ksenia_serwer.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
+| `certyfikaty.py` | domowy urząd certyfikacji i certyfikat HTTPS |
+| `zasobnik.py` | ikonka w zasobniku Windows i jej menu |
+| `www/ksenia.html` | ekran dziecka z pieskiem |
+| `www/ustawienia.html` | panel rodzica |
+| `www/instaluj-certyfikat.html` | instrukcja instalacji certyfikatu na Androidzie |
+| `testy/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
+| `zbuduj.bat`, `wymagania.txt` | budowanie `Ksenia.exe` |
+
+---
+
+# Instrukcja
 
 Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, głosy z chmury (Azure, ElevenLabs), historia rozmów i ustawienia rodzica. Nic poza exe nie trzeba instalować.
 
