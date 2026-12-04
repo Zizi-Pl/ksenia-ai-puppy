@@ -1302,7 +1302,10 @@ class Obsluga(BaseHTTPRequestHandler):
                 if k in ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz"):
                     v = "".join(str(v).split())    # bez spacji i entera z kopiowania
                     if "•" in v:
-                        continue                   # przeglądarka zmieniła kropki – zostaw stary klucz
+                        # klucz wklejony obok kropek maski – zostaw tylko to, co wklejono
+                        v = v.replace("•", "")
+                        if not v:
+                            continue
                     if k == "anthropic_klucz" and v and not v.startswith("sk-ant-"):
                         return self._wyslij(400, {"blad": "Klucz Anthropic powinien zaczynać się od sk-ant-. "
                                                           "Sprawdź, czy wkleiłeś cały klucz."})

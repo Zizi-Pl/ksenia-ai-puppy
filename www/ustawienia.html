@@ -445,6 +445,11 @@ document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click
     e.stopImmediatePropagation();
   } else if (b.dataset.tab !== 'ustawienia') setDirty(false);
 }, true));
+// pola z kluczami: kliknięcie czyści kropki, żeby wklejony klucz nie dokleił się do maski
+document.querySelectorAll('input.secret').forEach(el => {
+  el.addEventListener('focus', () => { if (/^•+$/.test(el.value)) { el.dataset.mask = el.value; el.value = ''; } });
+  el.addEventListener('blur', () => { if (!el.value && el.dataset.mask) el.value = el.dataset.mask; });
+});
 $('showKey').onclick = () => $('anthropic_klucz').classList.toggle('show');
 $('checkKey').onclick = async () => {
   const km = $('keyMsg'); km.style.color = ''; km.textContent = 'Sprawdzam…';

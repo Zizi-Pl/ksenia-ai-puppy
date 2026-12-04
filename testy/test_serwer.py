@@ -347,6 +347,10 @@ class TestSerwer(unittest.TestCase):
         # kropki z pola maski nie zastępują klucza
         self.post_json("/api/ustawienia", {"anthropic_klucz": "•••••"}, tok)
         self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-ant-api03-abcdef")
+        # klucz wklejony za kropkami maski – zapisuje się sam klucz
+        kod, d = self.post_json("/api/ustawienia", {"anthropic_klucz": ks.MASKA + "sk-ant-api03-nowy"}, tok)
+        self.assertEqual(kod, 200, d)
+        self.assertEqual(ks.USTAWIENIA["anthropic_klucz"], "sk-ant-api03-nowy")
 
     def test_sprawdz_klucz(self):
         tok = self.zaloguj()
