@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ksenia – wirtualny piesek</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:"Nunito",system-ui,sans-serif; color:#5a3a12;
+         background:linear-gradient(135deg,#fff8f0,#ffe8d6); display:flex; justify-content:center;
+         align-items:center; padding:16px; }
+  main { width:100%; max-width:520px; background:rgba(255,255,255,.9); border:1px solid #fde7c7;
+         border-radius:28px; box-shadow:0 10px 30px rgba(180,120,50,.15); padding:20px; }
+  header { text-align:center; }
+  .chip { display:inline-block; background:#fdf0d8; color:#9a6418; font-size:12px; font-weight:800;
+          letter-spacing:.06em; text-transform:uppercase; padding:4px 12px; border-radius:99px; }
+  h1 { margin:8px 0 2px; font-size:28px; font-weight:900; color:#7a4a10; }
+  header p { margin:0; font-size:14px; color:#a07440; }
+
+  .stage { position:relative; display:flex; flex-direction:column; align-items:center; margin-top:12px; user-select:none; }
+  .bubble { position:relative; background:#fffaf0; border:2px solid #f5c97a; border-radius:18px;
+            padding:10px 18px; max-width:340px; min-height:50px; display:flex; align-items:center;
+            justify-content:center; text-align:center; font-weight:800; font-size:17px; }
+  .bubble::after { content:""; position:absolute; bottom:-9px; left:50%; width:14px; height:14px;
+            background:#fffaf0; border-right:2px solid #f5c97a; border-bottom:2px solid #f5c97a;
+            transform:translateX(-50%) rotate(45deg); }
+  .pop { animation:pop .3s cubic-bezier(.18,.9,.32,1.28); }
+  @keyframes pop { from{transform:scale(.85) translateY(8px);opacity:0} to{transform:none;opacity:1} }
+  #hearts { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .heart { position:absolute; font-size:24px; animation:float 1.4s ease-out forwards; }
+  @keyframes float { 0%{opacity:1;transform:translateY(0) scale(.6)} 50%{transform:translateY(-45px) scale(1.1) rotate(12deg)}
+                     100%{opacity:0;transform:translateY(-95px) scale(.8) rotate(-10deg)} }
+  svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; margin-top:6px; }
+  .hint { font-size:12px; font-weight:700; color:#b07a35; background:#fdf0d8; padding:3px 10px; border-radius:99px; margin-top:-4px; }
+
+  #dog { transform-origin:150px 318px; animation: breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.012,0.992)} }
+
+  #head { transform-origin:150px 170px; animation: tilt 6s ease-in-out infinite; }
+  @keyframes tilt { 0%,60%,100%{transform:rotate(0)} 70%,85%{transform:rotate(-9deg)} }
+  #head.talk { animation: bob .45s ease-in-out infinite; }
+  @keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 50%{transform:rotate(2deg) translateY(-3px)} }
+
+  #tail { transform-origin:212px 258px; animation: wag .5s ease-in-out infinite; }
+  @keyframes wag { 0%,100%{transform:rotate(-14deg)} 50%{transform:rotate(16deg)} }
+  #tail.fast { animation-duration:.22s; }
+
+  #earL { transform-origin:100px 96px; } #earR { transform-origin:200px 96px; }
+  .flop #earL { animation: earL .45s ease-in-out infinite; }
+  .flop #earR { animation: earR .45s ease-in-out infinite; }
+  @keyframes earL { 0%,100%{transform:rotate(0)} 50%{transform:rotate(6deg)} }
+  @keyframes earR { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-6deg)} }
+
+  #tag { transform-origin:150px 193px; animation: swing 2.4s ease-in-out infinite; }
+  .flop #tag { animation-duration:.5s; }
+  @keyframes swing { 0%,100%{transform:rotate(-7deg)} 50%{transform:rotate(7deg)} }
+
+  #lids { transform-origin:150px 112px; transform:scaleY(0); transition:transform .1s; }
+  #pupils { transition:transform .35s; }
+
+  
+  .blush { transition:opacity .3s; }
+
+  .controls { margin-top:18px; display:flex; flex-direction:column; gap:14px; }
+  .row { display:flex; gap:10px; }
+  input[type=text] { flex:1; min-width:0; font:inherit; font-weight:700; font-size:16px; padding:13px 16px;
+         border-radius:16px; border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
+  input[type=text]:focus { outline:none; border-color:#e59a2f; background:#fff; }
+  .speak { font:inherit; font-weight:900; font-size:17px; color:#fff; border:none; border-radius:16px; padding:0 20px;
+           background:linear-gradient(90deg,#f0a020,#f07a20); box-shadow:0 4px 10px rgba(240,122,32,.3); white-space:nowrap; }
+  .speak:active, .quick button:active { transform:scale(.95); }
+  .label { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#a57a45; margin-bottom:6px; }
+  .quick { display:flex; flex-wrap:wrap; gap:8px; }
+  .quick button { font:inherit; font-weight:800; font-size:14px; border:none; border-radius:12px; padding:7px 12px;
+                  background:#fdeccb; color:#6a4310; }
+  .quick button.love { background:#ffe0e6; color:#8a2238; }
+  .sliders { display:grid; grid-template-columns:1fr 1fr; gap:14px; background:#fff7ea; border:1px solid #f6dcb2;
+             border-radius:16px; padding:12px 14px; }
+  .sliders div > span { display:flex; justify-content:space-between; font-size:12px; font-weight:800; margin-bottom:6px; }
+  .sliders b { color:#d97706; }
+  input[type=range] { width:100%; accent-color:#d97706; }
+  .voicebox select { flex:1; min-width:0; font:inherit; font-weight:700; font-size:15px; padding:11px 12px;
+         border-radius:14px; border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
+  .testbtn { font:inherit; font-weight:800; font-size:15px; border:none; border-radius:14px; padding:0 14px;
+         background:#fdeccb; color:#6a4310; white-space:nowrap; }
+  .chk { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; font-weight:700; color:#a57a45; }
+  .gear { align-self:center; font-size:13px; font-weight:700; color:#b58a52; text-decoration:none; }
+  #status { display:none; font-size:13px; font-weight:700; color:#be123c; background:#fff1f2; border:1px solid #fecdd3;
+            border-radius:12px; padding:8px 10px; text-align:center; }
+  @media (max-width:420px) { .row:not(.vrow) { flex-direction:column; } .speak { padding:13px; } .sliders { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="chip">🐾 Wirtualny pupil</span>
+    <h1>Ksenia</h1>
+    <p>Napisz coś, a przeczytam to na głos. Dotknij mnie, żeby pogłaskać!</p>
+  </header>
+
+  <div class="stage">
+    <div id="bubble" class="bubble pop">Hau! Cześć! Co mam powiedzieć? 🐶</div>
+    <div id="hearts"></div>
+    <svg viewBox="0 30 300 300">
+  <defs>
+    <radialGradient id="furG" cx="45%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#fdf4e3"/><stop offset="70%" stop-color="#f1ddbb"/><stop offset="100%" stop-color="#e2c497"/>
+    </radialGradient>
+    <radialGradient id="earG" cx="50%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#ecd2a8"/><stop offset="100%" stop-color="#d2ad78"/>
+    </radialGradient>
+    <radialGradient id="muzzleG" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f4e4c6"/>
+    </radialGradient>
+    <radialGradient id="eyeG" cx="40%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#4a2f1d"/><stop offset="60%" stop-color="#1f140c"/><stop offset="100%" stop-color="#0d0805"/>
+    </radialGradient>
+    <radialGradient id="noseG" cx="40%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#4a3a36"/><stop offset="100%" stop-color="#151010"/>
+    </radialGradient>
+    <linearGradient id="collarG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff7d95"/><stop offset="45%" stop-color="#e2506b"/><stop offset="100%" stop-color="#a8324a"/>
+    </linearGradient>
+    <filter id="fluff" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="8"/>
+    </filter>
+  </defs>
+
+  <ellipse cx="150" cy="318" rx="88" ry="9" fill="#c9852b" opacity=".13"/>
+
+  <g id="dog">
+    <!-- ogonek zawinięty do góry -->
+    <g id="tail">
+      <ellipse cx="228" cy="232" rx="16" ry="30" transform="rotate(35 228 232)" fill="url(#furG)" filter="url(#fluff)"/>
+      <g id="tailCurls"></g>
+    </g>
+
+    <!-- tułów w kształcie gruszki -->
+    <ellipse cx="150" cy="242" rx="60" ry="62" fill="url(#furG)" filter="url(#fluff)"/>
+    <ellipse cx="150" cy="282" rx="70" ry="34" fill="url(#furG)" filter="url(#fluff)"/>
+    <g id="bodyCurls"></g>
+    <ellipse cx="150" cy="212" rx="30" ry="28" fill="#fbf0dc" opacity=".6" filter="url(#fluff)"/>
+    <g id="chestCurls"></g>
+
+    <!-- przednie łapki -->
+    <ellipse cx="124" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
+    <ellipse cx="176" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
+    <g id="pawCurls"></g>
+    <path d="M110 236 Q104 276 111 309 M138 236 Q144 276 137 309 M162 236 Q156 276 163 309 M190 236 Q196 276 189 309"
+          stroke="#c39a62" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".65"/>
+    <path d="M110 309 Q124 318 138 309 M162 309 Q176 318 190 309" stroke="#c39a62" stroke-width="2.2" fill="none" opacity=".6"/>
+    <path d="M119 306 v7 M129 306 v7 M171 306 v7 M181 306 v7" stroke="#a87c45" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- szyja i obroża -->
+    <ellipse cx="150" cy="178" rx="48" ry="16" fill="url(#furG)" filter="url(#fluff)"/>
+    <g id="neckFur"></g>
+    <g id="collar">
+      <path d="M108 168 Q150 192 192 168 L190 178 Q150 204 110 178 Z" fill="url(#collarG)"/>
+      <path d="M111 171 Q150 193 189 171" stroke="#ffb3c1" stroke-width="1.3" fill="none" opacity=".8"/>
+      <g id="studs"></g>
+      <g id="collarFur"></g>
+      <g id="tag">
+        <circle cx="150" cy="193" r="3.6" fill="none" stroke="#c9a23a" stroke-width="2"/>
+        <path d="M150 217 C132 205 132 193 142 193 C146 193 149 196 150 198 C151 196 154 193 158 193 C168 193 168 205 150 217 Z"
+              fill="#f3c84b" stroke="#b8902c" stroke-width="1.8"/>
+        <text x="150" y="207" text-anchor="middle" font-size="6.5" font-weight="700" fill="#7a5a12" font-family="system-ui,sans-serif">Ksenia</text>
+        <ellipse cx="143" cy="198" rx="3" ry="1.6" fill="#fff" opacity=".6"/>
+      </g>
+    </g>
+
+    <!-- głowa -->
+    <g id="head">
+      <g id="earL">
+        <ellipse cx="84" cy="128" rx="25" ry="40" transform="rotate(12 84 128)" fill="url(#earG)" filter="url(#fluff)"/>
+        <g id="earLCurls"></g>
+      </g>
+      <g id="earR">
+        <ellipse cx="216" cy="128" rx="25" ry="40" transform="rotate(-12 216 128)" fill="url(#earG)" filter="url(#fluff)"/>
+        <g id="earRCurls"></g>
+      </g>
+
+      <ellipse cx="150" cy="115" rx="70" ry="58" fill="url(#furG)" filter="url(#fluff)"/>
+      <g id="headCurls"></g>
+      <!-- trzy kępki loczków na czubku -->
+      <g id="topCurls"></g>
+
+      <!-- oczka -->
+      <g id="pupils">
+        <ellipse cx="126" cy="112" rx="10.5" ry="11.5" fill="url(#eyeG)"/>
+        <ellipse cx="174" cy="112" rx="10.5" ry="11.5" fill="url(#eyeG)"/>
+        <circle cx="129.5" cy="107" r="4" fill="#fff"/>
+        <circle cx="177.5" cy="107" r="4" fill="#fff"/>
+        <circle cx="122.5" cy="117" r="1.7" fill="#fff" opacity=".7"/>
+        <circle cx="170.5" cy="117" r="1.7" fill="#fff" opacity=".7"/>
+      </g>
+      <g id="lids">
+        <ellipse cx="126" cy="112" rx="12" ry="13" fill="#efd8b2"/>
+        <ellipse cx="174" cy="112" rx="12" ry="13" fill="#efd8b2"/>
+      </g>
+      <path d="M113 95 q7 -6 17 -2" stroke="#c9a06a" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+      <path d="M187 95 q-7 -6 -17 -2" stroke="#c9a06a" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+      <g id="fringe"></g>
+
+      <!-- duży pyszczek -->
+      <ellipse cx="150" cy="148" rx="38" ry="28" fill="url(#muzzleG)"/>
+      <g id="muzzleCurls"></g>
+      <ellipse cx="150" cy="148" rx="38" ry="28" fill="none" stroke="#d9b17c" stroke-width="2" opacity=".55"/>
+
+      <ellipse id="jaw" cx="150" cy="162" rx="13" ry="0" fill="#7a2730"/>
+      <ellipse id="tongue" cx="150" cy="164" rx="9" ry="0" fill="#f28b9a"/>
+      <path d="M150 145 v7 M136 154 q7 7 14 0 q7 7 14 0" stroke="#3a2a22" stroke-width="2.6"
+            fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M138 135 q12 -8 24 0 q2 7 -8 12 q-4 2 -8 0 q-10 -5 -8 -12 z" fill="url(#noseG)"/>
+      <ellipse cx="145" cy="136" rx="3.6" ry="1.8" fill="#fff" opacity=".45"/>
+
+      <ellipse class="blush" cx="106" cy="140" rx="10" ry="6" fill="#ff8fa3" opacity=".35"/>
+      <ellipse class="blush" cx="194" cy="140" rx="10" ry="6" fill="#ff8fa3" opacity=".35"/>
+    </g>
+  </g>
+</svg>
+    <span class="hint">✨ Dotknij mnie, aby pogłaskać</span>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
+      <button id="talk" class="speak">🗣️ Powiedz to!</button>
+    </div>
+    <div>
+      <div class="label">Szybkie zdania</div>
+      <div class="quick">
+        <button data-p="Hau! Cześć! Jestem Ksenia, kręcony piesek!">👋 Cześć!</button>
+        <button data-p="Czy masz może jakiegoś pysznego smaczka?">🦴 Daj smaczka!</button>
+        <button data-p="Chodźmy na długi spacer do parku! Hau hau!">🌳 Spacer!</button>
+        <button data-p="Pobawimy się w zgadywanki? Zgadnij, o czym myślę!">❓ Zagadka</button>
+        <button class="love" data-p="Bardzo cię kocham! Jesteś moim najlepszym przyjacielem!">❤️ Kocham cię!</button>
+      </div>
+    </div>
+    <div class="voicebox">
+      <div class="label">Głos</div>
+      <div class="row vrow">
+        <select id="voiceSel"></select>
+        <button id="testVoice" class="testbtn">▶️ Test</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="allVoices"> pokaż też głosy w innych językach</label>
+    </div>
+    <div class="sliders">
+      <div><span>🎵 Wysokość głosu <b id="pv">1.35</b></span><input id="pitch" type="range" min="0.7" max="1.8" step="0.05" value="1.35"></div>
+      <div><span>⚡ Szybkość <b id="rv">1.00x</b></span><input id="rate" type="range" min="0.7" max="1.5" step="0.05" value="1"></div>
+    </div>
+    <div id="status"></div>
+    <a href="/ustawienia" class="gear">⚙️ Ustawienia rodzica</a>
+  </div>
+</main>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+// losowanie powtarzalne, żeby futerko zawsze wyglądało tak samo
+let seed = 11;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// kolor kosmyka zależy od światła (z lewej góry): jaśniejsze na wierzchu, ciemniejsze w cieniu
+const C0 = [196, 157, 108], C1 = [255, 248, 233];
+function tone(t) {
+  t = Math.max(0, Math.min(1, t));
+  const c = C0.map((v, i) => Math.round(v + (C1[i] - v) * t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+function strand(g, d, color, w, op) {
+  const el = document.createElementNS(NS, 'path');
+  el.setAttribute('d', d); el.setAttribute('stroke', color);
+  el.setAttribute('stroke-width', w); el.setAttribute('fill', 'none');
+  el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
+  el.setAttribute('opacity', op);
+  g.appendChild(el);
+}
+
+// loczek: kosmyk, który zawija się w luźny pierścień (typowe runo maltipoo)
+function curl(g, x, y, ang, L, curlAmt, w, color, op) {
+  const steps = 9, dir = rnd() < .5 ? -1 : 1;
+  let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    ang += dir * curlAmt * t * 0.35;          // coraz mocniej się zawija
+    x += Math.cos(ang) * L / steps; y += Math.sin(ang) * L / steps;
+    d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  strand(g, d, color, w, op);
+}
+
+function fur(id, cx, cy, rx, ry, o = {}) {
+  const { rot = 0, edge = 60, inner = 50, len = 12, fall = 0.5, curlAmt = 2.2,
+          base = .5, avoid = [] } = o;
+  const g = document.getElementById(id);
+  if (rot) g.setAttribute('transform', `rotate(${rot} ${cx} ${cy})`);
+  const blocked = (x, y) => avoid.some(([ax, ay, ar, br]) =>
+    ((x - ax) / ar) ** 2 + ((y - ay) / (br || ar)) ** 2 < 1);
+  const light = (x, y) => base + (-(x - cx) / rx * 0.25) + (-(y - cy) / ry * 0.35);
+
+  const pass = (n, onEdge, w, dark, op) => {
+    for (let i = 0; i < n; i++) {
+      let x, y, ang;
+      if (onEdge) {
+        const a = (i / n) * Math.PI * 2 + rnd() * 0.2, k = 0.85 + rnd() * 0.1;
+        x = cx + Math.cos(a) * rx * k; y = cy + Math.sin(a) * ry * k;
+        let nx = Math.cos(a) / rx, ny = Math.sin(a) / ry + fall / Math.max(rx, ry);
+        ang = Math.atan2(ny, nx);
+      } else {
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.95;
+        x = cx + Math.cos(a) * rx * r; y = cy + Math.sin(a) * ry * r;
+        ang = Math.PI / 2 + (rnd() - .5) * 2.2;
+      }
+      if (blocked(x, y)) continue;
+      const L = len * (0.6 + rnd() * 0.6) * (onEdge ? 1.15 : 1);
+      curl(g, x, y, ang, L, curlAmt * (0.7 + rnd() * 0.6), w,
+           tone(light(x, y) - dark + (rnd() - .5) * .15), op);
+    }
+  };
+  pass(Math.round(inner * .6), false, 3.4, .35, .55);   // cień – spód runa
+  pass(edge, true, 3.2, .3, .7);                        // krawędź – cieniowana
+  pass(inner, false, 2.2, 0, .95);                      // wierzch
+  pass(Math.round(edge * .8), true, 1.9, -.05, .95);    // krawędź – jasna
+  pass(Math.round(inner * .35), false, 1.2, -.3, .9);   // połysk
+}
+
+// miejsca bez futerka na buzi (oczy, nos, usta)
+const faceAvoid = [[126,112,14,15],[174,112,14,15],[150,150,24,18]];
+
+fur('tailCurls', 228, 232, 14, 27, { rot: 35, edge: 50, inner: 50, len: 12, fall: .1, base: .55 });
+fur('bodyCurls', 150, 242, 58, 60, { edge: 90, inner: 170, len: 11, base: .45 });
+fur('bodyCurls', 150, 282, 68, 32, { edge: 70, inner: 90, len: 10, fall: .8, base: .4 });
+fur('chestCurls', 150, 212, 28, 26, { edge: 0, inner: 60, len: 9, base: .8 });
+fur('pawCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
+fur('pawCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
+fur('neckFur', 150, 178, 46, 14, { edge: 36, inner: 50, len: 8, fall: .6, base: .55 });
+fur('earLCurls', 84, 128, 23, 38, { rot: 12, edge: 64, inner: 100, len: 11, fall: 1, base: .3 });
+fur('earRCurls', 216, 128, 23, 38, { rot: -12, edge: 64, inner: 100, len: 11, fall: 1, base: .35 });
+fur('headCurls', 150, 115, 68, 56, { edge: 110, inner: 200, len: 10, fall: .4, base: .6, avoid: faceAvoid });
+fur('topCurls', 120, 64, 17, 14, { edge: 26, inner: 34, len: 9, fall: .3, base: .75 });
+fur('topCurls', 180, 64, 17, 14, { edge: 26, inner: 34, len: 9, fall: .3, base: .75 });
+fur('topCurls', 150, 56, 20, 16, { edge: 30, inner: 40, len: 10, fall: .3, base: .85 });
+fur('fringe', 150, 84, 44, 11, { edge: 40, inner: 50, len: 10, fall: 2, base: .75,
+  avoid: [[126,114,11,11],[174,114,11,11]] });
+(function () {
+  const q = (t, y0, yc) => [(1-t)*(1-t)*108 + 2*(1-t)*t*150 + t*t*192, (1-t)*(1-t)*y0 + 2*(1-t)*t*yc + t*t*y0];
+  const studs = document.getElementById('studs');
+  [0.2, 0.35, 0.65, 0.8].forEach(t => {
+    const [x, y] = q(t, 172.5, 199);
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 2.2); c.setAttribute('fill', '#ffe7a8');
+    c.setAttribute('stroke', '#c9a23a'); c.setAttribute('stroke-width', .8); studs.appendChild(c);
+  });
+  const g = document.getElementById('collarFur');
+  for (let i = 0; i < 22; i++) {
+    const t = .04 + rnd() * .92, [x, y] = q(t, 165, 190);
+    curl(g, x, y - 3, Math.PI/2 + (rnd()-.5)*.8, 3 + rnd()*3, 2, 2.4, tone(.55 + rnd()*.3), .95);
+  }
+  for (let i = 0; i < 34; i++) {
+    const t = .06 + rnd() * .88, [x, y] = q(t, 180, 207);
+    if (Math.abs(x - 150) < 9) continue;
+    curl(g, x, y + 1, -Math.PI/2 + (rnd()-.5)*1.4, 3 + rnd()*3, 2, 2.2, tone(.5 + rnd()*.25), .9);
+  }
+})();
+fur('muzzleCurls', 150, 148, 37, 27, { edge: 56, inner: 26, len: 6, fall: 1, curlAmt: 1.5, base: .8,
+  avoid: [[150,154,22,14],[150,138,15,10]] });
+
+// --- animacje ---
+const head = document.getElementById('head');
+const dog = document.getElementById('dog');
+const tail = document.getElementById('tail');
+const jaw = document.getElementById('jaw');
+const tongue = document.getElementById('tongue');
+const lids = document.getElementById('lids');
+const pupils = document.getElementById('pupils');
+let talking = false, timer = null;
+
+function setMouth(open) {
+  jaw.setAttribute('ry', open * 11);
+  tongue.setAttribute('ry', open * 7);
+  tongue.setAttribute('cy', 162 + open * 5);
+}
+
+var startTalking = function () {
+  talking = true;
+  head.classList.add('talk'); dog.classList.add('flop'); tail.classList.add('fast');
+  clearInterval(timer);
+  timer = setInterval(() => setMouth(0.2 + Math.random() * 0.8), 120);
+}
+var stopTalking = function () {
+  talking = false;
+  clearInterval(timer);
+  head.classList.remove('talk'); dog.classList.remove('flop'); tail.classList.remove('fast');
+  setMouth(0);
+}
+
+// mruganie
+setInterval(() => {
+  lids.style.transform = 'scaleY(1)';
+  setTimeout(() => lids.style.transform = 'scaleY(0)', 130);
+}, 3800);
+
+// rozglądanie
+setInterval(() => {
+  const x = (Math.random() - .5) * 5, y = (Math.random() - .5) * 3;
+  pupils.style.transform = `translate(${x}px, ${y}px)`;
+}, 2000);
+
+// czasem dyszy z językiem
+setInterval(() => {
+  if (talking) return;
+  let n = 0;
+  const p = setInterval(() => {
+    setMouth(n % 2 ? 0.45 : 0.7);
+    if (++n > 8) { clearInterval(p); if (!talking) setMouth(0); }
+  }, 180);
+}, 9000);
+
+
+// --- dymek ---
+const bubble = document.getElementById('bubble');
+function say(text) {
+  bubble.textContent = text;
+  bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop');
+}
+
+// --- głaskanie: serduszka, rumieńce, szczeknięcie ---
+const blushes = document.querySelectorAll('.blush');
+const heartsBox = document.getElementById('hearts');
+let petTimer = null;
+
+function bark() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+    const ctx = new Ctx(), t = ctx.currentTime;
+    [[0, 420, 680, 340, .22, 'triangle'], [.22, 520, 820, 600, .16, 'sine']].forEach(([d, f0, f1, f2, v, type]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type;
+      o.frequency.setValueAtTime(f0, t + d);
+      o.frequency.exponentialRampToValueAtTime(f1, t + d + .08);
+      o.frequency.exponentialRampToValueAtTime(f2, t + d + .18);
+      g.gain.setValueAtTime(.01, t + d); g.gain.linearRampToValueAtTime(v, t + d + .04);
+      g.gain.exponentialRampToValueAtTime(.001, t + d + .2);
+      o.connect(g); g.connect(ctx.destination); o.start(t + d); o.stop(t + d + .22);
+    });
+  } catch (e) {}
+}
+
+function hearts() {
+  const sym = ['❤️', '💖', '🧡', '🐾', '✨'];
+  for (let i = 0; i < 6; i++) {
+    const h = document.createElement('div'); h.className = 'heart';
+    h.textContent = sym[Math.floor(Math.random() * sym.length)];
+    h.style.left = (28 + Math.random() * 44) + '%'; h.style.top = (30 + Math.random() * 30) + '%';
+    h.style.animationDelay = (i * .08) + 's';
+    heartsBox.appendChild(h); setTimeout(() => h.remove(), 1700);
+  }
+}
+
+document.querySelector('svg').addEventListener('click', () => {
+  bark(); hearts();
+  blushes.forEach(b => b.setAttribute('opacity', '.85'));
+  tail.classList.add('fast'); dog.classList.add('flop');
+  if (!talking) {
+    setMouth(.7);
+    const r = ['Hau! Ale przyjemnie! 🥰', 'Mrrr… podrap za uszkiem! 🐾', 'Hau hau! Dziękuję! 💖', 'Jeszcze trochę! Uwielbiam to! ✨'];
+    say(r[Math.floor(Math.random() * r.length)]);
+  }
+  clearTimeout(petTimer);
+  petTimer = setTimeout(() => {
+    blushes.forEach(b => b.setAttribute('opacity', '.35'));
+    if (!talking) { tail.classList.remove('fast'); dog.classList.remove('flop'); setMouth(0); }
+  }, 1600);
+});
+
+// --- mowa ---
+const txt = document.getElementById('txt'), talkBtn = document.getElementById('talk');
+const pitch = document.getElementById('pitch'), rate = document.getElementById('rate');
+pitch.oninput = () => { document.getElementById('pv').textContent = (+pitch.value).toFixed(2); try { localStorage.setItem('ksenia-pitch', pitch.value); } catch (e) {} };
+rate.oninput = () => { document.getElementById('rv').textContent = (+rate.value).toFixed(2) + 'x'; try { localStorage.setItem('ksenia-rate', rate.value); } catch (e) {} };
+try {
+  const sp = localStorage.getItem('ksenia-pitch'), sr = localStorage.getItem('ksenia-rate');
+  if (sp) { pitch.value = sp; pitch.oninput(); }
+  if (sr) { rate.value = sr; rate.oninput(); }
+} catch (e) {}
+
+const synth = window.speechSynthesis;
+const status = document.getElementById('status');
+function showStatus(m) { status.textContent = m; status.style.display = m ? 'block' : 'none'; }
+if (!synth) showStatus('Ta przeglądarka nie ma syntezy mowy – otwórz stronę w Chrome. Animacja działa.');
+
+// ===== GŁOSY: z tabletu i z serwera (chmura) =====
+let tabVoices = [], cloudVoices = [], cloudDefault = '';
+const voiceSel = document.getElementById('voiceSel'), allBox = document.getElementById('allVoices');
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+allBox.checked = store.get('ksenia-all') === '1';
+
+function plTablet() { return tabVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('pl')); }
+function tabletVoice(uri) { return tabVoices.find(v => v.voiceURI === uri) || plTablet()[0] || null; }
+
+function buildVoiceList() {
+  const pl = plTablet();
+  const shownTab = allBox.checked || !pl.length ? [...pl, ...tabVoices.filter(v => !pl.includes(v))] : pl;
+  voiceSel.innerHTML = '';
+  if (cloudVoices.length) {
+    const g = document.createElement('optgroup'); g.label = '☁️ Głosy z serwera';
+    cloudVoices.forEach(v => { const o = new Option(v.nazwa, 'cloud:' + v.id); g.appendChild(o); });
+    voiceSel.appendChild(g);
+  }
+  if (shownTab.length) {
+    const g = document.createElement('optgroup'); g.label = '📱 Głosy tabletu';
+    shownTab.forEach(v => g.appendChild(new Option(`${v.name} (${v.lang})`, 'tab:' + v.voiceURI)));
+    voiceSel.appendChild(g);
+  }
+  if (!voiceSel.options.length) { voiceSel.appendChild(new Option('Ładowanie głosów…', '')); return; }
+  let saved = store.get('ksenia-voice') || '';
+  if (saved && !saved.includes(':')) saved = 'tab:' + saved;       // zapis ze starszej wersji
+  const values = [...voiceSel.options].map(o => o.value);
+  voiceSel.value = values.includes(saved) ? saved
+    : (cloudDefault && values.includes('cloud:' + cloudDefault)) ? 'cloud:' + cloudDefault
+    : values.find(v => v.startsWith('cloud:'))
+    || values.find(v => v.startsWith('tab:') && (tabletVoice(v.slice(4)) || {}).name?.includes('Google'))
+    || values[0];
+  if (!pl.length && !cloudVoices.length && tabVoices.length)
+    showStatus('Brak polskiego głosu: Ustawienia → Zamiana tekstu na mowę → Google, język polski.');
+}
+
+function loadVoices() {
+  if (synth) tabVoices = synth.getVoices();
+  buildVoiceList();
+}
+
+async function loadCloudVoices() {
+  if (!location.protocol.startsWith('http')) return;      // strona otwarta jako plik – bez serwera
+  try {
+    const r = await fetch('/api/glosy', { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    cloudVoices = d.glosy || []; cloudDefault = d.domyslny || '';
+    buildVoiceList();
+  } catch (e) { /* brak serwera – zostają głosy tabletu */ }
+}
+
+voiceSel.onchange = () => {
+  store.set('ksenia-voice', voiceSel.value);
+  speak('Cześć! Tak teraz brzmię. Podoba ci się?');
+};
+allBox.onchange = () => { store.set('ksenia-all', allBox.checked ? '1' : '0'); buildVoiceList(); };
+document.getElementById('testVoice').onclick = () => speak('Hau! Cześć, jestem Ksenia. Tak brzmi mój głos!');
+loadVoices(); if (synth) synth.onvoiceschanged = loadVoices;
+[500, 1500, 3000].forEach(ms => setTimeout(() => { if (!tabVoices.length) loadVoices(); }, ms));
+loadCloudVoices();
+
+const origStart = startTalking, origStop = stopTalking;
+startTalking = function () { origStart(); talkBtn.textContent = '⏹️ Zatrzymaj'; };
+stopTalking = function () { origStop(); talkBtn.textContent = '🗣️ Powiedz to!'; };
+
+// ----- odtwarzanie głosu z serwera, pyszczek w rytm głośności -----
+let audioCtx = null, cloudSrc = null, rafId = null, loading = 0;
+function unlockAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audioCtx = audioCtx || new AC();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function stopCloud() {
+  if (cloudSrc) { const s = cloudSrc; cloudSrc = null; try { s.stop(); } catch (e) {} }
+  cancelAnimationFrame(rafId);
+}
+async function speakCloud(text, id) {
+  const my = ++loading;
+  talkBtn.textContent = '⏳ Chwileczkę…';
+  const r = await fetch('/api/tts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tekst: text, glos: id, wysokosc: +pitch.value, szybkosc: +rate.value })
+  });
+  if (!r.ok) {
+    let m = 'Serwer nie dał głosu';
+    try { m = (await r.json()).blad || m; } catch (e) {}
+    throw new Error(m);
+  }
+  const buf = await r.arrayBuffer();
+  if (my !== loading) return;                        // w międzyczasie kliknięto coś innego
+  if (!audioCtx) throw new Error('Przeglądarka nie odtwarza dźwięku');
+  const audio = await audioCtx.decodeAudioData(buf);
+  stopCloud(); if (synth) synth.cancel();
+  const src = audioCtx.createBufferSource(); src.buffer = audio;
+  const an = audioCtx.createAnalyser(); an.fftSize = 1024;
+  src.connect(an); an.connect(audioCtx.destination);
+  const data = new Uint8Array(an.fftSize);
+  startTalking(); clearInterval(timer);              // pyszczek steruje teraz głośność
+  let level = 0;
+  const loop = () => {
+    an.getByteTimeDomainData(data);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+    const target = Math.min(1, Math.sqrt(sum / data.length) * 5);
+    level += (target - level) * 0.5;
+    setMouth(level < 0.06 ? 0 : level);
+    rafId = requestAnimationFrame(loop);
+  };
+  loop();
+  src.onended = () => { if (cloudSrc === src) { cloudSrc = null; cancelAnimationFrame(rafId); stopTalking(); } };
+  cloudSrc = src; src.start();
+  showStatus('');
+}
+
+// ----- głos tabletu -----
+function speakTablet(text, voice) {
+  const fallback = Math.max(1500, text.length * 70);
+  if (!synth) { startTalking(); setTimeout(stopTalking, fallback); return; }
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = voice ? voice.lang : 'pl-PL'; if (voice) u.voice = voice;
+  u.pitch = +pitch.value; u.rate = +rate.value;
+  let started = false;
+  u.onstart = () => { started = true; startTalking(); };
+  u.onend = stopTalking;
+  u.onerror = () => stopTalking();
+  synth.speak(u);
+  setTimeout(() => {
+    if (!started) {
+      showStatus(voice ? 'Głos nie wystartował – sprawdź głośność albo wybierz inny głos.'
+        : 'Brak polskiego głosu: Ustawienia → Zamiana tekstu na mowę → Google, język polski.');
+      startTalking(); setTimeout(stopTalking, fallback);
+    }
+  }, 1500);
+}
+
+function speak(text) {
+  if ((talking || cloudSrc) && text == null) {
+    if (synth) synth.cancel(); stopCloud(); loading++; stopTalking(); return;
+  }
+  text = (text ?? txt.value).trim();
+  if (!text) { say('Wpisz najpierw jakieś słówko! 🐾'); txt.focus(); return; }
+  say(text);
+  const sel = voiceSel.value || '';
+  if (sel.startsWith('cloud:')) {
+    unlockAudio();                                   // musi się stać od razu po kliknięciu
+    speakCloud(text, sel.slice(6)).catch(e => {
+      talkBtn.textContent = '🗣️ Powiedz to!';
+      showStatus(e.message + ' – mówię głosem tabletu.');
+      speakTablet(text, tabletVoice(''));
+    });
+    return;
+  }
+  stopCloud();
+  showStatus('');
+  speakTablet(text, tabletVoice(sel.slice(4)));
+}
+
+talkBtn.onclick = () => speak();
+txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); speak(); } });
+document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { txt.value = b.dataset.p; speak(b.dataset.p); });
+</script>
+</body>
+</html>

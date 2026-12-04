@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ksenia – ustawienia rodzica</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:system-ui,sans-serif; color:#5a3a12;
+         background:linear-gradient(135deg,#fff8f0,#ffe8d6); padding:16px; display:flex; justify-content:center; }
+  main { width:100%; max-width:560px; }
+  h1 { font-size:24px; margin:4px 0 14px; }
+  section { background:#fff; border:1px solid #f3dcb8; border-radius:20px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  label { display:block; font-size:13px; font-weight:700; margin:10px 0 4px; color:#8a5e28; }
+  input, select { width:100%; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px;
+                  border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
+  input:focus, select:focus { outline:none; border-color:#e59a2f; background:#fff; }
+  .hint { font-size:12px; color:#a57a45; margin-top:4px; line-height:1.4; }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:800; font-size:15px; border:none; border-radius:12px; padding:11px 16px;
+           background:linear-gradient(90deg,#f0a020,#f07a20); color:#fff; }
+  button.alt { background:#fdeccb; color:#6a4310; }
+  #msg { display:none; font-weight:700; font-size:14px; padding:10px 12px; border-radius:12px; margin-bottom:14px; }
+  #msg.ok { display:block; background:#ecfdf3; color:#166534; border:1px solid #bbf7d0; }
+  #msg.err { display:block; background:#fff1f2; color:#be123c; border:1px solid #fecdd3; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:6px 4px; border-bottom:1px solid #f7e6cc; vertical-align:top; }
+  td:first-child { white-space:nowrap; color:#a57a45; width:1%; }
+  a { color:#c46a10; font-weight:700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐾 Ksenia – ustawienia rodzica</h1>
+  <div id="msg"></div>
+
+  <section id="pinBox" style="display:none">
+    <h2>PIN rodzica</h2>
+    <input id="pin" type="password" inputmode="numeric" placeholder="Wpisz PIN">
+    <div class="btns" style="margin-top:10px"><button id="pinGo">Odblokuj</button></div>
+  </section>
+
+  <div id="panel" style="display:none">
+    <section>
+      <h2>☁️ Azure (Microsoft) – polskie głosy</h2>
+      <label for="azure_klucz">Klucz</label>
+      <input id="azure_klucz" type="password" autocomplete="off">
+      <label for="azure_region">Region</label>
+      <input id="azure_region" placeholder="np. westeurope">
+      <label for="azure_glosy">Głosy (po przecinku)</label>
+      <input id="azure_glosy">
+      <div class="hint">Polskie: pl-PL-ZofiaNeural, pl-PL-AgnieszkaNeural, pl-PL-MarekNeural.</div>
+    </section>
+
+    <section>
+      <h2>☁️ ElevenLabs – głosy postaci</h2>
+      <label for="elevenlabs_klucz">Klucz</label>
+      <input id="elevenlabs_klucz" type="password" autocomplete="off">
+      <label for="elevenlabs_model">Model</label>
+      <input id="elevenlabs_model">
+      <div class="hint">Lista głosów pobiera się z Twojego konta ElevenLabs.</div>
+    </section>
+
+    <section>
+      <h2>🐶 Ksenia</h2>
+      <label for="glos_domyslny">Domyślny głos</label>
+      <select id="glos_domyslny"><option value="">(wybór na tablecie)</option></select>
+      <label for="pin_rodzica">PIN rodzica (puste = bez PIN-u)</label>
+      <input id="pin_rodzica" type="password" inputmode="numeric" autocomplete="off">
+      <label for="port">Port serwera</label>
+      <input id="port" type="number" min="1024" max="65535">
+      <div class="hint">Zmiana portu działa po ponownym uruchomieniu serwera.</div>
+    </section>
+
+    <div class="btns">
+      <button id="save">💾 Zapisz</button>
+      <button id="clear" class="alt">🧹 Wyczyść zapisane nagrania</button>
+      <a href="/" style="align-self:center">← Wróć do Kseni</a>
+    </div>
+
+    <section style="margin-top:14px">
+      <h2>📜 Ostatnie wypowiedzi</h2>
+      <table id="hist"></table>
+    </section>
+  </div>
+</main>
+
+<script>
+const F = ['azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port'];
+let pin = '';
+const $ = id => document.getElementById(id);
+function msg(t, ok) { const m = $('msg'); m.textContent = t; m.className = t ? (ok ? 'ok' : 'err') : ''; }
+
+async function api(path, body) {
+  const r = await fetch(path + (body ? '' : (path.includes('?') ? '&' : '?') + 'pin=' + encodeURIComponent(pin)),
+    body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, pin }) } : {});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.blad || 'Błąd ' + r.status);
+  return d;
+}
+
+async function load() {
+  try {
+    const u = await api('/api/ustawienia');
+    F.forEach(k => $(k).value = Array.isArray(u[k]) ? u[k].join(', ') : (u[k] ?? ''));
+    $('pinBox').style.display = 'none'; $('panel').style.display = 'block';
+    const g = await api('/api/glosy');
+    const sel = $('glos_domyslny');
+    sel.length = 1;
+    g.glosy.forEach(v => sel.add(new Option(v.nazwa, v.id)));
+    sel.value = u.glos_domyslny || '';
+    const h = await api('/api/historia?ile=100');
+    $('hist').innerHTML = h.length ? '' : '<tr><td colspan="2">Na razie pusto.</td></tr>';
+    h.forEach(w => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td></td><td></td>';
+      tr.cells[0].textContent = w.czas.slice(5, 16);
+      tr.cells[1].textContent = w.tekst;
+      $('hist').appendChild(tr);
+    });
+  } catch (e) {
+    if (/PIN/.test(e.message)) { $('panel').style.display = 'none'; $('pinBox').style.display = 'block'; if (pin) msg(e.message); }
+    else msg(e.message);
+  }
+}
+
+$('pinGo').onclick = () => { pin = $('pin').value; msg(''); load(); };
+$('pin').onkeydown = e => { if (e.key === 'Enter') $('pinGo').click(); };
+$('save').onclick = async () => {
+  const body = {}; F.forEach(k => body[k] = $(k).value.trim());
+  body.glos_domyslny = $('glos_domyslny').value;
+  try {
+    await api('/api/ustawienia', body);
+    if (body.pin_rodzica && !body.pin_rodzica.startsWith('•')) pin = body.pin_rodzica;
+    if (!body.pin_rodzica) pin = '';
+    msg('Zapisano ✔', true); load();
+  } catch (e) { msg(e.message); }
+};
+$('clear').onclick = async () => {
+  try { const d = await api('/api/wyczysc_pamiec', {}); msg('Usunięto nagrań: ' + d.usunieto, true); }
+  catch (e) { msg(e.message); }
+};
+load();
+</script>
+</body>
+</html>
