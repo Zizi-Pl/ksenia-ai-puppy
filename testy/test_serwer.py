@@ -3,26 +3,21 @@
 
 Uruchomienie:  python -m unittest discover -s testy -v
 """
-import atexit
 import json
 import os
-import shutil
 import sys
-import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 
-TMP = tempfile.mkdtemp(prefix="ksenia_test_")
-os.environ["KSENIA_DANE"] = TMP
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import isolation  # noqa: E402,F401  (must precede ksenia_serwer)
 import ksenia_serwer as ks  # noqa: E402
 
 ks.Obsluga.log_message = lambda *a: None   # cisza w logu testów
 ORYG_CLAUDE = ks.zapytaj_claude
-atexit.register(shutil.rmtree, ks.DATA_DIR, True)   # sprzątanie po wszystkich testach
 
 
 class PodstawionyClaude:

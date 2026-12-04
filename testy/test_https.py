@@ -12,8 +12,8 @@ import threading
 import unittest
 from unittest import mock
 
-os.environ.setdefault("KSENIA_DANE", tempfile.mkdtemp(prefix="ksenia_test_"))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import isolation  # noqa: E402,F401  (must precede ksenia_serwer)
 import certyfikaty  # noqa: E402
 import ksenia_serwer as ks  # noqa: E402
 from cryptography import x509  # noqa: E402
