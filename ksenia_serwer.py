@@ -400,6 +400,24 @@ def wznow():
     stan_zapisz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
 
 
+def dodaj_minuty(minuty, teraz=None):
+    """Rodzic daje dodatkowe minuty zabawy: kończy przerwę i zostawia (co najmniej) tyle minut do następnej."""
+    teraz = teraz or time.time()
+    minuty = max(1, min(600, int(minuty)))
+    stan_zapisz("pauza_rodzica", None)
+    zabawa = int(USTAWIENIA.get("zabawa_max_min") or 0) * 60
+    z = stan_pobierz("zabawa", {"start": None, "ostatnio": None, "przerwa_do": None})
+    if zabawa:
+        if z.get("przerwa_do") and teraz < z["przerwa_do"] or not z.get("start"):
+            # w przerwie (albo bez trwającej zabawy): zostaje dokładnie tyle minut
+            z.update(start=teraz - zabawa + minuty * 60, ostatnio=teraz, przerwa_do=None)
+        else:
+            z["start"] = z["start"] + minuty * 60       # w trakcie zabawy: przesuwamy koniec o tyle minut
+            z["ostatnio"] = teraz
+        stan_zapisz("zabawa", z)
+    return sprawdz_dostepnosc(teraz)
+
+
 TABLET = {"ip": None, "czas": 0}      # ostatnio widziany tablet (do ikonki w zasobniku)
 
 
@@ -1267,8 +1285,27 @@ class Obsluga(BaseHTTPRequestHandler):
             return self._wyslij(200, {"token": nowy_token()})
 
         if u.path in ("/api/ustawienia", "/api/wyczysc_pamiec", "/api/odblokuj", "/api/wyloguj",
-                      "/api/sprawdz_klucz") and not self._rodzic(dane=dane):
+                      "/api/sprawdz_klucz", "/api/wstrzymaj", "/api/dodaj_minuty") and not self._rodzic(dane=dane):
             return
+
+        if u.path == "/api/wstrzymaj":
+            # przerwa ustawiona przez rodzica: liczba minut albo "jutro"
+            m = dane.get("minuty")
+            try:
+                minuty = None if m in (None, "", "jutro") else max(1, min(1440, int(m)))
+            except (TypeError, ValueError):
+                return self._wyslij(400, {"blad": "Podaj liczbę minut."})
+            ks_do = wstrzymaj(minuty)
+            return self._wyslij(200, {"ok": True, "do": _godzina(ks_do), "stan": sprawdz_dostepnosc()})
+
+        if u.path == "/api/dodaj_minuty":
+            try:
+                minuty = int(dane.get("minuty"))
+                if minuty < 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return self._wyslij(400, {"blad": "Podaj liczbę minut (co najmniej 1)."})
+            return self._wyslij(200, {"ok": True, "stan": dodaj_minuty(minuty)})
 
         if u.path == "/api/sprawdz_klucz":
             klucz = str(dane.get("klucz") or "").strip()

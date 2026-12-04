@@ -58,6 +58,26 @@ class TestZasobnik(unittest.TestCase):
         finally:
             ks.zapytaj_claude = oryg
 
+    def test_dodatkowe_minuty(self):
+        ks.USTAWIENIA.update({"zabawa_max_min": 30, "przerwa_min": 30})
+        t = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
+        for minuta in range(0, 30, 5):
+            ks.sprawdz_dostepnosc(t + minuta * 60, aktywnosc=True)
+        self.assertFalse(ks.sprawdz_dostepnosc(t + 30 * 60, aktywnosc=True)["dostepna"])     # przerwa
+        s = ks.dodaj_minuty(15, t + 31 * 60)                                                 # rodzic daje 15 min
+        self.assertTrue(s["dostepna"])
+        self.assertEqual(s["zabawa_zostalo_min"], 15)
+        self.assertTrue(ks.sprawdz_dostepnosc(t + 40 * 60, aktywnosc=True)["dostepna"])
+        self.assertFalse(ks.sprawdz_dostepnosc(t + 47 * 60, aktywnosc=True)["dostepna"])     # minęło 15 min
+        # w trakcie zabawy: dodanie przesuwa koniec
+        ks.wznow()
+        ks.sprawdz_dostepnosc(t + 100 * 60, aktywnosc=True)
+        s = ks.dodaj_minuty(10, t + 110 * 60)
+        self.assertEqual(s["zabawa_zostalo_min"], 30)        # 20 zostało + 10
+        # dodanie minut kończy też pauzę rodzica
+        ks.wstrzymaj(60, t + 111 * 60)
+        self.assertTrue(ks.dodaj_minuty(5, t + 112 * 60)["dostepna"])
+
     def test_strona_qr(self):
         html = ks.polacz_html()
         self.assertIn("<svg", html)

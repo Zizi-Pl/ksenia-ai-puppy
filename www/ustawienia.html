@@ -117,6 +117,24 @@
         <div class="stats" id="nowStats"></div>
         <div id="lastErr" style="display:none;margin-top:10px;background:#fff1f2;color:#be123c;border:1px solid #fecdd3;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px"></div>
         <div class="btns" style="margin-top:10px"><button id="unlock" class="alt" style="display:none">⏩ Zakończ przerwę teraz</button></div>
+        <label>⏸️ Wstrzymaj Ksenię (dziecko zobaczy, że idzie na spacer)</label>
+        <div class="btns">
+          <button class="alt pauseBtn" data-min="15">15 min</button>
+          <button class="alt pauseBtn" data-min="30">30 min</button>
+          <button class="alt pauseBtn" data-min="60">1 godz.</button>
+          <button class="alt pauseBtn" data-min="jutro">Do jutra</button>
+          <input id="pauseMin" type="number" min="1" max="1440" placeholder="ile min" style="width:110px">
+          <button id="pauseGo" class="alt">Wstrzymaj</button>
+        </div>
+        <label>➕ Daj dodatkowe minuty zabawy (kończy przerwę)</label>
+        <div class="btns">
+          <button class="alt addBtn" data-min="10">+10 min</button>
+          <button class="alt addBtn" data-min="15">+15 min</button>
+          <button class="alt addBtn" data-min="30">+30 min</button>
+          <input id="addMin" type="number" min="1" max="600" placeholder="ile min" style="width:110px">
+          <button id="addGo" class="alt">Dodaj</button>
+        </div>
+        <div class="hint">Całkiem wyłączyć serwer można z ikonki Kseni w zasobniku (❌ Zakończ). Z panelu tego nie robimy, bo wtedy nie dałoby się go włączyć z powrotem z tabletu.</div>
       </section>
       <section>
         <h2 id="usageTitle">Ten miesiąc</h2>
@@ -401,6 +419,25 @@ async function loadUsage() {
       : '<tr><td class="empty">Brak danych.</td></tr>';
   } catch (e) { if (e.message) msg(e.message); }
 }
+async function pauseFor(m) {
+  if (!m) { msg('Wpisz, na ile minut wstrzymać.'); return; }
+  try { const d = await api('/api/wstrzymaj', { minuty: m }); msg('Ksenia wstrzymana do ' + d.do + ' ✔', true); loadUsage(); }
+  catch (e) { if (e.message) msg(e.message); }
+}
+async function addMinutes(m) {
+  if (!m) { msg('Wpisz, ile minut dodać.'); return; }
+  try {
+    const d = await api('/api/dodaj_minuty', { minuty: m });
+    const s = d.stan || {};
+    msg(s.dostepna ? 'Dodano ' + m + ' min ✔' + (s.zabawa_zostalo_min != null ? ' Do przerwy: ' + s.zabawa_zostalo_min + ' min.' : '')
+                   : 'Dodano minuty, ale Ksenia dalej niedostępna: ' + (s.komunikat || s.powod), s.dostepna);
+    loadUsage();
+  } catch (e) { if (e.message) msg(e.message); }
+}
+document.querySelectorAll('.pauseBtn').forEach(b => b.onclick = () => pauseFor(b.dataset.min));
+document.querySelectorAll('.addBtn').forEach(b => b.onclick = () => addMinutes(+b.dataset.min));
+$('pauseGo').onclick = () => pauseFor(+$('pauseMin').value || 0);
+$('addGo').onclick = () => addMinutes(+$('addMin').value || 0);
 $('unlock').onclick = async () => { try { await api('/api/odblokuj', {}); msg('Przerwa zakończona ✔', true); loadUsage(); } catch (e) { if (e.message) msg(e.message); } };
 
 // ---------- ustawienia ----------
