@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ksenia – panel rodzica</title>
-<link rel="icon" href="/ikona-192.png">
+<link rel="icon" href="/icon-192.png">
 <style>
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; font-family:system-ui,sans-serif; color:#5a3a12;
@@ -19,7 +19,7 @@
   input, select, textarea { width:100%; font:inherit; font-size:15px; padding:10px 12px; border-radius:12px;
                   border:2px solid #f3d6a6; background:#fffaf2; color:#5a3a12; }
   textarea { resize:vertical; }
-  /* pola z kluczami: ukryte kropkami, ale NIE jako hasło – przeglądarka nie wpisze tam zapisanego PIN-u */
+  /* key fields: hidden with dots, but NOT as a password – the browser will not type the saved PIN there */
   .secret { -webkit-text-security:disc; text-security:disc; }
   .secret.show { -webkit-text-security:none; text-security:none; }
   input:focus, select:focus, textarea:focus { outline:none; border-color:#e59a2f; background:#fff; }
@@ -44,7 +44,7 @@
   .day small { display:block; font-weight:600; opacity:.8; }
   .sess { color:#a57a45; font-size:12px; font-weight:800; margin:16px 0 6px; text-align:center; }
   .m { margin:6px 0; padding:8px 12px; border-radius:14px; max-width:85%; width:fit-content; line-height:1.4; }
-  .m.d { background:#e8f3ff; margin-left:auto; }
+  .m.c { background:#e8f3ff; margin-left:auto; }
   .m.k { background:#fdf0d8; }
   .m.n { background:#f4f4f4; color:#777; font-style:italic; font-size:13px; }
   .m .t { font-size:11px; color:#a57a45; margin-bottom:2px; }
@@ -74,7 +74,7 @@
   </div>
   <div id="msg"></div>
 
-  <!-- logowanie -->
+  <!-- login -->
   <section id="loginBox" style="display:none">
     <h2 id="loginTitle">PIN rodzica</h2>
     <p id="loginInfo" class="hint" style="margin-top:0"></p>
@@ -85,13 +85,13 @@
 
   <div id="panel" style="display:none">
     <div class="tabs">
-      <button data-tab="rozmowy" class="on">💬 Rozmowy</button>
-      <button data-tab="zuzycie">📊 Zużycie i limity</button>
-      <button data-tab="ustawienia">⚙️ Ustawienia</button>
+      <button data-tab="conversations" class="on">💬 Rozmowy</button>
+      <button data-tab="usage">📊 Zużycie i limity</button>
+      <button data-tab="settings">⚙️ Ustawienia</button>
     </div>
 
-    <!-- ROZMOWY -->
-    <div id="tab-rozmowy">
+    <!-- CONVERSATIONS -->
+    <div id="tab-conversations">
       <section>
         <h2>Dni</h2>
         <div id="days" class="days"></div>
@@ -102,16 +102,16 @@
       <section>
         <h2>⬇️ Eksport do pliku</h2>
         <div class="two">
-          <div><label for="expOd">Od</label><input id="expOd" type="date"></div>
-          <div><label for="expDo">Do</label><input id="expDo" type="date"></div>
+          <div><label for="expFrom">Od</label><input id="expFrom" type="date"></div>
+          <div><label for="expTo">Do</label><input id="expTo" type="date"></div>
         </div>
         <div class="btns" style="margin-top:10px"><button id="export">Pobierz rozmowy (HTML ze zdjęciami)</button></div>
         <div class="hint">Plik otworzysz w dowolnej przeglądarce. Puste daty = wszystko.</div>
       </section>
     </div>
 
-    <!-- ZUŻYCIE -->
-    <div id="tab-zuzycie" style="display:none">
+    <!-- USAGE -->
+    <div id="tab-usage" style="display:none">
       <section>
         <h2>Teraz</h2>
         <div class="stats" id="nowStats"></div>
@@ -122,7 +122,7 @@
           <button class="alt pauseBtn" data-min="15">15 min</button>
           <button class="alt pauseBtn" data-min="30">30 min</button>
           <button class="alt pauseBtn" data-min="60">1 godz.</button>
-          <button class="alt pauseBtn" data-min="jutro">Do jutra</button>
+          <button class="alt pauseBtn" data-min="tomorrow">Do jutra</button>
           <input id="pauseMin" type="number" min="1" max="1440" placeholder="ile min" style="width:110px">
           <button id="pauseGo" class="alt">Wstrzymaj</button>
         </div>
@@ -146,8 +146,8 @@
       </section>
     </div>
 
-    <!-- USTAWIENIA -->
-    <div id="tab-ustawienia" style="display:none">
+    <!-- SETTINGS -->
+    <div id="tab-settings" style="display:none">
       <section>
         <h2>🤖 Rozmowa z Claude (Anthropic)</h2>
         <label for="anthropic_klucz">Klucz API Anthropic</label>
@@ -247,11 +247,11 @@ const F = ['anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci
            'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
-let loadedGlos = '';
+let loadedVoice = '';
 const CHECKS = ['zagadywanie', 'zywa_rozmowa'];
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem('ksenia-token') || '';
-// otwarcie z ikonki Kseni w zasobniku: token w części # adresu (bez wpisywania PIN-u na komputerze rodzica)
+// opened from Ksenia's tray icon: token in the # part of the URL (no PIN typing on the parent's computer)
 if (location.hash.startsWith('#t=')) {
   token = decodeURIComponent(location.hash.slice(3));
   sessionStorage.setItem('ksenia-token', token);
@@ -268,12 +268,12 @@ async function api(path, body, raw) {
   const r = await fetch(path, opt);
   if (raw && r.ok) return r;
   const d = await r.json().catch(() => ({}));
-  if (r.status === 403 && d.zaloguj) { showLogin(d.ustaw_pin); throw new Error(''); }
-  if (!r.ok) throw new Error(d.blad || 'Błąd ' + r.status);
+  if (r.status === 403 && d.login) { showLogin(d.set_pin); throw new Error(''); }
+  if (!r.ok) throw new Error(d.error || 'Błąd ' + r.status);
   return d;
 }
 
-// ---------- logowanie ----------
+// ---------- login ----------
 function showLogin(setPin) {
   token = ''; sessionStorage.removeItem('ksenia-token');
   firstPin = !!setPin;
@@ -293,41 +293,41 @@ $('pinGo').onclick = async () => {
   try {
     if (firstPin) {
       if (pin !== $('pin2').value.trim()) { msg('PIN-y się różnią.'); return; }
-      token = (await api('/api/ustaw_pin', { pin })).token;
+      token = (await api('/api/set_pin', { pin })).token;
     } else {
-      token = (await api('/api/zaloguj', { pin })).token;
+      token = (await api('/api/login', { pin })).token;
     }
     sessionStorage.setItem('ksenia-token', token);
     msg(''); start();
   } catch (e) { if (e.message) msg(e.message); }
 };
 $('pin').onkeydown = $('pin2').onkeydown = e => { if (e.key === 'Enter') $('pinGo').click(); };
-$('logout').onclick = async () => { try { await api('/api/wyloguj', {}); } catch (e) {} showLogin(false); };
+$('logout').onclick = async () => { try { await api('/api/logout', {}); } catch (e) {} showLogin(false); };
 
-// ---------- zakładki ----------
+// ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['rozmowy', 'zuzycie', 'ustawienia'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
-  ({ rozmowy: loadDays, zuzycie: loadUsage, ustawienia: loadSettings })[b.dataset.tab]();
+  ['conversations', 'usage', 'settings'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
+  ({ conversations: loadDays, usage: loadUsage, settings: loadSettings })[b.dataset.tab]();
 });
 
-// ---------- rozmowy ----------
-const DNI = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
-const TRYBY = { zagadka: 'Zagadka', quiz_ai: 'Quiz o AI', prawda_falsz: 'Prawda czy fałsz', historia: 'Historia',
-                matematyka: 'Matematyka', tabliczka: 'Tabliczka mnożenia', angielski: 'Angielski', rymy: 'Rymy hip-hop',
-                ciekawostki: 'Ciekawostki', zdjecie: 'Zdjęcie', zagaduje: 'Ksenia zagaduje' };
+// ---------- conversations ----------
+const DAY_NAMES = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
+const MODE_NAMES = { zagadka: 'Zagadka', quiz_ai: 'Quiz o AI', prawda_falsz: 'Prawda czy fałsz', historia: 'Historia',
+                     matematyka: 'Matematyka', tabliczka: 'Tabliczka mnożenia', angielski: 'Angielski', rymy: 'Rymy hip-hop',
+                     ciekawostki: 'Ciekawostki', zdjecie: 'Zdjęcie', zagaduje: 'Ksenia zagaduje' };
 const EMO = { radosc: '😄', zamyslenie: '🤔', zdziwienie: '😮', duma: '🏆', smutek: '😢', spokoj: '🙂' };
 
 async function loadDays() {
   try {
-    const dni = await api('/api/dni');
+    const days = await api('/api/days');
     const box = $('days'); box.innerHTML = '';
-    if (!dni.length) { box.innerHTML = '<div class="empty">Jeszcze nie było rozmów.</div>'; $('chat').innerHTML = ''; return; }
-    dni.forEach((d, i) => {
+    if (!days.length) { box.innerHTML = '<div class="empty">Jeszcze nie było rozmów.</div>'; $('chat').innerHTML = ''; return; }
+    days.forEach((d, i) => {
       const b = document.createElement('button'); b.className = 'day';
       const dt = new Date(d.dzien + 'T12:00');
-      b.innerHTML = esc(d.dzien.slice(8) + '.' + d.dzien.slice(5, 7)) + ' · ' + esc(DNI[dt.getDay()]) +
-        '<small>' + d.wiadomosci + ' wiad.' + (d.zdjecia ? ' · 📷 ' + d.zdjecia : '') + ' · ' + esc(d.od) + '–' + esc(d.do) + '</small>';
+      b.innerHTML = esc(d.dzien.slice(8) + '.' + d.dzien.slice(5, 7)) + ' · ' + esc(DAY_NAMES[dt.getDay()]) +
+        '<small>' + d.messages + ' wiad.' + (d.photos ? ' · 📷 ' + d.photos : '') + ' · ' + esc(d.from) + '–' + esc(d.to) + '</small>';
       b.onclick = () => { box.querySelectorAll('.day').forEach(x => x.classList.remove('on')); b.classList.add('on'); loadDay(d.dzien); };
       box.appendChild(b);
       if (i === 0) b.click();
@@ -335,25 +335,25 @@ async function loadDays() {
   } catch (e) { if (e.message) msg(e.message); }
 }
 
-async function loadDay(dzien) {
+async function loadDay(day) {
   try {
-    const w = await api('/api/rozmowy?dzien=' + dzien);
+    const messages = await api('/api/conversations?day=' + day);
     const chat = $('chat'); chat.innerHTML = '';
-    let sesja = null;
-    w.forEach(m => {
-      if (m.sesja !== sesja) {
-        sesja = m.sesja;
+    let session = null;
+    messages.forEach(m => {
+      if (m.sesja !== session) {
+        session = m.sesja;
         const s = document.createElement('div'); s.className = 'sess'; s.textContent = '— rozmowa od ' + m.czas.slice(11, 16) + ' —';
         chat.appendChild(s);
       }
-      const k = m.rola === 'dziecko' ? 'd' : m.rola === 'ksenia' ? 'k' : 'n';
-      const kto = m.rola === 'dziecko' ? 'Dziecko' : m.rola === 'ksenia' ? 'Ksenia' : 'Aplikacja';
-      const el = document.createElement('div'); el.className = 'm ' + k;
-      const extra = [m.czas.slice(11, 16), TRYBY[m.tryb], m.rola === 'ksenia' && EMO[m.emocja]].filter(Boolean).join(' · ');
-      el.innerHTML = '<div class="t">' + esc(kto + ' · ' + extra) + '</div>' + esc(m.tekst.replace('[Notatka] ', ''));
+      const cssClass = m.rola === 'dziecko' ? 'c' : m.rola === 'ksenia' ? 'k' : 'n';
+      const who = m.rola === 'dziecko' ? 'Dziecko' : m.rola === 'ksenia' ? 'Ksenia' : 'Aplikacja';
+      const el = document.createElement('div'); el.className = 'm ' + cssClass;
+      const extra = [m.czas.slice(11, 16), MODE_NAMES[m.tryb], m.rola === 'ksenia' && EMO[m.emocja]].filter(Boolean).join(' · ');
+      el.innerHTML = '<div class="t">' + esc(who + ' · ' + extra) + '</div>' + esc(m.tekst.replace('[Notatka] ', ''));
       if (m.zdjecie) {
         const img = document.createElement('img');
-        img.src = '/api/zdjecie?t=' + encodeURIComponent(token) + '&plik=' + encodeURIComponent(m.zdjecie);
+        img.src = '/api/photo?t=' + encodeURIComponent(token) + '&file=' + encodeURIComponent(m.zdjecie);
         img.alt = 'Zdjęcie pokazane Kseni'; img.loading = 'lazy';
         img.onclick = () => { $('big').querySelector('img').src = img.src; $('big').style.display = 'flex'; };
         el.appendChild(img);
@@ -367,9 +367,9 @@ $('big').onclick = () => $('big').style.display = 'none';
 $('export').onclick = async () => {
   try {
     const q = new URLSearchParams();
-    if ($('expOd').value) q.set('od', $('expOd').value);
-    if ($('expDo').value) q.set('do', $('expDo').value);
-    const r = await api('/api/eksport?' + q, undefined, true);
+    if ($('expFrom').value) q.set('from', $('expFrom').value);
+    if ($('expTo').value) q.set('to', $('expTo').value);
+    const r = await api('/api/export?' + q, undefined, true);
     const blob = await r.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -380,7 +380,7 @@ $('export').onclick = async () => {
   } catch (e) { if (e.message) msg(e.message); }
 };
 
-// ---------- zużycie ----------
+// ---------- usage ----------
 const n = x => Number(x || 0).toLocaleString('pl-PL');
 function bar(val, max) {
   const p = Math.min(100, max ? val / max * 100 : 0);
@@ -388,19 +388,19 @@ function bar(val, max) {
 }
 async function loadUsage() {
   try {
-    const u = await api('/api/zuzycie');
-    const s = u.stan || {};
-    const stan = s.dostepna ? '✅ dostępna' : s.powod === 'przerwa' ? '☕ przerwa do ' + s.wroc_o
-               : s.powod === 'godziny' ? '🌙 poza godzinami' : '🔒 limit na dziś';
+    const u = await api('/api/usage');
+    const s = u.availability || {};
+    const state = s.available ? '✅ dostępna' : s.reason === 'przerwa' ? '☕ przerwa do ' + s.back_at
+               : s.reason === 'godziny' ? '🌙 poza godzinami' : '🔒 limit na dziś';
     $('nowStats').innerHTML =
-      '<div class="stat"><span>Ksenia</span><b style="font-size:17px">' + esc(stan) + '</b></div>' +
-      '<div class="stat"><span>Wiadomości dziś</span><b>' + n(u.wiadomosci_dzis) + (u.limit_dzienny ? ' / ' + n(u.limit_dzienny) : '') + '</b></div>' +
+      '<div class="stat"><span>Ksenia</span><b style="font-size:17px">' + esc(state) + '</b></div>' +
+      '<div class="stat"><span>Wiadomości dziś</span><b>' + n(u.messages_today) + (u.limit_dzienny ? ' / ' + n(u.limit_dzienny) : '') + '</b></div>' +
       '<div class="stat"><span>Kosteczki</span><b>🦴 ' + n(u.kosteczki) + '</b></div>' +
-      (s.zabawa_zostalo_min != null ? '<div class="stat"><span>Do przerwy</span><b>' + n(s.zabawa_zostalo_min) + ' min</b></div>' : '');
-    $('unlock').style.display = (s.powod === 'przerwa' || s.powod === 'pauza') ? '' : 'none';
-    const b = u.ostatni_blad;
-    $('lastErr').style.display = b ? '' : 'none';
-    if (b) $('lastErr').textContent = '⚠️ Ostatni błąd rozmowy (' + b.czas.slice(5, 16) + '): ' + b.tekst;
+      (s.play_left_min != null ? '<div class="stat"><span>Do przerwy</span><b>' + n(s.play_left_min) + ' min</b></div>' : '');
+    $('unlock').style.display = (s.reason === 'przerwa' || s.reason === 'pauza') ? '' : 'none';
+    const lastError = u.last_error;
+    $('lastErr').style.display = lastError ? '' : 'none';
+    if (lastError) $('lastErr').textContent = '⚠️ Ostatni błąd rozmowy (' + lastError.time.slice(5, 16) + '): ' + lastError.text;
     $('usageTitle').textContent = 'Ten miesiąc (' + u.miesiac + ')';
     $('usage').innerHTML =
       '<label>Azure – czytanie na głos (darmowe ' + n(u.tts_azure_limit) + ' znaków)</label>' + bar(u.tts_azure_znaki, u.tts_azure_limit) +
@@ -413,9 +413,9 @@ async function loadUsage() {
       '<div class="stat"><span>Tokeny wyjścia</span><b>' + n(u.claude_wy) + '</b></div>' +
       '<div class="stat"><span>Wejście z pamięci podręcznej (10× taniej)</span><b>' +
         (u.claude_we ? Math.round(100 * (u.claude_cache_odczyt || 0) / u.claude_we) : 0) + '%</b></div>' +
-      '<div class="stat"><span>Szacowany koszt</span><b>$' + Number(u.claude_koszt_usd).toFixed(u.claude_koszt_usd < 1 ? 3 : 2) + '</b></div></div>' +
+      '<div class="stat"><span>Szacowany koszt</span><b>$' + Number(u.claude_cost_usd).toFixed(u.claude_cost_usd < 1 ? 3 : 2) + '</b></div></div>' +
       '<div class="hint">Koszt wg cennika Anthropic (bez podatku). Dokładny rachunek: console.anthropic.com → Usage.</div>';
-    const p = u.poprzednie || [];
+    const p = u.previous || [];
     $('prev').innerHTML = p.length ? '<tr><th>Miesiąc</th><th>Azure (znaki)</th><th>Claude (tokeny we / wy)</th></tr>' +
       p.map(r => '<tr><td>' + esc(r.miesiac) + '</td><td>' + n(r.tts_azure) + '</td><td>' + n(r.claude_we) + ' / ' + n(r.claude_wy) + '</td></tr>').join('')
       : '<tr><td class="empty">Brak danych.</td></tr>';
@@ -423,16 +423,16 @@ async function loadUsage() {
 }
 async function pauseFor(m) {
   if (!m) { msg('Wpisz, na ile minut wstrzymać.'); return; }
-  try { const d = await api('/api/wstrzymaj', { minuty: m }); msg('Ksenia wstrzymana do ' + d.do + ' ✔', true); loadUsage(); }
+  try { const d = await api('/api/pause', { minutes: m }); msg('Ksenia wstrzymana do ' + d.until + ' ✔', true); loadUsage(); }
   catch (e) { if (e.message) msg(e.message); }
 }
 async function addMinutes(m) {
   if (!m) { msg('Wpisz, ile minut dodać.'); return; }
   try {
-    const d = await api('/api/dodaj_minuty', { minuty: m });
-    const s = d.stan || {};
-    msg(s.dostepna ? 'Dodano ' + m + ' min ✔' + (s.zabawa_zostalo_min != null ? ' Do przerwy: ' + s.zabawa_zostalo_min + ' min.' : '')
-                   : 'Dodano minuty, ale Ksenia dalej niedostępna: ' + (s.komunikat || s.powod), s.dostepna);
+    const d = await api('/api/add_minutes', { minutes: m });
+    const s = d.availability || {};
+    msg(s.available ? 'Dodano ' + m + ' min ✔' + (s.play_left_min != null ? ' Do przerwy: ' + s.play_left_min + ' min.' : '')
+                   : 'Dodano minuty, ale Ksenia dalej niedostępna: ' + (s.message || s.reason), s.available);
     loadUsage();
   } catch (e) { if (e.message) msg(e.message); }
 }
@@ -440,24 +440,24 @@ document.querySelectorAll('.pauseBtn').forEach(b => b.onclick = () => pauseFor(b
 document.querySelectorAll('.addBtn').forEach(b => b.onclick = () => addMinutes(+b.dataset.min));
 $('pauseGo').onclick = () => pauseFor(+$('pauseMin').value || 0);
 $('addGo').onclick = () => addMinutes(+$('addMin').value || 0);
-$('unlock').onclick = async () => { try { await api('/api/odblokuj', {}); msg('Przerwa zakończona ✔', true); loadUsage(); } catch (e) { if (e.message) msg(e.message); } };
+$('unlock').onclick = async () => { try { await api('/api/unblock', {}); msg('Przerwa zakończona ✔', true); loadUsage(); } catch (e) { if (e.message) msg(e.message); } };
 
-// ---------- ustawienia ----------
+// ---------- settings ----------
 async function loadSettings() {
   try {
-    const u = await api('/api/ustawienia');
-    const modele = await api('/api/modele');
+    const settings = await api('/api/settings');
+    const models = await api('/api/models');
     const ms = $('model'); ms.length = 0;
-    modele.forEach(m => ms.add(new Option(m.nazwa, m.id)));
-    if (u.model && !modele.some(m => m.id === u.model)) ms.add(new Option(u.model, u.model));
-    F.forEach(k => $(k).value = Array.isArray(u[k]) ? u[k].join(', ') : (u[k] ?? ''));
-    CHECKS.forEach(k => $(k).checked = !!u[k]);
-    const g = await api('/api/glosy');
+    models.forEach(m => ms.add(new Option(m.name, m.id)));
+    if (settings.model && !models.some(m => m.id === settings.model)) ms.add(new Option(settings.model, settings.model));
+    F.forEach(k => $(k).value = Array.isArray(settings[k]) ? settings[k].join(', ') : (settings[k] ?? ''));
+    CHECKS.forEach(k => $(k).checked = !!settings[k]);
+    const voiceList = await api('/api/voices');
     const sel = $('glos_domyslny'); sel.length = 1;
-    g.glosy.forEach(v => sel.add(new Option(v.nazwa, v.id)));
-    const tab = (u.glos_tabletu || '').startsWith('cloud:') ? u.glos_tabletu.slice(6) : '';
-    sel.value = tab || u.glos_domyslny || '';
-    loadedGlos = sel.value;
+    voiceList.voices.forEach(v => sel.add(new Option(v.name, v.id)));
+    const tab = (settings.glos_tabletu || '').startsWith('cloud:') ? settings.glos_tabletu.slice(6) : '';
+    sel.value = tab || settings.glos_domyslny || '';
+    loadedVoice = sel.value;
   } catch (e) { if (e.message) msg(e.message); }
 }
 
@@ -465,26 +465,26 @@ $('save').onclick = async () => {
   const body = {}; F.forEach(k => body[k] = $(k).value.trim());
   CHECKS.forEach(k => body[k] = $(k).checked);
   body.glos_domyslny = $('glos_domyslny').value;
-  if (body.glos_domyslny !== loadedGlos) body.glos_tabletu = body.glos_domyslny ? 'cloud:' + body.glos_domyslny : '';
-  try { await api('/api/ustawienia', body); setDirty(false); msg('Zapisano ✔', true); loadSettings(); }
+  if (body.glos_domyslny !== loadedVoice) body.glos_tabletu = body.glos_domyslny ? 'cloud:' + body.glos_domyslny : '';
+  try { await api('/api/settings', body); setDirty(false); msg('Zapisano ✔', true); loadSettings(); }
   catch (e) { if (e.message) msg(e.message); }
 };
-// --- niezapisane zmiany: przypomnienie przed wyjściem ---
+// --- unsaved changes: reminder before leaving ---
 let dirty = false;
 function setDirty(v) {
   dirty = v;
   $('save').textContent = v ? '💾 Zapisz zmiany (niezapisane!)' : '💾 Zapisz';
   $('save').style.boxShadow = v ? '0 0 0 4px rgba(240,122,32,.35)' : '';
 }
-$('tab-ustawienia').addEventListener('input', () => setDirty(true));
-$('tab-ustawienia').addEventListener('change', () => setDirty(true));
+$('tab-settings').addEventListener('input', () => setDirty(true));
+$('tab-settings').addEventListener('change', () => setDirty(true));
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', e => {
-  if (dirty && b.dataset.tab !== 'ustawienia' && !confirm('Masz niezapisane zmiany w ustawieniach. Wyjść bez zapisywania?')) {
+  if (dirty && b.dataset.tab !== 'settings' && !confirm('Masz niezapisane zmiany w ustawieniach. Wyjść bez zapisywania?')) {
     e.stopImmediatePropagation();
-  } else if (b.dataset.tab !== 'ustawienia') setDirty(false);
+  } else if (b.dataset.tab !== 'settings') setDirty(false);
 }, true));
-// pola z kluczami: kliknięcie czyści kropki, żeby wklejony klucz nie dokleił się do maski
+// key fields: a click clears the dots so a pasted key is not appended to the mask
 document.querySelectorAll('input.secret').forEach(el => {
   el.addEventListener('focus', () => { if (/^•+$/.test(el.value)) { el.dataset.mask = el.value; el.value = ''; } });
   el.addEventListener('blur', () => { if (!el.value && el.dataset.mask) el.value = el.dataset.mask; });
@@ -494,12 +494,12 @@ $('checkKey').onclick = async () => {
   const km = $('keyMsg'); km.style.color = ''; km.textContent = 'Sprawdzam…';
   try {
     const k = $('anthropic_klucz').value.trim();
-    const d = await api('/api/sprawdz_klucz', { klucz: k, model: $('model').value });
-    km.style.color = '#166534'; km.textContent = '✅ ' + d.komunikat;
+    const d = await api('/api/check_key', { key: k, model: $('model').value });
+    km.style.color = '#166534'; km.textContent = '✅ ' + d.message;
   } catch (e) { km.style.color = '#be123c'; km.textContent = '❌ ' + (e.message || 'Nie udało się sprawdzić.'); }
 };
 $('clear').onclick = async () => {
-  try { const d = await api('/api/wyczysc_pamiec', {}); msg('Usunięto nagrań: ' + d.usunieto, true); }
+  try { const d = await api('/api/clear_cache', {}); msg('Usunięto nagrań: ' + d.removed, true); }
   catch (e) { if (e.message) msg(e.message); }
 };
 

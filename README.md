@@ -1,6 +1,6 @@
 # 🐾 Ksenia – wirtualny piesek-asystent AI dla dziecka
 
-<p align="center"><img src="www/ikona-512.png" alt="Ksenia" width="180"></p>
+<p align="center"><img src="www/icon-512.png" alt="Ksenia" width="180"></p>
 
 **Ksenia** to animowany, kręcony piesek (maltipoo), z którym dziecko w wieku około 9 lat rozmawia na tablecie. Odpowiada głosem, pokazuje emocje, gra z dzieckiem w gry matematyczne i słowne, a przy okazji uczy, **czym jest sztuczna inteligencja i jak z niej mądrze korzystać**: AI może się mylić, warto sprawdzać informacje, nie podaje się jej danych o sobie, a o trudnych sprawach rozmawia się z rodzicem.
 
@@ -51,16 +51,16 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 
 | Plik | Co zawiera |
 |---|---|
-| `ksenia_serwer.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
-| `certyfikaty.py` | domowy urząd certyfikacji i certyfikat HTTPS |
-| `zasobnik.py` | ikonka w zasobniku Windows i jej menu |
+| `ksenia_server.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
+| `certificates.py` | domowy urząd certyfikacji i certyfikat HTTPS |
+| `tray.py` | ikonka w zasobniku Windows i jej menu |
 | `www/ksenia.html` | ekran dziecka z pieskiem |
 | `www/ustawienia.html` | panel rodzica |
 | `www/instaluj-certyfikat.html` | instrukcja instalacji certyfikatu na Androidzie |
-| `stale.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
-| `narzedzia.py` | drobne funkcje pomocnicze serwera i certyfikatów |
-| `testy/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
-| `zbuduj.bat`, `wymagania.txt` | budowanie `Ksenia.exe` |
+| `constants.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
+| `utils.py` | drobne funkcje pomocnicze serwera i certyfikatów |
+| `tests/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
+| `build.bat`, `requirements.txt` | budowanie `Ksenia.exe` |
 
 ---
 
@@ -71,7 +71,7 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 ## Zbudowanie exe (raz)
 
 1. Na komputerze z Windows potrzebny jest Python (python.org, przy instalacji zaznacz „Add to PATH”).
-2. Uruchom `zbuduj.bat`. Skrypt sam doinstaluje potrzebne biblioteki (`wymagania.txt`), uruchomi testy i zbuduje exe.
+2. Uruchom `build.bat`. Skrypt sam doinstaluje potrzebne biblioteki (`requirements.txt`), uruchomi testy i zbuduje exe.
 3. Powstanie folder `Ksenia` z plikiem `Ksenia.exe`. Ten folder możesz przenieść gdziekolwiek.
 
 ## Uruchomienie
@@ -92,20 +92,20 @@ Na Macu Ksenię uruchamia się w oknie Terminala – gotowej aplikacji ani ikonk
 
    ```sh
    python3 -m venv .venv
-   .venv/bin/pip install -r wymagania.txt
+   .venv/bin/pip install -r requirements.txt
    ```
 
 3. Uruchomienie:
 
    ```sh
-   caffeinate -i .venv/bin/python ksenia_serwer.py
+   caffeinate -i .venv/bin/python ksenia_server.py
    ```
 
    `caffeinate -i` nie pozwala Macowi zasnąć z bezczynności, dopóki Ksenia działa (zamknięcie klapy laptopa nadal go usypia). Ksenię zamyka się klawiszami Ctrl+C.
 
 4. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
 
-Dane są w folderze `dane` obok `ksenia_serwer.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
+Dane są w folderze `dane` obok `ksenia_server.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
 
 ## Ikonka w zasobniku (obok zegara)
 
@@ -216,8 +216,8 @@ Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pol
 
 ## Testy i tryb pokazowy (dla programisty)
 
-- `python -m unittest discover -s testy` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
-- `python testy\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+- `python -m unittest discover -s tests` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
+- `python tests\demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
 
 ## Gdy coś nie działa
 

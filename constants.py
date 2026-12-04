@@ -1,136 +1,136 @@
 # -*- coding: utf-8 -*-
 """
-Wspólne stałe Kseni. Klasy są zwykłymi zbiorami nazwanych napisów i liczb (nie Enum), więc wartości
-trafiają do JSON-a, bazy i komunikatów dokładnie tak, jak są tu zapisane.
+Ksenia's shared constants. The classes are plain collections of named strings and numbers (not Enum), so the
+values go into JSON, the database and messages exactly as written here.
 
-Te napisy są zapisane w bazie, w ustawieniach albo odczytywane przez stronę w www/ – zmiana wartości
-wymaga zmian także tam.
+These strings are stored in the database or in the settings, or read by the page in www/ – changing a value
+requires changes there too.
 """
 
-# początek wiadomości od aplikacji (nie od dziecka); PROMPT_SYSTEMOWY wymienia go dosłownie
-PREFIKS_NOTATKI = "[Notatka]"
+# start of a message from the app (not from the child); SYSTEM_PROMPT quotes it literally
+NOTE_PREFIX = "[Notatka]"
 
 
-class Rola:
-    """Kto jest autorem wiadomości (kolumna wiadomosci.rola)."""
-    DZIECKO = "dziecko"
+class Role:
+    """Who wrote a message (column wiadomosci.rola)."""
+    CHILD = "dziecko"
     KSENIA = "ksenia"
-    NOTATKA = "notatka"                      # od aplikacji
-    OD_DZIECKA = (DZIECKO, NOTATKA)          # liczą się do dziennego limitu
+    NOTE = "notatka"                         # from the app
+    FROM_CHILD = (CHILD, NOTE)               # count towards the daily limit
 
 
-class Tryb:
-    """Rodzaj rozmowy: zwykła, gra albo zdarzenie z aplikacji (kolumna wiadomosci.tryb)."""
-    ROZMOWA = "rozmowa"
-    ZAGADKA = "zagadka"
-    QUIZ_AI = "quiz_ai"
-    PRAWDA_FALSZ = "prawda_falsz"
-    HISTORIA = "historia"
-    MATEMATYKA = "matematyka"
-    TABLICZKA = "tabliczka"
-    ANGIELSKI = "angielski"
-    RYMY = "rymy"
-    CIEKAWOSTKI = "ciekawostki"
-    ZAGADUJE = "zagaduje"                    # Ksenia sama zagaduje, gdy jest cisza
-    ZDJECIE = "zdjecie"
+class Mode:
+    """Kind of conversation: ordinary, a game or an event from the app (column wiadomosci.tryb)."""
+    CHAT = "rozmowa"
+    RIDDLE = "zagadka"
+    AI_QUIZ = "quiz_ai"
+    TRUE_FALSE = "prawda_falsz"
+    STORY = "historia"
+    MATH = "matematyka"
+    TIMES_TABLE = "tabliczka"
+    ENGLISH = "angielski"
+    RHYMES = "rymy"
+    FUN_FACTS = "ciekawostki"
+    NUDGE = "zagaduje"                       # Ksenia starts talking by herself when it is quiet
+    PHOTO = "zdjecie"
 
 
-class Emocja:
-    RADOSC = "radosc"
-    ZAMYSLENIE = "zamyslenie"
-    ZDZIWIENIE = "zdziwienie"
-    DUMA = "duma"
-    SMUTEK = "smutek"
-    SPOKOJ = "spokoj"
-    WSZYSTKIE = (RADOSC, ZAMYSLENIE, ZDZIWIENIE, DUMA, SMUTEK, SPOKOJ)
+class Emotion:
+    JOY = "radosc"
+    THINKING = "zamyslenie"
+    SURPRISE = "zdziwienie"
+    PRIDE = "duma"
+    SADNESS = "smutek"
+    CALM = "spokoj"
+    ALL = (JOY, THINKING, SURPRISE, PRIDE, SADNESS, CALM)
 
 
-class Powod:
-    """Dlaczego Ksenia jest teraz niedostępna."""
-    PAUZA = "pauza"                          # przerwa ustawiona przez rodzica
-    GODZINY = "godziny"
+class Reason:
+    """Why Ksenia is unavailable right now."""
+    PAUSE = "pauza"                          # break set by the parent
+    HOURS = "godziny"
     LIMIT = "limit"
-    PRZERWA = "przerwa"                      # po zbyt długiej zabawie
+    BREAK = "przerwa"                        # after playing for too long
 
 
-class KluczStanu:
-    """Klucze w tabeli stan."""
-    PAUZA_RODZICA = "pauza_rodzica"
-    ZABAWA = "zabawa"
-    KOSTECZKI = "kosteczki"
+class StateKey:
+    """Keys in the stan table."""
+    PARENT_PAUSE = "pauza_rodzica"
+    PLAY = "zabawa"
+    BONES = "kosteczki"
 
 
-class Dostawca:
-    """Dostawcy głosu w chmurze – pierwsza część identyfikatora głosu "dostawca:nazwa"."""
+class Provider:
+    """Cloud voice providers – the first part of a voice identifier "provider:name"."""
     AZURE = "azure"
     ELEVEN = "eleven"
     SEPARATOR = ":"
 
 
 class Stt:
-    """Sposób rozpoznawania mowy (ustawienie "stt")."""
-    PRZEGLADARKA = "przegladarka"
+    """Speech recognition method (the "stt" setting)."""
+    BROWSER = "przegladarka"
     AZURE = "azure"
-    WSZYSTKIE = (PRZEGLADARKA, AZURE)
+    ALL = (BROWSER, AZURE)
 
 
-class Zuzycie:
-    """Rodzaje liczników miesięcznych (kolumna zuzycie.rodzaj)."""
-    PREFIKS_TTS = "tts_"                     # + dostawca głosu
-    TTS_AZURE = PREFIKS_TTS + Dostawca.AZURE
-    TTS_ELEVEN = PREFIKS_TTS + Dostawca.ELEVEN
+class Usage:
+    """Kinds of monthly counters (column zuzycie.rodzaj)."""
+    TTS_PREFIX = "tts_"                      # + voice provider
+    TTS_AZURE = TTS_PREFIX + Provider.AZURE
+    TTS_ELEVEN = TTS_PREFIX + Provider.ELEVEN
     STT_AZURE_S = "stt_azure_s"
-    CLAUDE_WE = "claude_we"
-    CLAUDE_WY = "claude_wy"
-    CLAUDE_CACHE_ODCZYT = "claude_cache_odczyt"
-    CLAUDE_CACHE_ZAPIS = "claude_cache_zapis"
+    CLAUDE_IN = "claude_we"
+    CLAUDE_OUT = "claude_wy"
+    CLAUDE_CACHE_READ = "claude_cache_odczyt"
+    CLAUDE_CACHE_WRITE = "claude_cache_zapis"
 
 
 class Model:
-    """Identyfikatory modeli Claude."""
+    """Claude model identifiers."""
     HAIKU = "claude-haiku-5-5"
     SONNET = "claude-sonnet-5-5"
     OPUS = "claude-opus-5-5"
 
 
 class Format:
-    """Formaty daty i czasu dla strftime."""
-    DATA = "%Y-%m-%d"
-    DATA_CZAS = "%Y-%m-%d %H:%M:%S"
-    DATA_GODZINA = "%Y-%m-%d %H:%M"
-    MIESIAC = "%Y-%m"
-    GODZINA = "%H:%M"
-    GODZINA_SEKUNDY = "%H:%M:%S"
-    GODZINA_W_NAZWIE_PLIKU = "%H%M%S"
+    """Date and time formats for strftime."""
+    DATE = "%Y-%m-%d"
+    DATE_TIME = "%Y-%m-%d %H:%M:%S"
+    DATE_HOUR_MINUTE = "%Y-%m-%d %H:%M"
+    MONTH = "%Y-%m"
+    HOUR_MINUTE = "%H:%M"
+    HOUR_MINUTE_SECOND = "%H:%M:%S"
+    FILENAME_TIME = "%H%M%S"
 
 
-class Czas:
-    SEKUND_W_MINUCIE = 60
-    MINUT_W_GODZINIE = 60
-    MINUT_W_DOBIE = 24 * 60
-    SEKUND_W_GODZINIE = 60 * 60
-    SEKUND_W_DOBIE = 24 * 60 * 60
+class Time:
+    SECONDS_PER_MINUTE = 60
+    MINUTES_PER_HOUR = 60
+    MINUTES_PER_DAY = 24 * 60
+    SECONDS_PER_HOUR = 60 * 60
+    SECONDS_PER_DAY = 24 * 60 * 60
 
 
 class Wav:
-    """Nagranie z tabletu: PCM 16 kHz, 16 bitów, mono."""
-    NAGLOWEK_B = 44
-    PROBKOWANIE_HZ = 16000
-    BAJTOW_NA_SEKUNDE = PROBKOWANIE_HZ * 2
+    """Recording from the tablet: PCM 16 kHz, 16 bit, mono."""
+    HEADER_B = 44
+    SAMPLE_RATE_HZ = 16000
+    BYTES_PER_SECOND = SAMPLE_RATE_HZ * 2
 
 
 class Mime:
     JSON = "application/json; charset=utf-8"
-    JSON_BEZ_KODOWANIA = "application/json"
+    JSON_NO_CHARSET = "application/json"
     HTML = "text/html; charset=utf-8"
     JAVASCRIPT = "text/javascript; charset=utf-8"
     CSS = "text/css; charset=utf-8"
     MANIFEST = "application/manifest+json; charset=utf-8"
     PNG = "image/png"
     JPEG = "image/jpeg"
-    IKONA = "image/x-icon"
+    ICON = "image/x-icon"
     SVG = "image/svg+xml"
     MP3 = "audio/mpeg"
     SSML = "application/ssml+xml"
-    CERTYFIKAT = "application/x-x509-ca-cert"
-    BINARNY = "application/octet-stream"
+    CERTIFICATE = "application/x-x509-ca-cert"
+    BINARY = "application/octet-stream"

@@ -87,13 +87,13 @@
 <script>
 (async () => {
   try {
-    const d = await (await fetch('/api/certyfikat', { cache: 'no-store' })).json();
+    const d = await (await fetch('/api/certificate', { cache: 'no-store' })).json();
     if (!d.https) { document.getElementById('off').style.display = ''; return; }
     const a = document.getElementById('https');
-    a.href = d.adres_https; a.textContent = d.adres_https;
-    document.getElementById('fp').textContent = d.odcisk;
-    document.getElementById('till').textContent = d.wazny_do;
-    document.getElementById('ips').textContent = (d.adresy || []).join(', ');
+    a.href = d.https_url; a.textContent = d.https_url;
+    document.getElementById('fp').textContent = d.fingerprint;
+    document.getElementById('till').textContent = d.valid_until;
+    document.getElementById('ips').textContent = (d.addresses || []).join(', ');
     if (location.protocol === 'https:') document.getElementById('ok').style.display = '';
   } catch (e) {}
 })();

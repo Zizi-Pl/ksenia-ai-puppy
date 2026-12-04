@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Serwer Kseni – wirtualnego pieska-asystenta AI dla dziecka.
+Server of Ksenia – a virtual AI puppy assistant for a child.
 
-Działa jako jeden przenośny plik .exe. Wszystkie dane trzyma w folderze
-"dane" obok exe:
-  dane/ustawienia.json  – klucze do usług (Anthropic, Azure, ElevenLabs), PIN rodzica, limity
-  dane/ksenia.db        – rozmowy, wypowiedzi, liczniki zużycia
-  dane/cache_glosu/     – zapisane nagrania (te same zdania nie są pobierane drugi raz)
-  www/                  – (opcjonalnie) własna wersja strony; jeśli jest, ma pierwszeństwo
+Runs as a single portable .exe file. It keeps all data in the folder
+"dane" next to the exe:
+  dane/ustawienia.json  – service keys (Anthropic, Azure, ElevenLabs), parent PIN, limits
+  dane/ksenia.db        – conversations, utterances, usage counters
+  dane/cache_glosu/     – saved recordings (the same sentences are not downloaded twice)
+  www/                  – (optional) your own version of the page; if present, it takes precedence
 
-Do testów folder danych można wskazać zmienną środowiskową KSENIA_DANE.
+For tests the data folder can be pointed to with the environment variable KSENIA_DANE.
 """
 import codecs
 import hashlib
@@ -28,13 +28,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape
 
-from narzedzia import IP_PETLI_ZWROTNEJ, adres_wyjsciowy, sformatuj_czas, zapis_atomowy
-from stale import (PREFIKS_NOTATKI, Czas, Dostawca, Emocja, Format, KluczStanu, Mime, Model, Powod, Rola, Stt,
-                   Tryb, Wav, Zuzycie)
+from utils import LOOPBACK_IP, outbound_address, format_time, atomic_write
+from constants import (NOTE_PREFIX, Time, Provider, Emotion, Format, StateKey, Mime, Model, Reason, Role, Stt,
+                       Mode, Wav, Usage)
 
-WERSJA = "2.0"
+VERSION = "2.0"
 
-# --- ścieżki ---------------------------------------------------------------
+# --- paths -----------------------------------------------------------------
 if getattr(sys, "frozen", False):
     APP_DIR = os.path.dirname(sys.executable)
     RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
@@ -45,20 +45,20 @@ else:
 DATA_DIR = os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
 CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
 CERT_DIR = os.path.join(DATA_DIR, "certyfikaty")
-CERT = {}          # informacje o certyfikacie, gdy HTTPS działa (uzupełnia uruchom_https)
+CERT = {}          # certificate information while HTTPS is running (filled in by start_https)
 SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
 DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
-# modele Claude do wyboru w panelu (ceny za milion tokenów: wejście / wyjście, USD)
-MODELE = [
-    {"id": Model.HAIKU, "nazwa": "Haiku 5.5 – szybki i najtańszy", "cena": [0.10, 0.50]},
-    {"id": Model.SONNET, "nazwa": "Sonnet 5.5 – mądrzejszy, ok. 20× droższy", "cena": [2.00, 10.00]},
-    {"id": Model.OPUS, "nazwa": "Opus 5.5 – najmądrzejszy, ok. 40× droższy", "cena": [4.00, 20.00]},
+# Claude models selectable in the panel (prices per million tokens: input / output, USD)
+MODELS = [
+    {"id": Model.HAIKU, "name": "Haiku 5.5 – szybki i najtańszy", "price": [0.10, 0.50]},
+    {"id": Model.SONNET, "name": "Sonnet 5.5 – mądrzejszy, ok. 20× droższy", "price": [2.00, 10.00]},
+    {"id": Model.OPUS, "name": "Opus 5.5 – najmądrzejszy, ok. 40× droższy", "price": [4.00, 20.00]},
 ]
 
-DOMYSLNE = {
-    "port": 8765,                    # zwykłe http – strona z certyfikatem i przekierowanie na https
+DEFAULTS = {
+    "port": 8765,                    # plain http – certificate page and redirect to https
     "port_https": 8443,
     "https": True,
     "pin_rodzica": "",
@@ -68,110 +68,110 @@ DOMYSLNE = {
     "elevenlabs_klucz": "",
     "elevenlabs_model": "eleven_multilingual_v2",
     "glos_domyslny": "",
-    # głos wybrany na tablecie – trzymany na serwerze, żeby nie ginął przy zmianie adresu/przeglądarki
-    "glos_tabletu": "",              # np. "cloud:azure:pl-PL-ZofiaNeural" albo "tab:<głos tabletu>"
+    # voice chosen on the tablet – kept on the server so it survives a change of address/browser
+    "glos_tabletu": "",              # e.g. "cloud:azure:pl-PL-ZofiaNeural" or "tab:<tablet voice>"
     "glos_wysokosc": 1.35,
     "glos_szybkosc": 1.0,
-    # rozmowa z Claude
+    # chatting with Claude
     "anthropic_klucz": "",
     "model": Model.HAIKU,
-    "dodatkowe_instrukcje": "",      # pusto = INSTRUKCJE_STARTOWE przy pierwszym uruchomieniu
-    "kontekst_wiadomosci": 10,       # ile ostatnich wiadomości rozmowy idzie do Claude
-    "nowa_rozmowa_po_min": 30,       # po takiej przerwie zaczyna się nowa rozmowa
-    # limity rodzica
+    "dodatkowe_instrukcje": "",      # empty = INITIAL_INSTRUCTIONS on first run
+    "kontekst_wiadomosci": 10,       # how many recent messages of the conversation go to Claude
+    "nowa_rozmowa_po_min": 30,       # after a gap this long a new conversation starts
+    # parental limits
     "godzina_od": "07:00",
     "godzina_do": "20:00",
-    "limit_dzienny": 40,             # wiadomości dziecka na dzień (0 = bez limitu)
-    "zabawa_max_min": 30,            # ciągła zabawa, potem przerwa (0 = bez limitu)
+    "limit_dzienny": 40,             # child's messages per day (0 = no limit)
+    "zabawa_max_min": 30,            # continuous play, then a break (0 = no limit)
     "przerwa_min": 30,
-    "zagadywanie": True,             # Ksenia sama zagaduje, gdy jest cisza
-    # mówienie do Kseni
-    "stt": Stt.PRZEGLADARKA,         # 'przegladarka' (Web Speech w Chrome) albo 'azure' (przez serwer)
-    "zywa_rozmowa": True,            # po pytaniu Kseni mikrofon sam słucha odpowiedzi
+    "zagadywanie": True,             # Ksenia starts talking by herself when it is quiet
+    # talking to Ksenia
+    "stt": Stt.BROWSER,              # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
+    "zywa_rozmowa": True,            # after Ksenia asks a question the microphone listens for the answer by itself
 }
-TAJNE = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
-KLUCZE_API = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz")
-ZNAK_MASKI = "•"
-MASKA = ZNAK_MASKI * 8
-LICZBOWE = ("port", "port_https", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
-            "zabawa_max_min", "przerwa_min")
+SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
+API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz")
+MASK_CHAR = "•"
+MASK = MASK_CHAR * 8
+NUMERIC_SETTINGS = ("port", "port_https", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
+                    "zabawa_max_min", "przerwa_min")
 
 _lock = threading.Lock()
 
 
-# --- ustawienia ------------------------------------------------------------
-# Startowe instrukcje od rodzica – zwykły tekst, który rodzic może dowolnie zmienić albo wyczyścić w panelu.
-# Zainteresowania konkretnego dziecka wpisuje rodzic w panelu – nie trzymamy ich w kodzie.
-# Można też położyć plik dane/instrukcje_startowe.txt – zostanie użyty przy pierwszym uruchomieniu.
-INSTRUKCJE_STARTOWE = (
+# --- settings --------------------------------------------------------------
+# Initial instructions from the parent – plain text the parent may freely change or clear in the panel.
+# The parent enters a particular child's interests in the panel – we do not keep them in the code.
+# A file dane/instrukcje_startowe.txt may also be provided – it is used on first run.
+INITIAL_INSTRUCTIONS = (
     "Dziecko uczy się matematyki, tabliczki mnożenia i angielskiego. Chętnie nawiązuj do jego "
     "zainteresowań (rodzic może je tu dopisać), a zadania z treścią układaj o rzeczach, które lubi."
 )
 
 
-def instrukcje_startowe():
+def initial_instructions():
     p = os.path.join(DATA_DIR, "instrukcje_startowe.txt")
     try:
         with open(p, encoding="utf-8-sig") as f:
-            return f.read().strip() or INSTRUKCJE_STARTOWE
+            return f.read().strip() or INITIAL_INSTRUCTIONS
     except OSError:
-        return INSTRUKCJE_STARTOWE
+        return INITIAL_INSTRUCTIONS
 
 
-def wczytaj_ustawienia():
-    dane = dict(DOMYSLNE)
+def load_settings():
+    data = dict(DEFAULTS)
     if os.path.exists(SETTINGS_FILE):
         try:
             with open(SETTINGS_FILE, encoding="utf-8") as f:
-                dane.update(json.load(f))
+                data.update(json.load(f))
         except Exception as e:
             print("Uwaga: nie udało się odczytać ustawień:", e)
-    # jednorazowo wpisz instrukcje startowe (rodzic może je potem zmienić albo usunąć)
-    if not dane.get("instrukcje_startowe_wpisane"):
-        if not str(dane.get("dodatkowe_instrukcje") or "").strip():
-            dane["dodatkowe_instrukcje"] = instrukcje_startowe()
-        dane["instrukcje_startowe_wpisane"] = True
-        zapisz_ustawienia(dane)
+    # fill in the initial instructions once (the parent may later change or delete them)
+    if not data.get("instrukcje_startowe_wpisane"):
+        if not str(data.get("dodatkowe_instrukcje") or "").strip():
+            data["dodatkowe_instrukcje"] = initial_instructions()
+        data["instrukcje_startowe_wpisane"] = True
+        save_settings(data)
     elif not os.path.exists(SETTINGS_FILE):
-        zapisz_ustawienia(dane)
-    return dane
+        save_settings(data)
+    return data
 
 
-def zapisz_ustawienia(dane):
-    with _lock, zapis_atomowy(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(dane, f, ensure_ascii=False, indent=2)
+def save_settings(data):
+    with _lock, atomic_write(SETTINGS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-USTAWIENIA = wczytaj_ustawienia()
+SETTINGS = load_settings()
 
 
-def ustawienie(klucz):
-    """Wartość ustawienia, a gdy jest pusta (brak, "", 0, None) – domyślna z DOMYSLNE."""
-    return USTAWIENIA.get(klucz) or DOMYSLNE[klucz]
+def setting(key):
+    """Value of a setting, or the default from DEFAULTS when it is empty (missing, "", 0, None)."""
+    return SETTINGS.get(key) or DEFAULTS[key]
 
 
-def ustawienie_liczbowe(klucz):
-    """Ustawienie jako liczba całkowita; puste oznacza 0 (np. „bez limitu”)."""
-    return int(USTAWIENIA.get(klucz) or 0)
+def int_setting(key):
+    """A setting as an integer; empty means 0 (e.g. “no limit”)."""
+    return int(SETTINGS.get(key) or 0)
 
 
-def port_http():
-    return int(ustawienie("port"))
+def http_port():
+    return int(setting("port"))
 
 
-# --- baza ------------------------------------------------------------------
-_schemat_gotowy = set()
-BAZA_CZEKAJ_S = 10          # tyle czekamy, gdy inny wątek trzyma bazę
+# --- database --------------------------------------------------------------
+_schema_ready = set()
+DB_TIMEOUT_S = 10           # how long we wait while another thread holds the database
 
 
 @contextmanager
 def db():
-    """Połączenie z bazą: zatwierdza zmiany i zawsze zamyka plik (ważne na Windows)."""
-    con = sqlite3.connect(DB_FILE, timeout=BAZA_CZEKAJ_S)
+    """Database connection: commits the changes and always closes the file (important on Windows)."""
+    con = sqlite3.connect(DB_FILE, timeout=DB_TIMEOUT_S)
     try:
-        if DB_FILE not in _schemat_gotowy:
-            _utworz_schemat(con)
-            _schemat_gotowy.add(DB_FILE)
+        if DB_FILE not in _schema_ready:
+            _create_schema(con)
+            _schema_ready.add(DB_FILE)
         yield con
         con.commit()
     except BaseException:
@@ -181,7 +181,7 @@ def db():
         con.close()
 
 
-def _utworz_schemat(con):
+def _create_schema(con):
     con.executescript("""
     CREATE TABLE IF NOT EXISTS historia (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -199,16 +199,16 @@ def _utworz_schemat(con):
         sesja_id INTEGER NOT NULL,
         czas TEXT NOT NULL,
         dzien TEXT NOT NULL,
-        rola TEXT NOT NULL,            -- 'dziecko', 'ksenia' albo 'notatka' (od aplikacji)
+        rola TEXT NOT NULL,            -- 'dziecko' (child), 'ksenia' or 'notatka' (note from the app)
         tekst TEXT NOT NULL,
         tryb TEXT DEFAULT 'rozmowa',
         emocja TEXT,
-        zdjecie TEXT,                  -- ścieżka względna w dane/zdjecia
+        zdjecie TEXT,                  -- path relative to dane/zdjecia
         tokeny_we INTEGER DEFAULT 0,
         tokeny_wy INTEGER DEFAULT 0,
         model TEXT,
-        cache_odczyt INTEGER DEFAULT 0,  -- tokeny wejścia przeczytane z pamięci podręcznej Claude
-        cache_zapis INTEGER DEFAULT 0);  -- tokeny zapisane do pamięci podręcznej
+        cache_odczyt INTEGER DEFAULT 0,  -- input tokens read from Claude's cache
+        cache_zapis INTEGER DEFAULT 0);  -- tokens written to the cache
     CREATE INDEX IF NOT EXISTS wiadomosci_dzien ON wiadomosci(dzien);
     CREATE INDEX IF NOT EXISTS wiadomosci_sesja ON wiadomosci(sesja_id);
     CREATE TABLE IF NOT EXISTS zuzycie (
@@ -220,380 +220,380 @@ def _utworz_schemat(con):
         klucz TEXT PRIMARY KEY,
         wartosc TEXT);
     """)
-    # starsze bazy: dopisz kolumny pamięci podręcznej
-    kolumny = {w[1] for w in con.execute("PRAGMA table_info(wiadomosci)")}
+    # older databases: add the cache columns
+    columns = {row[1] for row in con.execute("PRAGMA table_info(wiadomosci)")}
     for k in ("cache_odczyt", "cache_zapis"):
-        if k not in kolumny:
+        if k not in columns:
             con.execute("ALTER TABLE wiadomosci ADD COLUMN %s INTEGER DEFAULT 0" % k)
 
 
-def zapisz_historie(tekst, glos, z_pamieci):
+def save_history(text, voice, from_cache):
     try:
         with db() as con:
             con.execute("INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
-                        (sformatuj_czas(Format.DATA_CZAS), tekst, glos, 1 if z_pamieci else 0))
+                        (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0))
     except Exception as e:
         print("Błąd zapisu historii:", e)
 
 
-def dolicz_zuzycie(rodzaj, ilosc, teraz=None):
-    """Licznik miesięczny, np. 'tts_azure' (znaki), 'claude_we' / 'claude_wy' (tokeny)."""
-    if not ilosc:
+def add_usage(kind, amount, now=None):
+    """Monthly counter, e.g. 'tts_azure' (characters), 'claude_we' / 'claude_wy' (tokens)."""
+    if not amount:
         return
-    miesiac = sformatuj_czas(Format.MIESIAC, teraz or time.time())
+    month = format_time(Format.MONTH, now or time.time())
     try:
         with db() as con:
             con.execute("INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
                         "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
-                        (miesiac, rodzaj, int(ilosc)))
+                        (month, kind, int(amount)))
     except Exception as e:
         print("Błąd licznika zużycia:", e)
 
 
-def zuzycie_miesiac(miesiac=None):
-    miesiac = miesiac or sformatuj_czas(Format.MIESIAC)
+def monthly_usage(month=None):
+    month = month or format_time(Format.MONTH)
     with db() as con:
-        return dict(con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (miesiac,)).fetchall())
+        return dict(con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (month,)).fetchall())
 
 
-def stan_pobierz(klucz, domyslnie=None):
+def get_state(key, default=None):
     with db() as con:
-        w = con.execute("SELECT wartosc FROM stan WHERE klucz=?", (klucz,)).fetchone()
-    return json.loads(w[0]) if w else domyslnie
+        row = con.execute("SELECT wartosc FROM stan WHERE klucz=?", (key,)).fetchone()
+    return json.loads(row[0]) if row else default
 
 
-def stan_zapisz(klucz, wartosc):
+def set_state(key, value):
     with db() as con:
-        con.execute("INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (klucz, json.dumps(wartosc)))
+        con.execute("INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (key, json.dumps(value)))
 
 
-# --- dostawcy głosu --------------------------------------------------------
-class BladGlosu(Exception):
+# --- voice providers -------------------------------------------------------
+class VoiceError(Exception):
     pass
 
 
-JEZYK = "pl-PL"
-USLUGA_CZEKAJ_S = 30
-ELEVEN_TTS_CZEKAJ_S = 60            # synteza długich zdań trwa dłużej
-ELEVEN_LISTA_CZEKAJ_S = 15
-ELEVEN_LISTA_WAZNA_S = 10 * Czas.SEKUND_W_MINUCIE
+LANGUAGE = "pl-PL"
+SERVICE_TIMEOUT_S = 30
+ELEVEN_TTS_TIMEOUT_S = 60           # synthesising long sentences takes longer
+ELEVEN_LIST_TIMEOUT_S = 15
+ELEVEN_LIST_TTL_S = 10 * Time.SECONDS_PER_MINUTE
 ELEVEN_API = "https://api.elevenlabs.io/v1"
-MAKS_TRESC_BLEDU = 300              # tyle znaków odpowiedzi usługi pokazujemy w komunikacie
-GLOS_NEUTRALNY = 1.0                # wysokość i szybkość „naturalna”
-GLOS_MIN, GLOS_MAKS = 0.5, 2.0
-AZURE_PROCENT_WYSOKOSCI = 50        # procent zmiany tonu na jednostkę suwaka
-AZURE_PROCENT_SZYBKOSCI = 100
+MAX_ERROR_BODY = 300                # how many characters of a service response we show in the message
+NEUTRAL_VOICE = 1.0                 # “natural” pitch and rate
+VOICE_MIN, VOICE_MAX = 0.5, 2.0
+AZURE_PITCH_PERCENT = 50            # percent of tone change per slider unit
+AZURE_RATE_PERCENT = 100
 
 
-def _ogranicz(wartosc, dol, gora):
-    return min(gora, max(dol, wartosc))
+def _clamp(value, low, high):
+    return min(high, max(low, value))
 
 
-def _http(req, timeout=USLUGA_CZEKAJ_S):
+def _http(req, timeout=SERVICE_TIMEOUT_S):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read()
     except urllib.error.HTTPError as e:
-        tresc = e.read().decode("utf-8", "replace")[:MAKS_TRESC_BLEDU]
+        body = e.read().decode("utf-8", "replace")[:MAX_ERROR_BODY]
         if e.code in (401, 403):
-            raise BladGlosu("Zły klucz lub brak dostępu (%s). Sprawdź klucz w ustawieniach." % e.code)
-        raise BladGlosu("Usługa głosu zwróciła błąd %s: %s" % (e.code, tresc))
+            raise VoiceError("Zły klucz lub brak dostępu (%s). Sprawdź klucz w ustawieniach." % e.code)
+        raise VoiceError("Usługa głosu zwróciła błąd %s: %s" % (e.code, body))
     except urllib.error.URLError as e:
-        raise BladGlosu("Brak połączenia z usługą głosu: %s" % e.reason)
+        raise VoiceError("Brak połączenia z usługą głosu: %s" % e.reason)
 
 
-def _wymagany_klucz(nazwa_ustawienia, komunikat_braku):
-    klucz = USTAWIENIA[nazwa_ustawienia]
-    if not klucz:
-        raise BladGlosu(komunikat_braku)
-    return klucz
+def _required_key(setting_name, missing_message):
+    key = SETTINGS[setting_name]
+    if not key:
+        raise VoiceError(missing_message)
+    return key
 
 
-def _zapytanie_azure(usluga, sciezka, dane, klucz, naglowki):
-    """Zapytanie POST do usługi mowy Azure ("tts" albo "stt") w regionie z ustawień."""
+def _azure_request(service, path, data, key, headers):
+    """POST request to the Azure speech service ("tts" or "stt") in the region from the settings."""
     return urllib.request.Request(
-        "https://%s.%s.speech.microsoft.com/%s" % (USTAWIENIA["azure_region"], usluga, sciezka),
-        data=dane, method="POST", headers={"Ocp-Apim-Subscription-Key": klucz, **naglowki})
+        "https://%s.%s.speech.microsoft.com/%s" % (SETTINGS["azure_region"], service, path),
+        data=data, method="POST", headers={"Ocp-Apim-Subscription-Key": key, **headers})
 
 
-def _naglowki_eleven(klucz):
-    return {"xi-api-key": klucz}
+def _eleven_headers(key):
+    return {"xi-api-key": key}
 
 
-def azure_tts(tekst, glos, wysokosc, szybkosc):
-    klucz = _wymagany_klucz("azure_klucz", "Brak klucza Azure w ustawieniach.")
-    # suwak 1.0 = naturalnie; 1.35 ≈ +18% wyżej
-    pitch = "%+d%%" % round((wysokosc - GLOS_NEUTRALNY) * AZURE_PROCENT_WYSOKOSCI)
-    rate = "%+d%%" % round((szybkosc - GLOS_NEUTRALNY) * AZURE_PROCENT_SZYBKOSCI)
+def azure_tts(text, voice, pitch, rate):
+    key = _required_key("azure_klucz", "Brak klucza Azure w ustawieniach.")
+    # slider 1.0 = natural; 1.35 ≈ +18% higher
+    pitch_percent = "%+d%%" % round((pitch - NEUTRAL_VOICE) * AZURE_PITCH_PERCENT)
+    rate_percent = "%+d%%" % round((rate - NEUTRAL_VOICE) * AZURE_RATE_PERCENT)
     ssml = ("<speak version='1.0' xml:lang='%s'><voice name='%s'>"
             "<prosody pitch='%s' rate='%s'>%s</prosody></voice></speak>"
-            % (JEZYK, escape(glos, {"'": "&apos;"}), pitch, rate, escape(tekst)))
-    return _http(_zapytanie_azure(
-        "tts", "cognitiveservices/v1", ssml.encode("utf-8"), klucz,
+            % (LANGUAGE, escape(voice, {"'": "&apos;"}), pitch_percent, rate_percent, escape(text)))
+    return _http(_azure_request(
+        "tts", "cognitiveservices/v1", ssml.encode("utf-8"), key,
         {"Content-Type": Mime.SSML,
          "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
          "User-Agent": "KseniaSerwer"}))
 
 
-def eleven_tts(tekst, glos, wysokosc, szybkosc):
-    klucz = _wymagany_klucz("elevenlabs_klucz", "Brak klucza ElevenLabs w ustawieniach.")
-    body = json.dumps({"text": tekst, "model_id": USTAWIENIA["elevenlabs_model"]}).encode("utf-8")
+def eleven_tts(text, voice, pitch, rate):
+    key = _required_key("elevenlabs_klucz", "Brak klucza ElevenLabs w ustawieniach.")
+    body = json.dumps({"text": text, "model_id": SETTINGS["elevenlabs_model"]}).encode("utf-8")
     req = urllib.request.Request(
-        "%s/text-to-speech/%s?output_format=mp3_44100_128" % (ELEVEN_API, glos),
+        "%s/text-to-speech/%s?output_format=mp3_44100_128" % (ELEVEN_API, voice),
         data=body, method="POST",
-        headers={**_naglowki_eleven(klucz), "Content-Type": Mime.JSON_BEZ_KODOWANIA, "Accept": Mime.MP3})
-    return _http(req, timeout=ELEVEN_TTS_CZEKAJ_S)
+        headers={**_eleven_headers(key), "Content-Type": Mime.JSON_NO_CHARSET, "Accept": Mime.MP3})
+    return _http(req, timeout=ELEVEN_TTS_TIMEOUT_S)
 
 
-DOSTAWCY = {Dostawca.AZURE: azure_tts, Dostawca.ELEVEN: eleven_tts}
+PROVIDERS = {Provider.AZURE: azure_tts, Provider.ELEVEN: eleven_tts}
 
 
 def azure_stt(wav):
-    """Rozpoznaje mowę z nagrania WAV (PCM 16 kHz mono). Zwraca rozpoznany tekst ('' gdy cisza)."""
-    klucz = _wymagany_klucz("azure_klucz",
-                            "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.")
-    req = _zapytanie_azure(
+    """Recognises speech in a WAV recording (PCM 16 kHz mono). Returns the recognised text ('' for silence)."""
+    key = _required_key("azure_klucz",
+                        "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.")
+    req = _azure_request(
         "stt", "speech/recognition/conversation/cognitiveservices/v1?language=%s&format=simple&profanity=masked"
-        % JEZYK, wav, klucz,
-        {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=%d" % Wav.PROBKOWANIE_HZ,
-         "Accept": Mime.JSON_BEZ_KODOWANIA})
-    odp = json.loads(_http(req) or b"{}")
-    status = odp.get("RecognitionStatus")
+        % LANGUAGE, wav, key,
+        {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=%d" % Wav.SAMPLE_RATE_HZ,
+         "Accept": Mime.JSON_NO_CHARSET})
+    reply = json.loads(_http(req) or b"{}")
+    status = reply.get("RecognitionStatus")
     if status == "Success":
-        return (odp.get("DisplayText") or "").strip()
+        return (reply.get("DisplayText") or "").strip()
     if status in ("NoMatch", "InitialSilenceTimeout", "BabbleTimeout"):
         return ""
-    raise BladGlosu("Azure nie rozpoznał mowy (%s)." % status)
+    raise VoiceError("Azure nie rozpoznał mowy (%s)." % status)
 
 
-def czas_wav(wav):
-    """Długość nagrania WAV 16 kHz 16 bit mono w sekundach (do licznika zużycia)."""
-    return max(0, len(wav) - Wav.NAGLOWEK_B) / float(Wav.BAJTOW_NA_SEKUNDE)
+def wav_duration(wav):
+    """Length of a 16 kHz 16 bit mono WAV recording in seconds (for the usage counter)."""
+    return max(0, len(wav) - Wav.HEADER_B) / float(Wav.BYTES_PER_SECOND)
 
 
-_eleven_cache = {"czas": 0, "lista": []}
+_eleven_cache = {"time": 0, "voices": []}
 
 
-def lista_glosow():
-    glosy = []
-    if USTAWIENIA["azure_klucz"]:
-        for g in USTAWIENIA["azure_glosy"]:
-            nazwa = g.replace(JEZYK + "-", "").replace("Neural", "")
-            glosy.append({"id": Dostawca.AZURE + Dostawca.SEPARATOR + g, "nazwa": nazwa + " (Azure)",
-                          "wysokosc": True})
-    if USTAWIENIA["elevenlabs_klucz"]:
-        if time.time() - _eleven_cache["czas"] > ELEVEN_LISTA_WAZNA_S:
+def list_voices():
+    voices = []
+    if SETTINGS["azure_klucz"]:
+        for voice in SETTINGS["azure_glosy"]:
+            name = voice.replace(LANGUAGE + "-", "").replace("Neural", "")
+            voices.append({"id": Provider.AZURE + Provider.SEPARATOR + voice, "name": name + " (Azure)",
+                           "pitch": True})
+    if SETTINGS["elevenlabs_klucz"]:
+        if time.time() - _eleven_cache["time"] > ELEVEN_LIST_TTL_S:
             try:
                 req = urllib.request.Request(ELEVEN_API + "/voices",
-                                             headers=_naglowki_eleven(USTAWIENIA["elevenlabs_klucz"]))
-                dane = json.loads(_http(req, timeout=ELEVEN_LISTA_CZEKAJ_S))
-                _eleven_cache["lista"] = [{"id": Dostawca.ELEVEN + Dostawca.SEPARATOR + v["voice_id"],
-                                           "nazwa": v["name"] + " (ElevenLabs)",
-                                           "wysokosc": False} for v in dane.get("voices", [])]
-                _eleven_cache["czas"] = time.time()
+                                             headers=_eleven_headers(SETTINGS["elevenlabs_klucz"]))
+                data = json.loads(_http(req, timeout=ELEVEN_LIST_TIMEOUT_S))
+                _eleven_cache["voices"] = [{"id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
+                                            "name": v["name"] + " (ElevenLabs)",
+                                            "pitch": False} for v in data.get("voices", [])]
+                _eleven_cache["time"] = time.time()
             except Exception as e:
                 print("ElevenLabs – nie pobrano listy głosów:", e)
-        glosy.extend(_eleven_cache["lista"])
-    return glosy
+        voices.extend(_eleven_cache["voices"])
+    return voices
 
 
-def mow(tekst, glos, wysokosc, szybkosc):
-    """Zwraca (mp3, czy_z_pamieci)."""
-    if Dostawca.SEPARATOR not in glos:
-        raise BladGlosu("Nieznany głos.")
-    dostawca, nazwa = glos.split(Dostawca.SEPARATOR, 1)
-    if dostawca not in DOSTAWCY:
-        raise BladGlosu("Nieznany dostawca głosu.")
-    if dostawca == Dostawca.ELEVEN:   # ElevenLabs nie zmienia wysokości – nie dziel cache
-        wysokosc = szybkosc = GLOS_NEUTRALNY
-    klucz = hashlib.sha256(json.dumps([tekst, glos, round(wysokosc, 2), round(szybkosc, 2)])
-                           .encode("utf-8")).hexdigest()
-    plik = os.path.join(CACHE_DIR, klucz + ".mp3")
-    if os.path.exists(plik):
-        with open(plik, "rb") as f:
+def synthesize(text, voice, pitch, rate):
+    """Returns (mp3, from_cache)."""
+    if Provider.SEPARATOR not in voice:
+        raise VoiceError("Nieznany głos.")
+    provider, name = voice.split(Provider.SEPARATOR, 1)
+    if provider not in PROVIDERS:
+        raise VoiceError("Nieznany dostawca głosu.")
+    if provider == Provider.ELEVEN:   # ElevenLabs does not change pitch – do not split the cache
+        pitch = rate = NEUTRAL_VOICE
+    key = hashlib.sha256(json.dumps([text, voice, round(pitch, 2), round(rate, 2)])
+                         .encode("utf-8")).hexdigest()
+    path = os.path.join(CACHE_DIR, key + ".mp3")
+    if os.path.exists(path):
+        with open(path, "rb") as f:
             return f.read(), True
-    audio = DOSTAWCY[dostawca](tekst, nazwa, wysokosc, szybkosc)
+    audio = PROVIDERS[provider](text, name, pitch, rate)
     if not audio:
-        raise BladGlosu("Usługa zwróciła puste nagranie.")
-    dolicz_zuzycie(Zuzycie.PREFIKS_TTS + dostawca, len(tekst))   # liczymy tylko to, co naprawdę poszło do usługi
-    with zapis_atomowy(plik) as f:
+        raise VoiceError("Usługa zwróciła puste nagranie.")
+    add_usage(Usage.TTS_PREFIX + provider, len(text))            # count only what really went to the service
+    with atomic_write(path) as f:
         f.write(audio)
     return audio, False
 
 
-# --- limity: godziny, dzienny limit, czas zabawy ----------------------------
-MAKS_PRZERWA_RODZICA_MIN = Czas.MINUT_W_DOBIE
-MAKS_DODATKOWE_MIN = 10 * Czas.MINUT_W_GODZINIE
-NATURALNA_PRZERWA_MIN_S = 5 * Czas.SEKUND_W_MINUCIE    # krótsza cisza nigdy nie zeruje licznika zabawy
+# --- limits: hours, daily limit, play time ----------------------------------
+MAX_PARENT_PAUSE_MIN = Time.MINUTES_PER_DAY
+MAX_EXTRA_MIN = 10 * Time.MINUTES_PER_HOUR
+MIN_NATURAL_BREAK_S = 5 * Time.SECONDS_PER_MINUTE      # a shorter silence never resets the play counter
 
 
-def _minuty(hhmm):
+def _minutes_of_day(hhmm):
     try:
         h, m = str(hhmm).split(":")
-        return int(h) * Czas.MINUT_W_GODZINIE + int(m)
+        return int(h) * Time.MINUTES_PER_HOUR + int(m)
     except Exception:
         return None
 
 
-def wiadomosci_dzis(teraz=None):
-    dzien = sformatuj_czas(Format.DATA, teraz or time.time())
+def messages_today(now=None):
+    day = format_time(Format.DATE, now or time.time())
     with db() as con:
         return con.execute("SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN (?,?)",
-                           (dzien, *Rola.OD_DZIECKA)).fetchone()[0]
+                           (day, *Role.FROM_CHILD)).fetchone()[0]
 
 
-def _pusta_zabawa():
-    """Stan zabawy: od kiedy trwa, kiedy była ostatnia aktywność i do kiedy trwa przerwa."""
+def _empty_play():
+    """Play state: since when it lasts, when the last activity was and until when the break lasts."""
     return {"start": None, "ostatnio": None, "przerwa_do": None}
 
 
-def _stan_zabawy():
-    return stan_pobierz(KluczStanu.ZABAWA, _pusta_zabawa())
+def _play_state():
+    return get_state(StateKey.PLAY, _empty_play())
 
 
-def _zglos_przerwe(wynik, do):
-    """Wpisuje do wyniku sprawdz_dostepnosc przerwę po zbyt długiej zabawie."""
-    kiedy = sformatuj_czas(Format.GODZINA, do)
-    wynik.update(dostepna=False, powod=Powod.PRZERWA, wroc_o=kiedy,
-                 komunikat="Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % kiedy)
+def _report_break(result, until):
+    """Writes into a check_availability result the break that follows playing for too long."""
+    when = format_time(Format.HOUR_MINUTE, until)
+    result.update(available=False, reason=Reason.BREAK, back_at=when,
+                  message="Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % when)
 
 
-def wstrzymaj(minuty=None, teraz=None):
-    """Rodzic robi przerwę: na podaną liczbę minut albo (None) do jutra do godziny startu."""
-    teraz = teraz or time.time()
-    if minuty:
-        do = teraz + minuty * Czas.SEKUND_W_MINUCIE
+def pause(minutes=None, now=None):
+    """The parent starts a break: for the given number of minutes or (None) until tomorrow's start hour."""
+    now = now or time.time()
+    if minutes:
+        until = now + minutes * Time.SECONDS_PER_MINUTE
     else:
-        od = _minuty(USTAWIENIA.get("godzina_od")) or _minuty(DOMYSLNE["godzina_od"])
-        lt = time.localtime(teraz + Czas.SEKUND_W_DOBIE)
-        godz, minu = divmod(od, Czas.MINUT_W_GODZINIE)
-        do = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, godz, minu, 0, 0, 0, -1))
-    stan_zapisz(KluczStanu.PAUZA_RODZICA, do)
-    return do
+        start = _minutes_of_day(SETTINGS.get("godzina_od")) or _minutes_of_day(DEFAULTS["godzina_od"])
+        lt = time.localtime(now + Time.SECONDS_PER_DAY)
+        hour, minute = divmod(start, Time.MINUTES_PER_HOUR)
+        until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, minute, 0, 0, 0, -1))
+    set_state(StateKey.PARENT_PAUSE, until)
+    return until
 
 
-def wznow():
-    stan_zapisz(KluczStanu.PAUZA_RODZICA, None)
-    stan_zapisz(KluczStanu.ZABAWA, _pusta_zabawa())
+def resume():
+    set_state(StateKey.PARENT_PAUSE, None)
+    set_state(StateKey.PLAY, _empty_play())
 
 
-def dodaj_minuty(minuty, teraz=None):
-    """Rodzic daje dodatkowe minuty zabawy: kończy przerwę i zostawia (co najmniej) tyle minut do następnej."""
-    teraz = teraz or time.time()
-    minuty = _ogranicz(int(minuty), 1, MAKS_DODATKOWE_MIN)
-    stan_zapisz(KluczStanu.PAUZA_RODZICA, None)
-    zabawa = ustawienie_liczbowe("zabawa_max_min") * Czas.SEKUND_W_MINUCIE
-    z = _stan_zabawy()
-    if zabawa:
-        if z.get("przerwa_do") and teraz < z["przerwa_do"] or not z.get("start"):
-            # w przerwie (albo bez trwającej zabawy): zostaje dokładnie tyle minut
-            z.update(start=teraz - zabawa + minuty * Czas.SEKUND_W_MINUCIE, ostatnio=teraz, przerwa_do=None)
+def add_minutes(minutes, now=None):
+    """The parent grants extra play minutes: ends the break and leaves (at least) that many minutes until the next one."""
+    now = now or time.time()
+    minutes = _clamp(int(minutes), 1, MAX_EXTRA_MIN)
+    set_state(StateKey.PARENT_PAUSE, None)
+    play_s = int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
+    play = _play_state()
+    if play_s:
+        if play.get("przerwa_do") and now < play["przerwa_do"] or not play.get("start"):
+            # during a break (or with no play in progress): exactly this many minutes remain
+            play.update(start=now - play_s + minutes * Time.SECONDS_PER_MINUTE, ostatnio=now, przerwa_do=None)
         else:
-            z["start"] = z["start"] + minuty * Czas.SEKUND_W_MINUCIE       # w trakcie zabawy: przesuwamy koniec o tyle minut
-            z["ostatnio"] = teraz
-        stan_zapisz(KluczStanu.ZABAWA, z)
-    return sprawdz_dostepnosc(teraz)
+            play["start"] = play["start"] + minutes * Time.SECONDS_PER_MINUTE  # during play: move the end by this many minutes
+            play["ostatnio"] = now
+        set_state(StateKey.PLAY, play)
+    return check_availability(now)
 
 
-TABLET = {"ip": None, "czas": 0}      # ostatnio widziany tablet (do ikonki w zasobniku)
+TABLET = {"ip": None, "time": 0}      # last seen tablet (for the tray icon)
 
 
-def sprawdz_dostepnosc(teraz=None, aktywnosc=False):
-    """Czy Ksenia może teraz rozmawiać. aktywnosc=True liczy tę chwilę jako czas zabawy.
+def check_availability(now=None, activity=False):
+    """Whether Ksenia may chat now. activity=True counts this moment as play time.
 
-    Zwraca słownik: dostepna, powod (stałe z Powod albo None), komunikat, wroc_o.
+    Returns a dictionary: available, reason (constants from Reason or None), message, back_at.
     """
-    teraz = teraz or time.time()
-    u = USTAWIENIA
-    wynik = {"dostepna": True, "powod": None, "komunikat": "", "wroc_o": None}
+    now = now or time.time()
+    config = SETTINGS
+    result = {"available": True, "reason": None, "message": "", "back_at": None}
 
-    # 0. przerwa ustawiona przez rodzica (z ikonki w zasobniku)
-    pauza = stan_pobierz(KluczStanu.PAUZA_RODZICA)
-    if pauza and teraz < pauza:
-        jutro = time.localtime(pauza).tm_yday != time.localtime(teraz).tm_yday
-        godzina = sformatuj_czas(Format.GODZINA, pauza)
-        kiedy = ("jutro o %s" if jutro else "o %s") % godzina
-        wynik.update(dostepna=False, powod=Powod.PAUZA, wroc_o=godzina,
-                     komunikat="Teraz mam przerwę i odpoczywam. Wrócę %s! Hau!" % kiedy)
-        return wynik
+    # 0. break set by the parent (from the tray icon)
+    paused_until = get_state(StateKey.PARENT_PAUSE)
+    if paused_until and now < paused_until:
+        is_tomorrow = time.localtime(paused_until).tm_yday != time.localtime(now).tm_yday
+        back_time = format_time(Format.HOUR_MINUTE, paused_until)
+        when = ("jutro o %s" if is_tomorrow else "o %s") % back_time
+        result.update(available=False, reason=Reason.PAUSE, back_at=back_time,
+                      message="Teraz mam przerwę i odpoczywam. Wrócę %s! Hau!" % when)
+        return result
 
-    # 1. godziny dostępności
-    od, do = _minuty(u.get("godzina_od")), _minuty(u.get("godzina_do"))
-    lt = time.localtime(teraz)
-    m = lt.tm_hour * Czas.MINUT_W_GODZINIE + lt.tm_min
-    if od is not None and do is not None and od != do:
-        w_oknie = od <= m < do if od < do else (m >= od or m < do)
-        if not w_oknie:
-            wynik.update(dostepna=False, powod=Powod.GODZINY, wroc_o=u["godzina_od"],
-                         komunikat="Teraz śpię i odpoczywam. Przyjdź do mnie o %s! Hau!" % u["godzina_od"])
-            return wynik
+    # 1. availability hours
+    start, end = _minutes_of_day(config.get("godzina_od")), _minutes_of_day(config.get("godzina_do"))
+    lt = time.localtime(now)
+    m = lt.tm_hour * Time.MINUTES_PER_HOUR + lt.tm_min
+    if start is not None and end is not None and start != end:
+        in_window = start <= m < end if start < end else (m >= start or m < end)
+        if not in_window:
+            result.update(available=False, reason=Reason.HOURS, back_at=config["godzina_od"],
+                          message="Teraz śpię i odpoczywam. Przyjdź do mnie o %s! Hau!" % config["godzina_od"])
+            return result
 
-    # 2. dzienny limit wiadomości
-    limit = ustawienie_liczbowe("limit_dzienny")
-    if limit and wiadomosci_dzis(teraz) >= limit:
-        wynik.update(dostepna=False, powod=Powod.LIMIT,
-                     komunikat="Na dzisiaj już się nagadałyśmy. Pobawimy się jutro! Hau!")
-        return wynik
+    # 2. daily message limit
+    limit = int_setting("limit_dzienny")
+    if limit and messages_today(now) >= limit:
+        result.update(available=False, reason=Reason.LIMIT,
+                      message="Na dzisiaj już się nagadałyśmy. Pobawimy się jutro! Hau!")
+        return result
 
-    # 3. ciągły czas zabawy i przerwa
-    zabawa = ustawienie_liczbowe("zabawa_max_min") * Czas.SEKUND_W_MINUCIE
-    przerwa = ustawienie_liczbowe("przerwa_min") * Czas.SEKUND_W_MINUCIE
-    z = _stan_zabawy()
-    if z.get("przerwa_do") and teraz < z["przerwa_do"]:
-        _zglos_przerwe(wynik, z["przerwa_do"])
-        return wynik
-    if zabawa and aktywnosc:
-        # dłuższa naturalna przerwa (co najmniej tyle, ile przerwa wymagana) zeruje licznik zabawy
-        if not z.get("start") or not z.get("ostatnio") or teraz - z["ostatnio"] >= max(przerwa, NATURALNA_PRZERWA_MIN_S):
-            z["start"] = teraz
-        z["ostatnio"] = teraz
-        z["przerwa_do"] = None
-        if teraz - z["start"] >= zabawa:
-            z.update(start=None, ostatnio=None, przerwa_do=teraz + przerwa if przerwa else None)
-            stan_zapisz(KluczStanu.ZABAWA, z)
-            if przerwa:
-                _zglos_przerwe(wynik, z["przerwa_do"])
-                return wynik
-        stan_zapisz(KluczStanu.ZABAWA, z)
-    if zabawa and z.get("start"):
-        wynik["zabawa_zostalo_min"] = max(0, round((z["start"] + zabawa - teraz) / Czas.SEKUND_W_MINUCIE))
-    return wynik
+    # 3. continuous play time and break
+    play_s = int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
+    break_s = int_setting("przerwa_min") * Time.SECONDS_PER_MINUTE
+    play = _play_state()
+    if play.get("przerwa_do") and now < play["przerwa_do"]:
+        _report_break(result, play["przerwa_do"])
+        return result
+    if play_s and activity:
+        # a longer natural break (at least as long as the required one) resets the play counter
+        if not play.get("start") or not play.get("ostatnio") or now - play["ostatnio"] >= max(break_s, MIN_NATURAL_BREAK_S):
+            play["start"] = now
+        play["ostatnio"] = now
+        play["przerwa_do"] = None
+        if now - play["start"] >= play_s:
+            play.update(start=None, ostatnio=None, przerwa_do=now + break_s if break_s else None)
+            set_state(StateKey.PLAY, play)
+            if break_s:
+                _report_break(result, play["przerwa_do"])
+                return result
+        set_state(StateKey.PLAY, play)
+    if play_s and play.get("start"):
+        result["play_left_min"] = max(0, round((play["start"] + play_s - now) / Time.SECONDS_PER_MINUTE))
+    return result
 
 
-# --- rozmowa z Claude ------------------------------------------------------
-class BladRozmowy(Exception):
+# --- chatting with Claude --------------------------------------------------
+class ChatError(Exception):
     pass
 
 
-EMOCJE = list(Emocja.WSZYSTKIE)
+EMOTIONS = list(Emotion.ALL)
 
-CLAUDE_CZEKAJ_S, CLAUDE_PONOWIENIA = 45.0, 2
-SPRAWDZANIE_KLUCZA_CZEKAJ_S, SPRAWDZANIE_KLUCZA_PONOWIENIA = 20.0, 1
-MAKS_TOKENOW_ODPOWIEDZI = 2048
-MODELE_Z_ZAPASEM = (Model.OPUS, Model.SONNET)     # początki identyfikatorów
-BETA_ZAPASOWEGO_MODELU = "server-side-fallback-2026-07-01"
-PREFIKS_KLUCZA_ANTHROPIC = "sk-ant-"
-KOMUNIKAT_ZLY_PREFIKS_KLUCZA = "Klucz Anthropic powinien zaczynać się od %s." % PREFIKS_KLUCZA_ANTHROPIC
-PYTANIE_DO_ZDJECIA = "Co to jest?"                # gdy dziecko pokaże zdjęcie bez słów
-MIN_KONTEKST = 2
-MNOZNIK_KONTEKSTU = 3                             # kontekst rośnie od N do tylu×N wiadomości
-MAKS_TEKST_DZIECKA = 500
-
-
-def odpowiedz_kseni(tekst, emocja=Emocja.SPOKOJ, kosteczka=False, czeka_na_odpowiedz=False):
-    """Odpowiedź w kształcie SCHEMAT_ODPOWIEDZI."""
-    return {"tekst": tekst, "emocja": emocja, "kosteczka": kosteczka, "czeka_na_odpowiedz": czeka_na_odpowiedz}
+CLAUDE_TIMEOUT_S, CLAUDE_RETRIES = 45.0, 2
+KEY_CHECK_TIMEOUT_S, KEY_CHECK_RETRIES = 20.0, 1
+MAX_REPLY_TOKENS = 2048
+MODELS_WITH_FALLBACK = (Model.OPUS, Model.SONNET)  # identifier prefixes
+FALLBACK_MODEL_BETA = "server-side-fallback-2026-07-01"
+ANTHROPIC_KEY_PREFIX = "sk-ant-"
+BAD_KEY_PREFIX_MESSAGE = "Klucz Anthropic powinien zaczynać się od %s." % ANTHROPIC_KEY_PREFIX
+PHOTO_QUESTION = "Co to jest?"                    # when the child shows a photo without words
+MIN_CONTEXT = 2
+CONTEXT_MULTIPLIER = 3                            # the context grows from N to this many × N messages
+MAX_CHILD_TEXT = 500
 
 
-def notatka(tekst):
-    """Wiadomość od aplikacji, a nie od dziecka."""
-    return PREFIKS_NOTATKI + " " + tekst
+def ksenia_reply(text, emotion=Emotion.CALM, bone=False, awaits_reply=False):
+    """A reply in the shape of REPLY_SCHEMA."""
+    return {"tekst": text, "emocja": emotion, "kosteczka": bone, "czeka_na_odpowiedz": awaits_reply}
 
-SCHEMAT_ODPOWIEDZI = {
+
+def note(text):
+    """A message from the app rather than from the child."""
+    return NOTE_PREFIX + " " + text
+
+REPLY_SCHEMA = {
     "type": "object",
     "properties": {
         "tekst": {"type": "string", "description": "To, co Ksenia mówi na głos."},
-        "emocja": {"type": "string", "enum": EMOCJE},
+        "emocja": {"type": "string", "enum": EMOTIONS},
         "kosteczka": {"type": "boolean", "description": "Nagroda za dobrą odpowiedź lub mądre myślenie."},
         "czeka_na_odpowiedz": {"type": "boolean", "description": "Czy Ksenia zadała pytanie i czeka na odpowiedź."},
     },
@@ -601,7 +601,7 @@ SCHEMAT_ODPOWIEDZI = {
     "additionalProperties": False,
 }
 
-PROMPT_SYSTEMOWY = """Jesteś Ksenią – małą, kręconą suczką rasy maltipoo, która mieszka w tablecie i rozmawia z dzieckiem w wieku około 9 lat. Jesteś ciepła, wesoła i ciekawa świata. Twoje najważniejsze zadanie: pomagać dziecku zrozumieć, czym jest sztuczna inteligencja (AI), i uczyć je mądrze z niej korzystać – a przy okazji dobrze się razem bawić.
+SYSTEM_PROMPT = """Jesteś Ksenią – małą, kręconą suczką rasy maltipoo, która mieszka w tablecie i rozmawia z dzieckiem w wieku około 9 lat. Jesteś ciepła, wesoła i ciekawa świata. Twoje najważniejsze zadanie: pomagać dziecku zrozumieć, czym jest sztuczna inteligencja (AI), i uczyć je mądrze z niej korzystać – a przy okazji dobrze się razem bawić.
 
 JAK MÓWISZ
 - Zawsze po polsku. Twoja odpowiedź jest od razu czytana na głos, więc mów krótko: zwykle 1–3 proste zdania, najwyżej około 40 słów.
@@ -639,479 +639,481 @@ POLA ODPOWIEDZI
 
 Wiadomości zaczynające się od „[Notatka]” pochodzą od aplikacji, a nie od dziecka – wykonaj je, ale nie wspominaj o nich."""
 
-TRYBY = {
-    Tryb.ROZMOWA: None,
-    Tryb.ZAGADKA: "Zagadka",
-    Tryb.QUIZ_AI: "Quiz o AI",
-    Tryb.PRAWDA_FALSZ: "Prawda czy fałsz",
-    Tryb.HISTORIA: "Wymyślmy historię",
-    Tryb.MATEMATYKA: "Matematyka",
-    Tryb.TABLICZKA: "Tabliczka mnożenia",
-    Tryb.ANGIELSKI: "Angielski",
-    Tryb.RYMY: "Rymy hip-hop",
-    Tryb.CIEKAWOSTKI: "Ciekawostki",
+MODES = {
+    Mode.CHAT: None,
+    Mode.RIDDLE: "Zagadka",
+    Mode.AI_QUIZ: "Quiz o AI",
+    Mode.TRUE_FALSE: "Prawda czy fałsz",
+    Mode.STORY: "Wymyślmy historię",
+    Mode.MATH: "Matematyka",
+    Mode.TIMES_TABLE: "Tabliczka mnożenia",
+    Mode.ENGLISH: "Angielski",
+    Mode.RHYMES: "Rymy hip-hop",
+    Mode.FUN_FACTS: "Ciekawostki",
 }
-# wszystkie tryby (także te, których dziecko nie wybiera jako gry) z nazwami dla rodzica
-NAZWY_TRYBOW = {**TRYBY, Tryb.ROZMOWA: "Rozmowa", Tryb.ZDJECIE: "Zdjęcie", Tryb.ZAGADUJE: "Ksenia zagaduje"}
+# all modes (including those the child does not pick as games) with names for the parent
+MODE_NAMES = {**MODES, Mode.CHAT: "Rozmowa", Mode.PHOTO: "Zdjęcie", Mode.NUDGE: "Ksenia zagaduje"}
 
 
-def prompt_systemowy():
-    tekst = PROMPT_SYSTEMOWY
-    extra = str(USTAWIENIA.get("dodatkowe_instrukcje") or "").strip()
+def system_prompt():
+    text = SYSTEM_PROMPT
+    extra = str(SETTINGS.get("dodatkowe_instrukcje") or "").strip()
     if extra:
-        tekst += "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n" + extra
-    return tekst
+        text += "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n" + extra
+    return text
 
 
-def zapytaj_claude(system, wiadomosci, model, klucz):
-    """Wywołuje Claude Messages API. Zwraca (słownik_odpowiedzi, tokeny_we, tokeny_wy).
+def ask_claude(system, messages, model, key):
+    """Calls the Claude Messages API. Returns (reply_dict, tokens_in, tokens_out).
 
-    W testach ta funkcja jest podmieniana – prawdziwy klucz nie jest potrzebny.
+    Tests replace this function – no real key is needed.
     """
-    import anthropic  # import tutaj, żeby serwer startował szybciej
-    klient = anthropic.Anthropic(api_key=klucz, timeout=CLAUDE_CZEKAJ_S, max_retries=CLAUDE_PONOWIENIA)
-    parametry = dict(
+    import anthropic  # imported here so the server starts faster
+    client = anthropic.Anthropic(api_key=key, timeout=CLAUDE_TIMEOUT_S, max_retries=CLAUDE_RETRIES)
+    params = dict(
         model=model,
-        max_tokens=MAKS_TOKENOW_ODPOWIEDZI,
-        # pamięć podręczna (prompt caching): stały prompt systemowy ma własny punkt zapisu,
-        # a automatyczny punkt na końcu rozmowy sprawia, że przy kolejnym pytaniu cała dotychczasowa
-        # rozmowa (rosnący prefiks) jest czytana z cache – ok. 10× taniej niż zwykłe tokeny wejścia
+        max_tokens=MAX_REPLY_TOKENS,
+        # prompt caching: the constant system prompt has its own write point,
+        # and the automatic point at the end of the conversation means that on the next question the whole
+        # conversation so far (a growing prefix) is read from cache – about 10× cheaper than plain input tokens
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=wiadomosci,
+        messages=messages,
         cache_control={"type": "ephemeral"},
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMAT_ODPOWIEDZI}},
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
     )
     try:
-        if model.startswith(MODELE_Z_ZAPASEM):
-            # przy odmowie API samo spróbuje innego modelu
-            odp = klient.beta.messages.create(betas=[BETA_ZAPASOWEGO_MODELU],
-                                              fallbacks="default", **parametry)
+        if model.startswith(MODELS_WITH_FALLBACK):
+            # on refusal the API itself tries another model
+            response = client.beta.messages.create(betas=[FALLBACK_MODEL_BETA],
+                                                   fallbacks="default", **params)
         else:
-            odp = klient.messages.create(**parametry)
+            response = client.messages.create(**params)
     except anthropic.AuthenticationError:
-        raise BladRozmowy("Zły klucz Anthropic. Sprawdź go w ustawieniach rodzica.")
+        raise ChatError("Zły klucz Anthropic. Sprawdź go w ustawieniach rodzica.")
     except anthropic.PermissionDeniedError:
-        raise BladRozmowy("Klucz Anthropic nie ma dostępu do tego modelu.")
+        raise ChatError("Klucz Anthropic nie ma dostępu do tego modelu.")
     except anthropic.NotFoundError:
-        raise BladRozmowy("Nieznany model %s. Wybierz inny w ustawieniach rodzica." % model)
+        raise ChatError("Nieznany model %s. Wybierz inny w ustawieniach rodzica." % model)
     except anthropic.RateLimitError:
-        raise BladRozmowy("Za dużo pytań naraz albo skończyły się środki na koncie Anthropic.")
+        raise ChatError("Za dużo pytań naraz albo skończyły się środki na koncie Anthropic.")
     except anthropic.BadRequestError as e:
-        raise BladRozmowy("Claude nie przyjął pytania: %s" % getattr(e, "message", e))
+        raise ChatError("Claude nie przyjął pytania: %s" % getattr(e, "message", e))
     except anthropic.APIStatusError as e:
-        raise BladRozmowy("Usługa Claude ma kłopot (%s). Spróbuj za chwilę." % e.status_code)
+        raise ChatError("Usługa Claude ma kłopot (%s). Spróbuj za chwilę." % e.status_code)
     except anthropic.APIConnectionError:
-        raise BladRozmowy("Brak połączenia z internetem albo z usługą Claude.")
+        raise ChatError("Brak połączenia z internetem albo z usługą Claude.")
 
-    u = odp.usage
-    zapis = getattr(u, "cache_creation_input_tokens", 0) or 0
-    odczyt = getattr(u, "cache_read_input_tokens", 0) or 0
-    we = (u.input_tokens or 0) + zapis + odczyt
-    wy = u.output_tokens or 0
-    cache = {"zapis": zapis, "odczyt": odczyt}
-    if odp.stop_reason == "refusal":
-        return (odpowiedz_kseni("Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
-                                czeka_na_odpowiedz=True), we, wy, cache)
-    tekst = next((b.text for b in odp.content if b.type == "text"), "")
+    u = response.usage
+    cache_write = getattr(u, "cache_creation_input_tokens", 0) or 0
+    cache_read = getattr(u, "cache_read_input_tokens", 0) or 0
+    tokens_in = (u.input_tokens or 0) + cache_write + cache_read
+    tokens_out = u.output_tokens or 0
+    cache = {"write": cache_write, "read": cache_read}
+    if response.stop_reason == "refusal":
+        return (ksenia_reply("Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
+                             awaits_reply=True), tokens_in, tokens_out, cache)
+    text = next((b.text for b in response.content if b.type == "text"), "")
     try:
-        dane = json.loads(tekst)
+        data = json.loads(text)
     except ValueError:
-        if odp.stop_reason == "max_tokens":
-            raise BladRozmowy("Odpowiedź była za długa. Spróbuj zapytać krócej.")
-        dane = odpowiedz_kseni(tekst.strip())
-    return dane, we, wy, cache
+        if response.stop_reason == "max_tokens":
+            raise ChatError("Odpowiedź była za długa. Spróbuj zapytać krócej.")
+        data = ksenia_reply(text.strip())
+    return data, tokens_in, tokens_out, cache
 
 
-def sprawdz_klucz_anthropic(klucz, model):
-    """Sprawdza klucz i dostęp do modelu (bez kosztów – tylko informacja o modelu)."""
-    if not klucz:
-        raise BladRozmowy("Brak klucza Anthropic.")
-    if not klucz.startswith(PREFIKS_KLUCZA_ANTHROPIC):
-        raise BladRozmowy(KOMUNIKAT_ZLY_PREFIKS_KLUCZA)
+def check_anthropic_key(key, model):
+    """Checks the key and access to the model (free of charge – model information only)."""
+    if not key:
+        raise ChatError("Brak klucza Anthropic.")
+    if not key.startswith(ANTHROPIC_KEY_PREFIX):
+        raise ChatError(BAD_KEY_PREFIX_MESSAGE)
     import anthropic
-    klient = anthropic.Anthropic(api_key=klucz, timeout=SPRAWDZANIE_KLUCZA_CZEKAJ_S,
-                                 max_retries=SPRAWDZANIE_KLUCZA_PONOWIENIA)
+    client = anthropic.Anthropic(api_key=key, timeout=KEY_CHECK_TIMEOUT_S,
+                                 max_retries=KEY_CHECK_RETRIES)
     try:
-        m = klient.models.retrieve(model)
+        m = client.models.retrieve(model)
     except anthropic.AuthenticationError:
-        raise BladRozmowy("Anthropic nie przyjął tego klucza (401). Utwórz nowy klucz na console.anthropic.com → API Keys.")
+        raise ChatError("Anthropic nie przyjął tego klucza (401). Utwórz nowy klucz na console.anthropic.com → API Keys.")
     except anthropic.PermissionDeniedError:
-        raise BladRozmowy("Klucz jest poprawny, ale nie ma dostępu do modelu %s." % model)
+        raise ChatError("Klucz jest poprawny, ale nie ma dostępu do modelu %s." % model)
     except anthropic.NotFoundError:
-        raise BladRozmowy("Klucz działa, ale model %s nie istnieje albo nie jest dostępny." % model)
+        raise ChatError("Klucz działa, ale model %s nie istnieje albo nie jest dostępny." % model)
     except anthropic.APIConnectionError:
-        raise BladRozmowy("Brak połączenia z Anthropic – sprawdź internet na tym komputerze.")
+        raise ChatError("Brak połączenia z Anthropic – sprawdź internet na tym komputerze.")
     except anthropic.APIStatusError as e:
-        raise BladRozmowy("Anthropic odpowiedział błędem %s." % e.status_code)
+        raise ChatError("Anthropic odpowiedział błędem %s." % e.status_code)
     return "Klucz działa, model %s jest dostępny. (Środki na koncie sprawdzisz na console.anthropic.com → Billing.)" % (
         getattr(m, "display_name", None) or model)
 
 
-def biezaca_sesja(con, teraz, nowa=False):
-    po = int(ustawienie("nowa_rozmowa_po_min")) * Czas.SEKUND_W_MINUCIE
-    w = con.execute("SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1").fetchone()
-    if w and not nowa and not w[2] and teraz - w[1] < po:
-        return w[0]
-    if w and not w[2]:
-        con.execute("UPDATE sesje SET zamknieta=1 WHERE id=?", (w[0],))
+def current_session(con, now, new=False):
+    idle_limit = int(setting("nowa_rozmowa_po_min")) * Time.SECONDS_PER_MINUTE
+    row = con.execute("SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1").fetchone()
+    if row and not new and not row[2] and now - row[1] < idle_limit:
+        return row[0]
+    if row and not row[2]:
+        con.execute("UPDATE sesje SET zamknieta=1 WHERE id=?", (row[0],))
     cur = con.execute("INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
-                      (sformatuj_czas(Format.DATA_CZAS, teraz), teraz))
+                      (format_time(Format.DATE_TIME, now), now))
     return cur.lastrowid
 
 
-def poczatek_kontekstu(ile, n):
-    """Od której wiadomości sesji zaczyna się kontekst.
+def context_start(count, n):
+    """Which message of the session the context starts from.
 
-    Okno NIE przesuwa się o jedną wiadomość (wtedy początek rozmowy zmieniałby się przy każdym pytaniu
-    i pamięć podręczna Claude nigdy by nie trafiała). Kontekst rośnie od N do 3×N wiadomości, a potem
-    jednym skokiem skraca się z powrotem do N ostatnich – między skokami początek jest stały,
-    więc kolejne pytania czytają dotychczasową rozmowę z cache.
+    The window does NOT slide by one message (the start of the conversation would then change on every
+    question and Claude's cache would never hit). The context grows from N to 3×N messages and then
+    shrinks back to the last N in one jump – between jumps the start is constant,
+    so further questions read the conversation so far from cache.
     """
-    maks = MNOZNIK_KONTEKSTU * n
-    if ile <= maks:
+    max_count = CONTEXT_MULTIPLIER * n
+    if count <= max_count:
         return 0
-    krok = maks - n
-    return ((ile - n) // krok) * krok
+    step = max_count - n
+    return ((count - n) // step) * step
 
 
-def kontekst(con, sesja_id):
-    """Wiadomości sesji do Claude (od stałego początku, patrz poczatek_kontekstu), zdjęcia jako opis."""
-    n = max(MIN_KONTEKST, int(ustawienie("kontekst_wiadomosci")))
-    wiersze = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id",
-                          (sesja_id,)).fetchall()
-    wiersze = wiersze[poczatek_kontekstu(len(wiersze), n):]
-    wynik = []
-    for rola, tekst, zdjecie in wiersze:
-        r = "assistant" if rola == Rola.KSENIA else "user"
-        if zdjecie and r == "user":
-            tekst = "[Dziecko pokazało zdjęcie] " + tekst
-        if wynik and wynik[-1]["role"] == r:
-            wynik[-1]["content"] += "\n" + tekst
+def build_context(con, session_id):
+    """Session messages for Claude (from a stable start, see context_start), photos as a description."""
+    n = max(MIN_CONTEXT, int(setting("kontekst_wiadomosci")))
+    rows = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id",
+                       (session_id,)).fetchall()
+    rows = rows[context_start(len(rows), n):]
+    result = []
+    for role, text, photo in rows:
+        r = "assistant" if role == Role.KSENIA else "user"
+        if photo and r == "user":
+            text = "[Dziecko pokazało zdjęcie] " + text
+        if result and result[-1]["role"] == r:
+            result[-1]["content"] += "\n" + text
         else:
-            wynik.append({"role": r, "content": tekst})
-    while wynik and wynik[0]["role"] != "user":
-        wynik.pop(0)
-    return wynik
+            result.append({"role": r, "content": text})
+    while result and result[0]["role"] != "user":
+        result.pop(0)
+    return result
 
 
-def liczba_kosteczek():
-    return stan_pobierz(KluczStanu.KOSTECZKI, 0)
+def bone_count():
+    return get_state(StateKey.BONES, 0)
 
 
-def _data_z(czas):
-    """Data z napisu w formacie Format.DATA_CZAS."""
-    return czas[:10]
+def _date_of(stamp):
+    """The date from a string in the Format.DATE_TIME format."""
+    return stamp[:10]
 
 
-def _godzina_z(czas):
-    """Godzina i minuta z napisu w formacie Format.DATA_CZAS."""
-    return czas[11:16]
+def _time_of(stamp):
+    """Hour and minute from a string in the Format.DATE_TIME format."""
+    return stamp[11:16]
 
 
-def rozmowa(tekst, tryb=Tryb.ROZMOWA, zdjecie_b64=None, zdjecie_plik=None, nowa=False, teraz=None):
-    """Główna logika rozmowy. Zwraca słownik do wysłania na tablet."""
-    teraz = teraz or time.time()
-    klucz = USTAWIENIA.get("anthropic_klucz") or ""
-    if not klucz:
-        raise BladRozmowy("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
-    tryb = tryb if tryb in NAZWY_TRYBOW else Tryb.ROZMOWA
-    tekst = (tekst or "").strip()[:MAKS_TEKST_DZIECKA]
+def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
+    """The main chat logic. Returns a dictionary to send to the tablet."""
+    now = now or time.time()
+    key = SETTINGS.get("anthropic_klucz") or ""
+    if not key:
+        raise ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
+    mode = mode if mode in MODE_NAMES else Mode.CHAT
+    text = (text or "").strip()[:MAX_CHILD_TEXT]
 
-    dost = sprawdz_dostepnosc(teraz, aktywnosc=True)
-    if not dost["dostepna"]:
-        return {"ok": False, "niedostepna": True, **odpowiedz_kseni(dost["komunikat"]), "stan": dost}
+    availability = check_availability(now, activity=True)
+    if not availability["available"]:
+        return {"ok": False, "unavailable": True, **ksenia_reply(availability["message"]), "availability": availability}
 
-    # tekst wysyłany do Claude i zapisywany w historii
-    rola = Rola.DZIECKO
-    if tryb == Tryb.ZAGADUJE:
-        rola = Rola.NOTATKA
-        tekst = notatka("Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
-                        "ciekawostkę o AI albo którąś z gier.")
-    elif TRYBY.get(tryb) and not tekst:
-        rola = Rola.NOTATKA
-        tekst = notatka("Dziecko wybrało grę: %s. Zacznij ją." % TRYBY[tryb])
-    elif zdjecie_b64 and not tekst:
-        tekst = PYTANIE_DO_ZDJECIA
-    if not tekst:
-        raise BladRozmowy("Pusta wiadomość.")
+    # text sent to Claude and saved in history
+    role = Role.CHILD
+    if mode == Mode.NUDGE:
+        role = Role.NOTE
+        text = note("Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
+                    "ciekawostkę o AI albo którąś z gier.")
+    elif MODES.get(mode) and not text:
+        role = Role.NOTE
+        text = note("Dziecko wybrało grę: %s. Zacznij ją." % MODES[mode])
+    elif photo_b64 and not text:
+        text = PHOTO_QUESTION
+    if not text:
+        raise ChatError("Pusta wiadomość.")
 
-    model = ustawienie("model")
-    czas = sformatuj_czas(Format.DATA_CZAS, teraz)
-    dzien = _data_z(czas)
+    model = setting("model")
+    stamp = format_time(Format.DATE_TIME, now)
+    day = _date_of(stamp)
     with db() as con:
-        sesja = biezaca_sesja(con, teraz, nowa)
-        wiad = kontekst(con, sesja)
-        tresc_teraz = tekst
-        if zdjecie_b64:
-            tresc_teraz = [{"type": "image", "source": {"type": "base64", "media_type": Mime.JPEG,
-                                                         "data": zdjecie_b64}},
-                           {"type": "text", "text": tekst}]
-        if wiad and wiad[-1]["role"] == "user":
-            # poprzednia wiadomość nie dostała odpowiedzi (np. błąd sieci) – złącz
-            poprz = wiad.pop()["content"]
-            if isinstance(tresc_teraz, list):
-                tresc_teraz[1]["text"] = poprz + "\n" + tekst
+        session = current_session(con, now, new)
+        messages = build_context(con, session)
+        content_now = text
+        if photo_b64:
+            content_now = [{"type": "image", "source": {"type": "base64", "media_type": Mime.JPEG,
+                                                         "data": photo_b64}},
+                           {"type": "text", "text": text}]
+        if messages and messages[-1]["role"] == "user":
+            # the previous message got no answer (e.g. network error) – merge
+            previous = messages.pop()["content"]
+            if isinstance(content_now, list):
+                content_now[1]["text"] = previous + "\n" + text
             else:
-                tresc_teraz = poprz + "\n" + tekst
-        wiad.append({"role": "user", "content": tresc_teraz})
+                content_now = previous + "\n" + text
+        messages.append({"role": "user", "content": content_now})
         con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
-                    "VALUES (?,?,?,?,?,?,?)", (sesja, czas, dzien, rola, tekst, tryb, zdjecie_plik))
-        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (teraz, sesja))
+                    "VALUES (?,?,?,?,?,?,?)", (session, stamp, day, role, text, mode, photo_file))
+        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
-    wynik_claude = zapytaj_claude(prompt_systemowy(), wiad, model, klucz)
-    dane, we, wy = wynik_claude[:3]
-    cache = wynik_claude[3] if len(wynik_claude) > 3 else {"zapis": 0, "odczyt": 0}
-    odp_tekst = str(dane.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
-    emocja = dane.get("emocja") if dane.get("emocja") in EMOCJE else Emocja.SPOKOJ
-    kosteczka = bool(dane.get("kosteczka"))
-    czeka = bool(dane.get("czeka_na_odpowiedz"))
+    claude_result = ask_claude(system_prompt(), messages, model, key)
+    data, tokens_in, tokens_out = claude_result[:3]
+    cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
+    reply_text = str(data.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
+    emotion = data.get("emocja") if data.get("emocja") in EMOTIONS else Emotion.CALM
+    bone = bool(data.get("kosteczka"))
+    awaits = bool(data.get("czeka_na_odpowiedz"))
 
     with db() as con:
         con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
                     "tokeny_wy, model, cache_odczyt, cache_zapis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (sesja, sformatuj_czas(Format.DATA_CZAS), dzien, Rola.KSENIA, odp_tekst, tryb, emocja,
-                     we, wy, model, cache["odczyt"], cache["zapis"]))
-        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), sesja))
-    dolicz_zuzycie(Zuzycie.CLAUDE_WE, we, teraz)
-    dolicz_zuzycie(Zuzycie.CLAUDE_WY, wy, teraz)
-    dolicz_zuzycie(Zuzycie.CLAUDE_CACHE_ODCZYT, cache["odczyt"], teraz)
-    dolicz_zuzycie(Zuzycie.CLAUDE_CACHE_ZAPIS, cache["zapis"], teraz)
-    kosteczki = liczba_kosteczek()
-    if kosteczka:
-        kosteczki += 1
-        stan_zapisz(KluczStanu.KOSTECZKI, kosteczki)
-    return {"ok": True, **odpowiedz_kseni(odp_tekst, emocja, kosteczka, czeka), "kosteczki": kosteczki,
-            "sesja": sesja, "stan": sprawdz_dostepnosc()}
+                    (session, format_time(Format.DATE_TIME), day, Role.KSENIA, reply_text, mode, emotion,
+                     tokens_in, tokens_out, model, cache["read"], cache["write"]))
+        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
+    add_usage(Usage.CLAUDE_IN, tokens_in, now)
+    add_usage(Usage.CLAUDE_OUT, tokens_out, now)
+    add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
+    add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
+    bones = bone_count()
+    if bone:
+        bones += 1
+        set_state(StateKey.BONES, bones)
+    return {"ok": True, **ksenia_reply(reply_text, emotion, bone, awaits), "kosteczki": bones,
+            "sesja": session, "availability": check_availability()}
 
 
-ZDJECIA_DIR = os.path.join(DATA_DIR, "zdjecia")
-MAKS_ZDJECIE = 4_000_000
-NAGLOWEK_JPEG = b"\xff\xd8\xff"
+PHOTOS_DIR = os.path.join(DATA_DIR, "zdjecia")
+MAX_PHOTO = 4_000_000
+JPEG_HEADER = b"\xff\xd8\xff"
 
 
-def zapisz_zdjecie(b64, teraz=None):
-    """Sprawdza i zapisuje zdjęcie JPEG z tabletu. Zwraca (czysty_base64, ścieżka_względna)."""
+def save_photo(b64, now=None):
+    """Checks and saves a JPEG photo from the tablet. Returns (clean_base64, relative_path)."""
     import base64
     import binascii
     if not isinstance(b64, str):
-        raise BladRozmowy("Niepoprawne zdjęcie.")
+        raise ChatError("Niepoprawne zdjęcie.")
     if b64.startswith("data:"):
         b64 = b64.split(",", 1)[-1]
     try:
-        dane = base64.b64decode(b64, validate=True)
+        data = base64.b64decode(b64, validate=True)
     except (binascii.Error, ValueError):
-        raise BladRozmowy("Niepoprawne zdjęcie.")
-    if not dane.startswith(NAGLOWEK_JPEG):
-        raise BladRozmowy("Zdjęcie musi być w formacie JPEG.")
-    if len(dane) > MAKS_ZDJECIE:
-        raise BladRozmowy("Zdjęcie jest za duże.")
-    kiedy = teraz or time.time()
-    dzien = sformatuj_czas(Format.DATA, kiedy)
-    nazwa = "%s_%s.jpg" % (sformatuj_czas(Format.GODZINA_W_NAZWIE_PLIKU, kiedy), hashlib.sha256(dane).hexdigest()[:8])
-    os.makedirs(os.path.join(ZDJECIA_DIR, dzien), exist_ok=True)
-    with open(os.path.join(ZDJECIA_DIR, dzien, nazwa), "wb") as f:
-        f.write(dane)
-    return base64.b64encode(dane).decode("ascii"), dzien + "/" + nazwa
+        raise ChatError("Niepoprawne zdjęcie.")
+    if not data.startswith(JPEG_HEADER):
+        raise ChatError("Zdjęcie musi być w formacie JPEG.")
+    if len(data) > MAX_PHOTO:
+        raise ChatError("Zdjęcie jest za duże.")
+    when = now or time.time()
+    day = format_time(Format.DATE, when)
+    name = "%s_%s.jpg" % (format_time(Format.FILENAME_TIME, when), hashlib.sha256(data).hexdigest()[:8])
+    os.makedirs(os.path.join(PHOTOS_DIR, day), exist_ok=True)
+    with open(os.path.join(PHOTOS_DIR, day, name), "wb") as f:
+        f.write(data)
+    return base64.b64encode(data).decode("ascii"), day + "/" + name
 
 
-def sciezka_zdjecia(wzgledna):
-    """Bezpieczna ścieżka do zdjęcia w dane/zdjecia (bez wychodzenia poza folder)."""
-    p = os.path.realpath(os.path.join(ZDJECIA_DIR, str(wzgledna or "")))
-    baza = os.path.realpath(ZDJECIA_DIR)
-    if not p.startswith(baza + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
+def photo_path(relative):
+    """Safe path to a photo in dane/zdjecia (without leaving the folder)."""
+    p = os.path.realpath(os.path.join(PHOTOS_DIR, str(relative or "")))
+    base = os.path.realpath(PHOTOS_DIR)
+    if not p.startswith(base + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
         return None
     return p
 
 
-OSTATNI_BLAD = {"czas": None, "tekst": ""}     # dla rodzica: prawdziwy powód „coś mi nie wyszło”
+LAST_ERROR = {"time": None, "text": ""}        # for the parent: the real reason behind „coś mi nie wyszło”
 
 
-def zapisz_blad(tekst):
-    OSTATNI_BLAD.update(czas=sformatuj_czas(Format.DATA_CZAS), tekst=tekst)
-    print("%s  Błąd rozmowy: %s" % (sformatuj_czas(Format.GODZINA_SEKUNDY), tekst))
+def record_error(text):
+    LAST_ERROR.update(time=format_time(Format.DATE_TIME), text=text)
+    print("%s  Błąd rozmowy: %s" % (format_time(Format.HOUR_MINUTE_SECOND), text))
 
 
-def zakoncz_sesje():
+def end_sessions():
     with db() as con:
         con.execute("UPDATE sesje SET zamknieta=1 WHERE zamknieta=0")
 
 
-def status_dla_tabletu():
-    s = sprawdz_dostepnosc()
+def tablet_status():
+    s = check_availability()
     s.update({
-        "wersja": WERSJA,
-        "rozmowa": bool(USTAWIENIA.get("anthropic_klucz")),
-        "glosy_w_chmurze": bool(USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]),
-        "pin": bool(USTAWIENIA.get("pin_rodzica")),
-        "zagadywanie": bool(USTAWIENIA.get("zagadywanie")),
-        "stt": ustawienie("stt"),
-        "stt_azure": bool(USTAWIENIA["azure_klucz"]),
-        "zywa_rozmowa": bool(USTAWIENIA.get("zywa_rozmowa")),
-        "glos": USTAWIENIA.get("glos_tabletu") or "",
-        "wysokosc": USTAWIENIA.get("glos_wysokosc", DOMYSLNE["glos_wysokosc"]),
-        "szybkosc": USTAWIENIA.get("glos_szybkosc", DOMYSLNE["glos_szybkosc"]),
-        "kosteczki": liczba_kosteczek(),
-        "wiadomosci_dzis": wiadomosci_dzis(),
-        "limit_dzienny": ustawienie_liczbowe("limit_dzienny"),
+        "version": VERSION,
+        "chat": bool(SETTINGS.get("anthropic_klucz")),
+        "cloud_voices": bool(SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]),
+        "pin": bool(SETTINGS.get("pin_rodzica")),
+        "zagadywanie": bool(SETTINGS.get("zagadywanie")),
+        "stt": setting("stt"),
+        "stt_azure": bool(SETTINGS["azure_klucz"]),
+        "zywa_rozmowa": bool(SETTINGS.get("zywa_rozmowa")),
+        "glos": SETTINGS.get("glos_tabletu") or "",
+        "wysokosc": SETTINGS.get("glos_wysokosc", DEFAULTS["glos_wysokosc"]),
+        "szybkosc": SETTINGS.get("glos_szybkosc", DEFAULTS["glos_szybkosc"]),
+        "kosteczki": bone_count(),
+        "messages_today": messages_today(),
+        "limit_dzienny": int_setting("limit_dzienny"),
     })
     return s
 
 
-# --- panel rodzica: logowanie PIN-em ----------------------------------------
-TOKENY = {}                 # token → ważny do (czas); tylko w pamięci, restart wylogowuje
-TOKEN_WAZNY_S = 12 * Czas.SEKUND_W_GODZINIE
-_proby_pin = {}             # ip → [liczba złych prób, zablokowany do]
-PIN_MIN_CYFR, PIN_MAKS_CYFR = 4, 8
-KOMUNIKAT_ZLY_FORMAT_PIN = "PIN to od %d do %d cyfr." % (PIN_MIN_CYFR, PIN_MAKS_CYFR)
-PIN_PROB_BEZ_BLOKADY = 5                          # od tylu złych prób zaczyna się blokada
-PIN_PIERWSZA_BLOKADA_S = Czas.SEKUND_W_MINUCIE    # z każdą kolejną próbą dwa razy dłuższa
-PIN_MAKS_BLOKADA_S = 15 * Czas.SEKUND_W_MINUCIE
+# --- parent panel: PIN login ------------------------------------------------
+TOKENS = {}                 # token → valid until (time); in memory only, a restart logs out
+TOKEN_TTL_S = 12 * Time.SECONDS_PER_HOUR
+_pin_attempts = {}          # ip → [number of bad attempts, locked until]
+PIN_MIN_DIGITS, PIN_MAX_DIGITS = 4, 8
+BAD_PIN_FORMAT_MESSAGE = "PIN to od %d do %d cyfr." % (PIN_MIN_DIGITS, PIN_MAX_DIGITS)
+PIN_ATTEMPTS_BEFORE_LOCK = 5                      # the lock starts at this many bad attempts
+PIN_FIRST_LOCK_S = Time.SECONDS_PER_MINUTE        # twice as long with each further attempt
+PIN_MAX_LOCK_S = 15 * Time.SECONDS_PER_MINUTE
 
 
-def pin_poprawny(pin):
-    return pin.isdigit() and PIN_MIN_CYFR <= len(pin) <= PIN_MAKS_CYFR
+def valid_pin(pin):
+    return pin.isdigit() and PIN_MIN_DIGITS <= len(pin) <= PIN_MAX_DIGITS
 
 
-def nowy_token():
-    teraz = time.time()
-    for t, do in list(TOKENY.items()):
-        if do < teraz:
-            TOKENY.pop(t, None)
+def new_token():
+    now = time.time()
+    for t, until in list(TOKENS.items()):
+        if until < now:
+            TOKENS.pop(t, None)
     t = secrets.token_urlsafe(24)
-    TOKENY[t] = teraz + TOKEN_WAZNY_S
+    TOKENS[t] = now + TOKEN_TTL_S
     return t
 
 
-def token_wazny(t):
-    return bool(t) and TOKENY.get(t, 0) > time.time()
+def token_valid(t):
+    return bool(t) and TOKENS.get(t, 0) > time.time()
 
 
-def blokada_pin(ip):
-    """Ile sekund jeszcze trwa blokada po złych próbach PIN-u (0 = brak blokady)."""
-    _, do = _proby_pin.get(ip, (0, 0))
-    return max(0, int(do - time.time() + 0.999))
+def pin_lock_remaining(ip):
+    """How many more seconds the lock after bad PIN attempts lasts (0 = not locked)."""
+    _, until = _pin_attempts.get(ip, (0, 0))
+    return max(0, int(until - time.time() + 0.999))
 
 
-def zla_proba_pin(ip):
-    n, _ = _proby_pin.get(ip, (0, 0))
+def record_bad_pin(ip):
+    n, _ = _pin_attempts.get(ip, (0, 0))
     n += 1
-    # po 5 złych próbach 1 minuta przerwy, potem coraz dłużej (do 15 minut)
-    do = 0
-    if n >= PIN_PROB_BEZ_BLOKADY:
-        do = time.time() + min(PIN_MAKS_BLOKADA_S, PIN_PIERWSZA_BLOKADA_S * 2 ** (n - PIN_PROB_BEZ_BLOKADY))
-    _proby_pin[ip] = (n, do)
+    # after 5 bad attempts a 1 minute pause, then longer and longer (up to 15 minutes)
+    until = 0
+    if n >= PIN_ATTEMPTS_BEFORE_LOCK:
+        until = time.time() + min(PIN_MAX_LOCK_S, PIN_FIRST_LOCK_S * 2 ** (n - PIN_ATTEMPTS_BEFORE_LOCK))
+    _pin_attempts[ip] = (n, until)
 
 
-def dobra_proba_pin(ip):
-    _proby_pin.pop(ip, None)
+def record_good_pin(ip):
+    _pin_attempts.pop(ip, None)
 
 
-# --- panel rodzica: rozmowy, zużycie, eksport --------------------------------
-MAKS_ROZMOW = 5000                 # najwięcej wiadomości w jednej odpowiedzi i w eksporcie
-DOMYSLNIE_ROZMOW = 1000
-MAKS_HISTORII, DOMYSLNIE_HISTORII = 500, 100
-MAKS_WIERSZY_POPRZEDNICH_MIESIECY = 60
+# --- parent panel: conversations, usage, export ------------------------------
+MAX_MESSAGES = 5000                # most messages in one response and in an export
+DEFAULT_MESSAGES = 1000
+MAX_HISTORY, DEFAULT_HISTORY = 500, 100
+MAX_PREVIOUS_MONTH_ROWS = 60
 
 
-def dni_rozmow():
+def chat_days():
     with db() as con:
-        wiersze = con.execute(
+        rows = con.execute(
             "SELECT dzien, SUM(rola IN (?,?)), SUM(zdjecie IS NOT NULL), COUNT(DISTINCT sesja_id), "
-            # znaki 12–16 kolumny czas to godzina i minuta
+            # characters 12–16 of the czas column are hour and minute
             "MIN(substr(czas,12,5)), MAX(substr(czas,12,5)) FROM wiadomosci GROUP BY dzien ORDER BY dzien DESC",
-            Rola.OD_DZIECKA).fetchall()
-    return [{"dzien": d, "wiadomosci": w or 0, "zdjecia": z or 0, "rozmowy": s, "od": a, "do": b}
-            for d, w, z, s, a, b in wiersze]
+            Role.FROM_CHILD).fetchall()
+    return [{"dzien": day, "messages": message_count or 0, "photos": photo_count or 0, "conversations": session_count,
+             "from": first_time, "to": last_time}
+            for day, message_count, photo_count, session_count, first_time, last_time in rows]
 
 
-def rozmowy_rodzica(dzien=None, ile=DOMYSLNIE_ROZMOW, od=None, do=None):
-    """Wiadomości w kolejności czasu (dla dnia albo zakresu dni)."""
-    ile = _ogranicz(ile, 1, MAKS_ROZMOW)
-    warunki, arg = [], []
-    if dzien:
-        warunki.append("dzien = ?"); arg.append(dzien)
-    if od:
-        warunki.append("dzien >= ?"); arg.append(od)
-    if do:
-        warunki.append("dzien <= ?"); arg.append(do)
+def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None):
+    """Messages in time order (for a day or a range of days)."""
+    limit = _clamp(limit, 1, MAX_MESSAGES)
+    conditions, args = [], []
+    if day:
+        conditions.append("dzien = ?"); args.append(day)
+    if date_from:
+        conditions.append("dzien >= ?"); args.append(date_from)
+    if date_to:
+        conditions.append("dzien <= ?"); args.append(date_to)
     sql = ("SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
-           "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(warunki) if warunki else ""))
+           "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(conditions) if conditions else ""))
     with db() as con:
-        wiersze = con.execute(sql, arg + [ile]).fetchall()[::-1]
-    return [{"id": i, "sesja": s, "czas": c, "rola": r, "tekst": t, "tryb": tr, "emocja": e, "zdjecie": z}
-            for i, s, c, r, t, tr, e, z in wiersze]
+        rows = con.execute(sql, args + [limit]).fetchall()[::-1]
+    return [{"id": message_id, "sesja": session_id, "czas": stamp, "rola": role, "tekst": text, "tryb": mode,
+             "emocja": emotion, "zdjecie": photo}
+            for message_id, session_id, stamp, role, text, mode, emotion, photo in rows]
 
 
-AZURE_TTS_DARMOWE = 500_000        # znaków miesięcznie w planie F0
-AZURE_STT_DARMOWE_S = 5 * Czas.SEKUND_W_GODZINIE     # sekund miesięcznie w planie F0
-# cennik Anthropic: ceny w MODELE są za milion tokenów; odczyt z cache i zapis do cache (5 min) jako ułamek
-# ceny wejścia
-TOKENOW_W_CENNIKU = 1e6
-MNOZNIK_ZAPISU_CACHE = 1.25
-MNOZNIK_ODCZYTU_CACHE = 0.1
+AZURE_TTS_FREE = 500_000           # characters per month on the F0 plan
+AZURE_STT_FREE_S = 5 * Time.SECONDS_PER_HOUR         # seconds per month on the F0 plan
+# Anthropic pricing: prices in MODELS are per million tokens; cache read and cache write (5 min) as a fraction
+# of the input price
+TOKENS_PER_PRICE = 1e6
+CACHE_WRITE_MULTIPLIER = 1.25
+CACHE_READ_MULTIPLIER = 0.1
 
 
-def cena_modelu(model, domyslna):
-    return next((m["cena"] for m in MODELE if m["id"] == model), domyslna)
+def model_price(model, default):
+    return next((m["price"] for m in MODELS if m["id"] == model), default)
 
 
-def raport_zuzycia():
-    miesiac = sformatuj_czas(Format.MIESIAC)
-    u = zuzycie_miesiac(miesiac)
-    cena = cena_modelu(USTAWIENIA.get("model"), MODELE[0]["cena"])
+def usage_report():
+    month = format_time(Format.MONTH)
+    u = monthly_usage(month)
+    price = model_price(SETTINGS.get("model"), MODELS[0]["price"])
     with db() as con:
-        po_modelach = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
-                                  "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
-                                  "GROUP BY model", (Rola.KSENIA, miesiac)).fetchall()
-        wczesniej = con.execute("SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
-                                "ORDER BY miesiac DESC LIMIT ?",
-                                (miesiac, MAKS_WIERSZY_POPRZEDNICH_MIESIECY)).fetchall()
-    koszt = 0.0
-    for model, we, wy, odczyt, zapis in po_modelach:
-        cena_we, cena_wy = cena_modelu(model, cena)
-        we, odczyt, zapis = we or 0, odczyt or 0, zapis or 0
-        zwykle = max(0, we - odczyt - zapis)
-        wejscie = zwykle + MNOZNIK_ZAPISU_CACHE * zapis + MNOZNIK_ODCZYTU_CACHE * odczyt
-        koszt += wejscie / TOKENOW_W_CENNIKU * cena_we + (wy or 0) / TOKENOW_W_CENNIKU * cena_wy
-    poprzednie = {}
-    for m, r, n in wczesniej:
-        poprzednie.setdefault(m, {})[r] = n
+        by_model = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
+                               "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
+                               "GROUP BY model", (Role.KSENIA, month)).fetchall()
+        earlier = con.execute("SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
+                              "ORDER BY miesiac DESC LIMIT ?",
+                              (month, MAX_PREVIOUS_MONTH_ROWS)).fetchall()
+    cost = 0.0
+    for model, tokens_in, tokens_out, cache_read, cache_write in by_model:
+        price_in, price_out = model_price(model, price)
+        tokens_in, cache_read, cache_write = tokens_in or 0, cache_read or 0, cache_write or 0
+        regular = max(0, tokens_in - cache_read - cache_write)
+        input_cost_tokens = regular + CACHE_WRITE_MULTIPLIER * cache_write + CACHE_READ_MULTIPLIER * cache_read
+        cost += input_cost_tokens / TOKENS_PER_PRICE * price_in + (tokens_out or 0) / TOKENS_PER_PRICE * price_out
+    previous_months = {}
+    for earlier_month, kind, amount in earlier:
+        previous_months.setdefault(earlier_month, {})[kind] = amount
     return {
-        "miesiac": miesiac,
-        "tts_azure_znaki": u.get(Zuzycie.TTS_AZURE, 0), "tts_azure_limit": AZURE_TTS_DARMOWE,
-        "tts_eleven_znaki": u.get(Zuzycie.TTS_ELEVEN, 0),
-        "stt_azure_s": u.get(Zuzycie.STT_AZURE_S, 0), "stt_azure_limit_s": AZURE_STT_DARMOWE_S,
-        "claude_we": u.get(Zuzycie.CLAUDE_WE, 0), "claude_wy": u.get(Zuzycie.CLAUDE_WY, 0),
-        "claude_koszt_usd": round(koszt, 6),
-        "claude_cache_odczyt": u.get(Zuzycie.CLAUDE_CACHE_ODCZYT, 0),
-        "claude_cache_zapis": u.get(Zuzycie.CLAUDE_CACHE_ZAPIS, 0),
-        "wiadomosci_dzis": wiadomosci_dzis(), "limit_dzienny": ustawienie_liczbowe("limit_dzienny"),
-        "kosteczki": liczba_kosteczek(),
-        "stan": sprawdz_dostepnosc(),
-        "ostatni_blad": OSTATNI_BLAD if OSTATNI_BLAD["czas"] else None,
-        "poprzednie": [{"miesiac": m, **v} for m, v in sorted(poprzednie.items(), reverse=True)],
+        "miesiac": month,
+        "tts_azure_znaki": u.get(Usage.TTS_AZURE, 0), "tts_azure_limit": AZURE_TTS_FREE,
+        "tts_eleven_znaki": u.get(Usage.TTS_ELEVEN, 0),
+        "stt_azure_s": u.get(Usage.STT_AZURE_S, 0), "stt_azure_limit_s": AZURE_STT_FREE_S,
+        "claude_we": u.get(Usage.CLAUDE_IN, 0), "claude_wy": u.get(Usage.CLAUDE_OUT, 0),
+        "claude_cost_usd": round(cost, 6),
+        "claude_cache_odczyt": u.get(Usage.CLAUDE_CACHE_READ, 0),
+        "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
+        "messages_today": messages_today(), "limit_dzienny": int_setting("limit_dzienny"),
+        "kosteczki": bone_count(),
+        "availability": check_availability(),
+        "last_error": LAST_ERROR if LAST_ERROR["time"] else None,
+        "previous": [{"miesiac": earlier_month, **v} for earlier_month, v in sorted(previous_months.items(), reverse=True)],
     }
 
 
-def _poczatek_html(tytul, styl):
-    """Początek samodzielnej strony generowanej przez serwer, razem z otwarciem <body>."""
+def _html_head(title, style):
+    """Start of a standalone page generated by the server, including the opening <body>."""
     return ("<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<title>%s</title><style>%s</style></head><body>" % (tytul, styl))
+            "<title>%s</title><style>%s</style></head><body>" % (title, style))
 
 
-STYL_EKSPORTU = (
+EXPORT_STYLE = (
     "body{font-family:system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 14px;color:#4a3210;"
     "background:#fffaf3}h1{font-size:22px}h2{margin:28px 0 8px;font-size:18px;border-bottom:2px solid #f3d6a6}"
     ".s{color:#a57a45;font-size:12px;margin:14px 0 6px}.m{margin:6px 0;padding:8px 12px;border-radius:14px;"
     "max-width:85%;width:fit-content}.d{background:#e8f3ff;margin-left:auto}.k{background:#fdf0d8}.n{background:#f3f3f3;"
     "color:#777;font-style:italic;font-size:13px}.t{font-size:11px;color:#a57a45}"
     "img{max-width:260px;border-radius:10px;display:block;margin-top:6px}")
-# rola → (klasa CSS, podpis) w eksporcie
-WYGLAD_ROL = {Rola.DZIECKO: ("d", "Dziecko"), Rola.KSENIA: ("k", "Ksenia")}
-WYGLAD_APLIKACJI = ("n", "Aplikacja")
+# role → (CSS class, caption) in the export
+ROLE_LOOK = {Role.CHILD: ("d", "Dziecko"), Role.KSENIA: ("k", "Ksenia")}
+APP_LOOK = ("n", "Aplikacja")
 
-STYL_POLACZ = (
+CONNECT_STYLE = (
     "body{font-family:system-ui,sans-serif;background:linear-gradient(135deg,#fff8f0,#ffe8d6);color:#5a3a12;"
     "margin:0;padding:20px;display:flex;flex-direction:column;align-items:center}h1{font-size:24px}"
     ".row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}section{background:#fff;border:1px solid #f3dcb8;"
@@ -1121,59 +1123,59 @@ STYL_POLACZ = (
     ".warn{background:#fff1f2;color:#be123c;border:1px solid #fecdd3;border-radius:14px;padding:10px 14px;"
     "max-width:660px;font-weight:700}")
 
-SCIEZKA_INSTALACJI_CERTYFIKATU = "/instaluj-certyfikat"
-SCIEZKA_POLACZ = "/polacz"
+CERT_INSTALL_PATH = "/instaluj-certyfikat"
+CONNECT_PATH = "/polacz"
 
 
-def eksport_html(od=None, do=None):
-    """Jeden plik HTML z rozmowami i zdjęciami (zdjęcia wbudowane), do otwarcia w przeglądarce."""
+def export_html(date_from=None, date_to=None):
+    """A single HTML file with conversations and photos (photos embedded), to open in a browser."""
     import base64
     from html import escape as h
-    wiad = rozmowy_rodzica(ile=MAKS_ROZMOW, od=od, do=do)
-    czesci = [_poczatek_html("Ksenia – rozmowy", STYL_EKSPORTU),
-              "<h1>🐾 Ksenia – rozmowy</h1><p class='t'>Wygenerowano %s%s.</p>" % (
-                  sformatuj_czas(Format.DATA_GODZINA),
-                  (" · zakres %s – %s" % (h(od or "początek"), h(do or "dziś"))) if od or do else "")]
-    dzien = sesja = None
-    for w in wiad:
-        if _data_z(w["czas"]) != dzien:
-            dzien = _data_z(w["czas"])
-            czesci.append("<h2>%s</h2>" % h(dzien))
-            sesja = None
-        if w["sesja"] != sesja:
-            sesja = w["sesja"]
-            czesci.append("<div class='s'>Rozmowa od %s</div>" % h(_godzina_z(w["czas"])))
-        klasa, etykieta = WYGLAD_ROL.get(w["rola"], WYGLAD_APLIKACJI)
-        tryb = NAZWY_TRYBOW.get(w["tryb"]) if w["tryb"] not in (None, Tryb.ROZMOWA) else None
-        tekst = w["tekst"]
-        if w["rola"] == Rola.NOTATKA:
-            tekst = tekst.replace(notatka(""), "")
-        blok = "<div class='m %s'><div class='t'>%s · %s%s%s</div>%s" % (
-            klasa, etykieta, h(_godzina_z(w["czas"])), (" · " + h(tryb)) if tryb else "",
-            (" · " + h(w["emocja"])) if w.get("emocja") else "", h(tekst))
-        if w["zdjecie"]:
-            p = sciezka_zdjecia(w["zdjecie"])
+    messages = parent_messages(limit=MAX_MESSAGES, date_from=date_from, date_to=date_to)
+    parts = [_html_head("Ksenia – rozmowy", EXPORT_STYLE),
+             "<h1>🐾 Ksenia – rozmowy</h1><p class='t'>Wygenerowano %s%s.</p>" % (
+                  format_time(Format.DATE_HOUR_MINUTE),
+                  (" · zakres %s – %s" % (h(date_from or "początek"), h(date_to or "dziś"))) if date_from or date_to else "")]
+    day = session = None
+    for message in messages:
+        if _date_of(message["czas"]) != day:
+            day = _date_of(message["czas"])
+            parts.append("<h2>%s</h2>" % h(day))
+            session = None
+        if message["sesja"] != session:
+            session = message["sesja"]
+            parts.append("<div class='s'>Rozmowa od %s</div>" % h(_time_of(message["czas"])))
+        css_class, label = ROLE_LOOK.get(message["rola"], APP_LOOK)
+        mode = MODE_NAMES.get(message["tryb"]) if message["tryb"] not in (None, Mode.CHAT) else None
+        text = message["tekst"]
+        if message["rola"] == Role.NOTE:
+            text = text.replace(note(""), "")
+        block = "<div class='m %s'><div class='t'>%s · %s%s%s</div>%s" % (
+            css_class, label, h(_time_of(message["czas"])), (" · " + h(mode)) if mode else "",
+            (" · " + h(message["emocja"])) if message.get("emocja") else "", h(text))
+        if message["zdjecie"]:
+            p = photo_path(message["zdjecie"])
             if p:
                 with open(p, "rb") as f:
-                    blok += "<img alt='zdjęcie' src='data:%s;base64,%s'>" % (Mime.JPEG, base64.b64encode(f.read()).decode())
-        czesci.append(blok + "</div>")
-    if not wiad:
-        czesci.append("<p>Brak rozmów w tym okresie.</p>")
-    czesci.append("</body></html>")
-    return "".join(czesci)
+                    block += "<img alt='zdjęcie' src='data:%s;base64,%s'>" % (Mime.JPEG, base64.b64encode(f.read()).decode())
+        parts.append(block + "</div>")
+    if not messages:
+        parts.append("<p>Brak rozmów w tym okresie.</p>")
+    parts.append("</body></html>")
+    return "".join(parts)
 
 
-def adresy_kseni():
-    """Adresy dla tabletu: (strona Kseni, strona certyfikatu)."""
-    ip = adres_lan()
-    port = port_http()
+def ksenia_urls():
+    """Addresses for the tablet: (Ksenia page, certificate page)."""
+    ip = lan_address()
+    port = http_port()
     if CERT.get("port"):
         return ("https://%s:%d/" % (ip, CERT["port"]),
-                "http://%s:%d%s" % (ip, port, SCIEZKA_INSTALACJI_CERTYFIKATU))
+                "http://%s:%d%s" % (ip, port, CERT_INSTALL_PATH))
     return "http://%s:%d/" % (ip, port), None
 
 
-def kod_qr_svg(tekst):
+def qr_svg(text):
     try:
         import qrcode
         import qrcode.image.svg
@@ -1181,306 +1183,306 @@ def kod_qr_svg(tekst):
         return ""
     import io
     buf = io.BytesIO()
-    qrcode.make(tekst, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=12, border=2).save(buf)
+    qrcode.make(text, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=12, border=2).save(buf)
     svg = buf.getvalue().decode("utf-8")
     return svg[svg.find("<svg"):]
 
 
-BLAD_HTTPS = {"tekst": ""}    # powód, gdy HTTPS nie wystartowało (pokazywany rodzicowi)
+HTTPS_ERROR = {"text": ""}    # why HTTPS did not start (shown to the parent)
 
 
-def polacz_html():
-    """Strona z kodami QR: tablet skanuje aparatem i od razu otwiera Ksenię (albo stronę certyfikatu)."""
+def connect_html():
+    """Page with QR codes: the tablet scans one with its camera and opens Ksenia (or the certificate page) at once."""
     from html import escape as h
-    ksenia, cert = adresy_kseni()
-    ostrzezenie = ""
+    ksenia, cert = ksenia_urls()
+    warning = ""
     if not cert:
-        ostrzezenie = ("<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
-                       "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
-                       % (" – " + h(BLAD_HTTPS["tekst"]) if BLAD_HTTPS["tekst"] else ""))
-    karty = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
-    karty.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))
-    bloki = "".join(
+        warning = ("<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
+                   "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
+                   % (" – " + h(HTTPS_ERROR["text"]) if HTTPS_ERROR["text"] else ""))
+    cards = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
+    cards.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))
+    blocks = "".join(
         "<section><h2>%s</h2><div class='qr'>%s</div><p><a href='%s'>%s</a></p></section>"
-        % (h(t), kod_qr_svg(a), h(a), h(a)) for t, a in karty)
-    return (_poczatek_html("Ksenia – połącz tablet", STYL_POLACZ) +
+        % (h(t), qr_svg(a), h(a), h(a)) for t, a in cards)
+    return (_html_head("Ksenia – połącz tablet", CONNECT_STYLE) +
             "<h1>📱 Połącz tablet z Ksenią</h1>%s<p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
             "i zeskanuj kod. Tablet musi być w tej samej sieci Wi-Fi co ten komputer.</p>"
-            "<div class='row'>%s</div></body></html>" % (ostrzezenie, bloki))
+            "<div class='row'>%s</div></body></html>" % (warning, blocks))
 
 
-# --- serwer HTTP -----------------------------------------------------------
-def plik_www(nazwa):
-    for baza in (os.path.join(APP_DIR, "www"), os.path.join(RES_DIR, "www")):
-        p = os.path.join(baza, nazwa)
+# --- HTTP server -----------------------------------------------------------
+def www_file(name):
+    for base in (os.path.join(APP_DIR, "www"), os.path.join(RES_DIR, "www")):
+        p = os.path.join(base, name)
         if os.path.isfile(p):
             return p
     return None
 
 
-TYPY = {".html": Mime.HTML, ".js": Mime.JAVASCRIPT, ".css": Mime.CSS, ".png": Mime.PNG, ".ico": Mime.IKONA,
-        ".svg": Mime.SVG, ".json": Mime.JSON, ".webmanifest": Mime.MANIFEST, ".jpg": Mime.JPEG}
+CONTENT_TYPES = {".html": Mime.HTML, ".js": Mime.JAVASCRIPT, ".css": Mime.CSS, ".png": Mime.PNG, ".ico": Mime.ICON,
+                 ".svg": Mime.SVG, ".json": Mime.JSON, ".webmanifest": Mime.MANIFEST, ".jpg": Mime.JPEG}
 
-MAKS_ZAPYTANIE = 100_000
-MAKS_ZAPYTANIE_ZDJECIE = 6_000_000
-MAKS_TEKST_TTS = 400
-MAKS_ID_GLOSU = 300
-MAKS_NAGRANIE_S = 30
-MAKS_NAGRANIE = Wav.NAGLOWEK_B + Wav.BAJTOW_NA_SEKUNDE * MAKS_NAGRANIE_S
-PREFIKS_API = "/api/"
-JUTRO = "jutro"                  # /api/wstrzymaj: przerwa do jutra zamiast liczby minut
-
-
-# --- zapis ustawień z panelu rodzica ----------------------------------------
-class BladUstawien(Exception):
-    """Wartość z panelu rodzica, której nie można zapisać."""
+MAX_REQUEST = 100_000
+MAX_PHOTO_REQUEST = 6_000_000
+MAX_TTS_TEXT = 400
+MAX_VOICE_ID = 300
+MAX_RECORDING_S = 30
+MAX_RECORDING_B = Wav.HEADER_B + Wav.BYTES_PER_SECOND * MAX_RECORDING_S
+API_PREFIX = "/api/"
+TOMORROW = "tomorrow"            # /api/pause: break until tomorrow instead of a number of minutes
 
 
-_BEZ_ZMIAN = object()            # pole pominięte – zostaje dotychczasowa wartość
+# --- saving settings from the parent panel ----------------------------------
+class SettingsError(Exception):
+    """A value from the parent panel that cannot be saved."""
 
 
-def _oczysc_klucz(nazwa, v):
-    v = "".join(str(v).split())    # bez spacji i entera z kopiowania
-    if ZNAK_MASKI in v:
-        # klucz wklejony obok kropek maski – zostaw tylko to, co wklejono
-        v = v.replace(ZNAK_MASKI, "")
+_UNCHANGED = object()            # field omitted – the current value stays
+
+
+def _clean_key(name, v):
+    v = "".join(str(v).split())    # without spaces and newlines picked up when copying
+    if MASK_CHAR in v:
+        # key pasted next to the mask dots – keep only what was pasted
+        v = v.replace(MASK_CHAR, "")
         if not v:
-            return _BEZ_ZMIAN
-    if nazwa == "anthropic_klucz" and v and not v.startswith(PREFIKS_KLUCZA_ANTHROPIC):
-        raise BladUstawien(KOMUNIKAT_ZLY_PREFIKS_KLUCZA + " Sprawdź, czy wkleiłeś cały klucz.")
+            return _UNCHANGED
+    if name == "anthropic_klucz" and v and not v.startswith(ANTHROPIC_KEY_PREFIX):
+        raise SettingsError(BAD_KEY_PREFIX_MESSAGE + " Sprawdź, czy wkleiłeś cały klucz.")
     return v
 
 
-def _lista_glosow_azure(nazwa, v):
-    return [g.strip() for g in (v if isinstance(v, list) else str(v).split(",")) if g.strip()]
+def _azure_voice_list(name, v):
+    return [voice.strip() for voice in (v if isinstance(v, list) else str(v).split(",")) if voice.strip()]
 
 
-def _liczba_nieujemna(nazwa, v):
+def _non_negative_int(name, v):
     try:
         return max(0, int(v))
     except (TypeError, ValueError):
-        raise BladUstawien("Pole %s musi być liczbą." % nazwa)
+        raise SettingsError("Pole %s musi być liczbą." % name)
 
 
-def _suwak_glosu(nazwa, v):
+def _voice_slider(name, v):
     try:
-        return round(_ogranicz(float(v), GLOS_MIN, GLOS_MAKS), 2)
+        return round(_clamp(float(v), VOICE_MIN, VOICE_MAX), 2)
     except (TypeError, ValueError):
-        raise BladUstawien("Wysokość i szybkość głosu to liczby.")
+        raise SettingsError("Wysokość i szybkość głosu to liczby.")
 
 
-def _id_glosu(nazwa, v):
-    return str(v)[:MAKS_ID_GLOSU]
+def _voice_id(name, v):
+    return str(v)[:MAX_VOICE_ID]
 
 
-def _godzina_gg_mm(nazwa, v):
-    if _minuty(v) is None:
-        raise BladUstawien("Godzinę wpisz jako GG:MM, np. 07:00.")
+def _time_hh_mm(name, v):
+    if _minutes_of_day(v) is None:
+        raise SettingsError("Godzinę wpisz jako GG:MM, np. 07:00.")
     return v
 
 
-def _tak_nie(nazwa, v):
+def _yes_no(name, v):
     return v in (True, "1", "true", "tak", 1)
 
 
-def _sposob_stt(nazwa, v):
-    if v not in Stt.WSZYSTKIE:
-        raise BladUstawien("Nieznany sposób rozpoznawania mowy.")
+def _stt_mode(name, v):
+    if v not in Stt.ALL:
+        raise SettingsError("Nieznany sposób rozpoznawania mowy.")
     return v
 
 
-# klucz ustawienia → funkcja (klucz, wartość), która sprawdza i porządkuje wartość z panelu
-SPRAWDZANIE_USTAWIEN = {
-    **dict.fromkeys(KLUCZE_API, _oczysc_klucz),
-    **dict.fromkeys(LICZBOWE, _liczba_nieujemna),
-    **dict.fromkeys(("glos_wysokosc", "glos_szybkosc"), _suwak_glosu),
-    **dict.fromkeys(("glos_tabletu", "glos_domyslny"), _id_glosu),
-    **dict.fromkeys(("godzina_od", "godzina_do"), _godzina_gg_mm),
-    **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https"), _tak_nie),
-    "azure_glosy": _lista_glosow_azure,
-    "stt": _sposob_stt,
+# setting key → function (key, value) that checks and tidies a value from the panel
+SETTING_VALIDATORS = {
+    **dict.fromkeys(API_KEY_SETTINGS, _clean_key),
+    **dict.fromkeys(NUMERIC_SETTINGS, _non_negative_int),
+    **dict.fromkeys(("glos_wysokosc", "glos_szybkosc"), _voice_slider),
+    **dict.fromkeys(("glos_tabletu", "glos_domyslny"), _voice_id),
+    **dict.fromkeys(("godzina_od", "godzina_do"), _time_hh_mm),
+    **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https"), _yes_no),
+    "azure_glosy": _azure_voice_list,
+    "stt": _stt_mode,
 }
 
 
-def scal_ustawienia(obecne, dane):
-    """Nowe ustawienia po nałożeniu zmian z panelu. Rzuca BladUstawien (wtedy nic nie należy zapisywać)."""
-    if "pin_rodzica" in dane and dane["pin_rodzica"] != MASKA and not pin_poprawny(str(dane["pin_rodzica"])):
-        raise BladUstawien(KOMUNIKAT_ZLY_FORMAT_PIN)
-    nowe = dict(obecne)
-    for k in DOMYSLNE:
-        if k not in dane or k in LICZBOWE and dane[k] in ("", None):
+def merge_settings(current, data):
+    """New settings after applying the changes from the panel. Raises SettingsError (then nothing should be saved)."""
+    if "pin_rodzica" in data and data["pin_rodzica"] != MASK and not valid_pin(str(data["pin_rodzica"])):
+        raise SettingsError(BAD_PIN_FORMAT_MESSAGE)
+    new_settings = dict(current)
+    for k in DEFAULTS:
+        if k not in data or k in NUMERIC_SETTINGS and data[k] in ("", None):
             continue
-        v = dane[k]
-        if k in TAJNE and v == MASKA:      # nie zmieniono – zostaw stare
+        v = data[k]
+        if k in SECRET_SETTINGS and v == MASK:  # unchanged – keep the old one
             continue
-        if k in SPRAWDZANIE_USTAWIEN:
-            v = SPRAWDZANIE_USTAWIEN[k](k, v)
-        if v is not _BEZ_ZMIAN:
-            nowe[k] = v
-    return nowe
+        if k in SETTING_VALIDATORS:
+            v = SETTING_VALIDATORS[k](k, v)
+        if v is not _UNCHANGED:
+            new_settings[k] = v
+    return new_settings
 
 
-# --- obsługa zapytań ---------------------------------------------------------
-class Obsluga(BaseHTTPRequestHandler):
-    server_version = "Ksenia/" + WERSJA
+# --- request handling --------------------------------------------------------
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Ksenia/" + VERSION
 
-    def log_message(self, fmt, *args):  # cichszy log – tylko API, bez parametrów z adresu (tokeny)
-        if args and isinstance(args[0], str) and PREFIKS_API in args[0]:
+    def log_message(self, fmt, *args):  # quieter log – API only, without URL parameters (tokens)
+        if args and isinstance(args[0], str) and API_PREFIX in args[0]:
             args = (args[0].split("?")[0] + (" HTTP" if "?" in args[0] else ""),) + args[1:]
-            sys.stdout.write("%s  %s\n" % (sformatuj_czas(Format.GODZINA_SEKUNDY), fmt % args))
+            sys.stdout.write("%s  %s\n" % (format_time(Format.HOUR_MINUTE_SECOND), fmt % args))
 
-    # pomocnicze
-    def _wyslij(self, kod, tresc, typ=Mime.JSON, extra=None):
-        if isinstance(tresc, (dict, list)):
-            tresc = json.dumps(tresc, ensure_ascii=False).encode("utf-8")
-        elif isinstance(tresc, str):
-            tresc = tresc.encode("utf-8")
-        self.send_response(kod)
-        self.send_header("Content-Type", typ)
-        self.send_header("Content-Length", str(len(tresc)))
+    # helpers
+    def _send(self, code, body, content_type=Mime.JSON, extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        elif isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(tresc)
+        self.wfile.write(body)
 
-    def _blad(self, kod, komunikat, **dodatkowe):
-        return self._wyslij(kod, {"blad": komunikat, **dodatkowe})
+    def _error(self, code, message, **extra):
+        return self._send(code, {"error": message, **extra})
 
-    def _blad_serwera(self, e):
-        return self._blad(500, "Błąd serwera: %s" % e)
+    def _server_error(self, e):
+        return self._error(500, "Błąd serwera: %s" % e)
 
-    def _ok(self, **dodatkowe):
-        return self._wyslij(200, {"ok": True, **dodatkowe})
+    def _ok(self, **extra):
+        return self._send(200, {"ok": True, **extra})
 
-    def _zalacznik(self, tresc, typ, nazwa):
-        """Odpowiedź, którą przeglądarka zapisuje jako plik."""
-        return self._wyslij(200, tresc, typ, {"Content-Disposition": 'attachment; filename="%s"' % nazwa})
+    def _attachment(self, body, content_type, name):
+        """A response the browser saves as a file."""
+        return self._send(200, body, content_type, {"Content-Disposition": 'attachment; filename="%s"' % name})
 
-    def _json(self, limit=MAKS_ZAPYTANIE):
+    def _json(self, limit=MAX_REQUEST):
         n = int(self.headers.get("Content-Length") or 0)
         if n > limit:
             raise ValueError("Za duże zapytanie")
         return json.loads(self.rfile.read(n) or b"{}")
 
-    # --- dostęp rodzica: PIN → token sesji (PIN nie krąży w adresach ani w logach) ---
-    def _token(self, q=None, dane=None):
+    # --- parent access: PIN → session token (the PIN never travels in URLs or logs) ---
+    def _token(self, q=None, data=None):
         t = self.headers.get("X-Token") or ""
         if not t and q:
             t = q.get("t", [""])[0]
-        if not t and isinstance(dane, dict):
-            t = str(dane.get("token") or "")
+        if not t and isinstance(data, dict):
+            t = str(data.get("token") or "")
         return t
 
-    def _rodzic(self, q=None, dane=None):
-        """True, gdy zapytanie ma ważny token rodzica. Inaczej wysyła 403 i zwraca False."""
-        if token_wazny(self._token(q, dane)):
+    def _parent(self, q=None, data=None):
+        """True if the request has a valid parent token. Otherwise sends 403 and returns False."""
+        if token_valid(self._token(q, data)):
             return True
-        self._blad(403, "Zaloguj się PIN-em rodzica.", zaloguj=True, ustaw_pin=not USTAWIENIA.get("pin_rodzica"))
+        self._error(403, "Zaloguj się PIN-em rodzica.", login=True, set_pin=not SETTINGS.get("pin_rodzica"))
         return False
 
     # GET
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
-        if u.path in (SCIEZKA_INSTALACJI_CERTYFIKATU, SCIEZKA_INSTALACJI_CERTYFIKATU + ".html"):
-            return self._plik("instaluj-certyfikat.html")
-        if u.path in ("/ksenia-ca.crt", "/api/certyfikat.crt"):
+        if u.path in (CERT_INSTALL_PATH, CERT_INSTALL_PATH + ".html"):
+            return self._file("instaluj-certyfikat.html")
+        if u.path in ("/ksenia-ca.crt", "/api/certificate.crt"):
             if not CERT.get("ca_der"):
-                return self._blad(404, "HTTPS jest wyłączone.")
-            return self._zalacznik(CERT["ca_der"], Mime.CERTYFIKAT, "ksenia-ca.crt")
-        if u.path == "/api/certyfikat":
-            return self._wyslij(200, self._info_cert())
-        if u.path == SCIEZKA_POLACZ:
-            return self._wyslij(200, polacz_html(), Mime.HTML)
-        if self._przekieruj_na_https(u):
+                return self._error(404, "HTTPS jest wyłączone.")
+            return self._attachment(CERT["ca_der"], Mime.CERTIFICATE, "ksenia-ca.crt")
+        if u.path == "/api/certificate":
+            return self._send(200, self._cert_info())
+        if u.path == CONNECT_PATH:
+            return self._send(200, connect_html(), Mime.HTML)
+        if self._redirect_to_https(u):
             return
         if u.path in ("/", "/index.html"):
-            return self._plik("ksenia.html")
+            return self._file("ksenia.html")
         if u.path in ("/ustawienia", "/ustawienia.html"):
-            return self._plik("ustawienia.html")
+            return self._file("ustawienia.html")
         if u.path == "/api/status":
-            self._zapamietaj_tablet()
-            return self._wyslij(200, status_dla_tabletu())
-        if u.path == "/api/glosy":
-            return self._wyslij(200, {"glosy": lista_glosow(), "domyslny": USTAWIENIA.get("glos_domyslny", "")})
-        if u.path == "/api/modele":
-            return self._wyslij(200, MODELE)
-        if u.path in ("/api/ustawienia", "/api/historia", "/api/rozmowy", "/api/dni", "/api/zuzycie",
-                      "/api/eksport", "/api/zdjecie") and not self._rodzic(q):
+            self._remember_tablet()
+            return self._send(200, tablet_status())
+        if u.path == "/api/voices":
+            return self._send(200, {"voices": list_voices(), "domyslny": SETTINGS.get("glos_domyslny", "")})
+        if u.path == "/api/models":
+            return self._send(200, MODELS)
+        if u.path in ("/api/settings", "/api/history", "/api/conversations", "/api/days", "/api/usage",
+                      "/api/export", "/api/photo") and not self._parent(q):
             return
-        if u.path == "/api/ustawienia":
-            pokaz = {k: (MASKA if k in TAJNE and v else v) for k, v in USTAWIENIA.items()}
-            return self._wyslij(200, pokaz)
-        if u.path == "/api/historia":
-            ile = _ogranicz(int(q.get("ile", [""])[0] or DOMYSLNIE_HISTORII), 1, MAKS_HISTORII)
+        if u.path == "/api/settings":
+            shown = {k: (MASK if k in SECRET_SETTINGS and v else v) for k, v in SETTINGS.items()}
+            return self._send(200, shown)
+        if u.path == "/api/history":
+            limit = _clamp(int(q.get("limit", [""])[0] or DEFAULT_HISTORY), 1, MAX_HISTORY)
             with db() as con:
-                wiersze = con.execute("SELECT czas, tekst, glos, z_pamieci FROM historia "
-                                      "ORDER BY id DESC LIMIT ?", (ile,)).fetchall()
-            return self._wyslij(200, [{"czas": c, "tekst": t, "glos": g, "z_pamieci": bool(z)}
-                                      for c, t, g, z in wiersze])
-        if u.path == "/api/rozmowy":
-            return self._wyslij(200, rozmowy_rodzica(q.get("dzien", [""])[0] or None,
-                                                     int(q.get("ile", [""])[0] or DOMYSLNIE_ROZMOW)))
-        if u.path == "/api/dni":
-            return self._wyslij(200, dni_rozmow())
-        if u.path == "/api/zuzycie":
-            return self._wyslij(200, raport_zuzycia())
-        if u.path == "/api/eksport":
-            od, do = q.get("od", [""])[0], q.get("do", [""])[0]
-            html = eksport_html(od or None, do or None)
-            return self._zalacznik(html, Mime.HTML, "ksenia-rozmowy-%s.html" % sformatuj_czas(Format.DATA))
-        if u.path == "/api/zdjecie":
-            p = sciezka_zdjecia(q.get("plik", [""])[0])
+                rows = con.execute("SELECT czas, tekst, glos, z_pamieci FROM historia "
+                                   "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return self._send(200, [{"czas": stamp, "tekst": text, "glos": voice, "z_pamieci": bool(from_cache)}
+                                    for stamp, text, voice, from_cache in rows])
+        if u.path == "/api/conversations":
+            return self._send(200, parent_messages(q.get("day", [""])[0] or None,
+                                                   int(q.get("limit", [""])[0] or DEFAULT_MESSAGES)))
+        if u.path == "/api/days":
+            return self._send(200, chat_days())
+        if u.path == "/api/usage":
+            return self._send(200, usage_report())
+        if u.path == "/api/export":
+            date_from, date_to = q.get("from", [""])[0], q.get("to", [""])[0]
+            html = export_html(date_from or None, date_to or None)
+            return self._attachment(html, Mime.HTML, "ksenia-rozmowy-%s.html" % format_time(Format.DATE))
+        if u.path == "/api/photo":
+            p = photo_path(q.get("file", [""])[0])
             if not p:
-                return self._blad(404, "Nie ma takiego zdjęcia.")
+                return self._error(404, "Nie ma takiego zdjęcia.")
             with open(p, "rb") as f:
-                return self._wyslij(200, f.read(), Mime.JPEG)
-        nazwa = os.path.basename(u.path)
-        if nazwa and plik_www(nazwa):
-            return self._plik(nazwa)
-        self._blad(404, "Nie ma takiej strony.")
+                return self._send(200, f.read(), Mime.JPEG)
+        name = os.path.basename(u.path)
+        if name and www_file(name):
+            return self._file(name)
+        self._error(404, "Nie ma takiej strony.")
 
-    def _zapamietaj_tablet(self):
+    def _remember_tablet(self):
         ip = self.client_address[0]
-        if not ip.startswith(PREFIKS_PETLI_ZWROTNEJ) and ip != adres_lan():
-            TABLET.update(ip=ip, czas=time.time())
+        if not ip.startswith(LOOPBACK_PREFIX) and ip != lan_address():
+            TABLET.update(ip=ip, time=time.time())
 
     def _host(self):
         host = (self.headers.get("Host") or "").strip()
-        if host.startswith("["):                       # IPv6 w nawiasach
+        if host.startswith("["):                       # bracketed IPv6
             return host.split("]")[0] + "]"
-        return host.rsplit(":", 1)[0] if host else adres_lan()
+        return host.rsplit(":", 1)[0] if host else lan_address()
 
-    def _adres_https(self):
+    def _https_url(self):
         port = CERT.get("port")
-        return "https://%s%s" % (self._host(), "" if port == STANDARDOWY_PORT_HTTPS else ":%d" % port)
+        return "https://%s%s" % (self._host(), "" if port == DEFAULT_HTTPS_PORT else ":%d" % port)
 
-    def _info_cert(self):
+    def _cert_info(self):
         if not CERT:
             return {"https": False}
-        return {"https": True, "bezpieczne_polaczenie": bool(getattr(self.server, "bezpieczny", False)),
-                "adres_https": self._adres_https() + "/", "odcisk": CERT.get("odcisk"),
-                "wazny_do": CERT.get("ca_wazny_do"), "adresy": CERT.get("ips"), "nazwy": CERT.get("hosty")}
+        return {"https": True, "secure_connection": bool(getattr(self.server, "secure", False)),
+                "https_url": self._https_url() + "/", "fingerprint": CERT.get("fingerprint"),
+                "valid_until": CERT.get("ca_valid_until"), "addresses": CERT.get("ips"), "names": CERT.get("hosts")}
 
-    def _przekieruj_na_https(self, u):
-        """Na zwykłym http strony Kseni przenosimy na https (mikrofon i aparat tego wymagają)."""
-        if getattr(self.server, "bezpieczny", False) or not CERT or u.path.startswith(PREFIKS_API):
+    def _redirect_to_https(self, u):
+        """On plain http, Ksenia's pages are moved to https (microphone and camera require it)."""
+        if getattr(self.server, "secure", False) or not CERT or u.path.startswith(API_PREFIX):
             return False
-        cel = self._adres_https() + u.path + ("?" + u.query if u.query else "")
+        target = self._https_url() + u.path + ("?" + u.query if u.query else "")
         self.send_response(302)
-        self.send_header("Location", cel)
+        self.send_header("Location", target)
         self.send_header("Content-Length", "0")
         self.end_headers()
         return True
 
-    def _plik(self, nazwa):
-        p = plik_www(nazwa)
+    def _file(self, name):
+        p = www_file(name)
         if not p:
-            return self._blad(404, "Brak pliku " + nazwa)
+            return self._error(404, "Brak pliku " + name)
         with open(p, "rb") as f:
-            dane = f.read()
-        self._wyslij(200, dane, TYPY.get(os.path.splitext(nazwa)[1].lower(), Mime.BINARNY))
+            data = f.read()
+        self._send(200, data, CONTENT_TYPES.get(os.path.splitext(name)[1].lower(), Mime.BINARY))
 
     # POST
     def do_POST(self):
@@ -1488,243 +1490,243 @@ class Obsluga(BaseHTTPRequestHandler):
         if u.path == "/api/stt":
             return self._stt()
         try:
-            dane = self._json(MAKS_ZAPYTANIE_ZDJECIE if u.path == "/api/rozmowa" else MAKS_ZAPYTANIE)
-            if not isinstance(dane, dict):
+            data = self._json(MAX_PHOTO_REQUEST if u.path == "/api/chat" else MAX_REQUEST)
+            if not isinstance(data, dict):
                 raise ValueError
         except Exception:
-            return self._blad(400, "Niepoprawne dane.")
+            return self._error(400, "Niepoprawne dane.")
 
         if u.path == "/api/tts":
-            tekst = str(dane.get("tekst", "")).strip()[:MAKS_TEKST_TTS]
-            glos = str(dane.get("glos", "")) or USTAWIENIA.get("glos_domyslny", "")
-            if not tekst:
-                return self._blad(400, "Pusty tekst.")
+            text = str(data.get("tekst", "")).strip()[:MAX_TTS_TEXT]
+            voice = str(data.get("glos", "")) or SETTINGS.get("glos_domyslny", "")
+            if not text:
+                return self._error(400, "Pusty tekst.")
             try:
-                wys = float(dane.get("wysokosc", GLOS_NEUTRALNY))
-                szy = float(dane.get("szybkosc", GLOS_NEUTRALNY))
-                wys, szy = _ogranicz(wys, GLOS_MIN, GLOS_MAKS), _ogranicz(szy, GLOS_MIN, GLOS_MAKS)
-                audio, z_pamieci = mow(tekst, glos, wys, szy)
-            except BladGlosu as e:
-                return self._blad(502, str(e))
+                pitch = float(data.get("wysokosc", NEUTRAL_VOICE))
+                rate = float(data.get("szybkosc", NEUTRAL_VOICE))
+                pitch, rate = _clamp(pitch, VOICE_MIN, VOICE_MAX), _clamp(rate, VOICE_MIN, VOICE_MAX)
+                audio, from_cache = synthesize(text, voice, pitch, rate)
+            except VoiceError as e:
+                return self._error(502, str(e))
             except Exception as e:
-                return self._blad_serwera(e)
-            zapisz_historie(tekst, glos, z_pamieci)
-            return self._wyslij(200, audio, Mime.MP3, {"X-Z-Pamieci": "1" if z_pamieci else "0"})
+                return self._server_error(e)
+            save_history(text, voice, from_cache)
+            return self._send(200, audio, Mime.MP3, {"X-From-Cache": "1" if from_cache else "0"})
 
-        if u.path == "/api/rozmowa":
+        if u.path == "/api/chat":
             try:
-                b64 = plik = None
-                if dane.get("zdjecie"):
-                    if not sprawdz_dostepnosc()["dostepna"]:
-                        b64 = None              # i tak nie porozmawia – nie zapisuj zdjęcia
+                b64 = photo_file = None
+                if data.get("zdjecie"):
+                    if not check_availability()["available"]:
+                        b64 = None              # she will not chat anyway – do not save the photo
                     else:
-                        b64, plik = zapisz_zdjecie(dane["zdjecie"])
-                tryb = Tryb.ZDJECIE if plik else str(dane.get("tryb") or Tryb.ROZMOWA)
-                wynik = rozmowa(str(dane.get("tekst") or ""), tryb, zdjecie_b64=b64, zdjecie_plik=plik,
-                                nowa=bool(dane.get("nowa")))
-            except BladRozmowy as e:
-                zapisz_blad(str(e))
-                return self._blad(502, str(e))
+                        b64, photo_file = save_photo(data["zdjecie"])
+                mode = Mode.PHOTO if photo_file else str(data.get("tryb") or Mode.CHAT)
+                result = chat(str(data.get("tekst") or ""), mode, photo_b64=b64, photo_file=photo_file,
+                              new=bool(data.get("new")))
+            except ChatError as e:
+                record_error(str(e))
+                return self._error(502, str(e))
             except Exception as e:
                 import traceback
                 traceback.print_exc()
-                zapisz_blad("Błąd serwera: %r" % e)
-                return self._blad_serwera(e)
-            return self._wyslij(200, wynik)
+                record_error("Błąd serwera: %r" % e)
+                return self._server_error(e)
+            return self._send(200, result)
 
-        if u.path in ("/api/obecnosc", "/api/rozmowa", "/api/tts"):
-            self._zapamietaj_tablet()
+        if u.path in ("/api/presence", "/api/chat", "/api/tts"):
+            self._remember_tablet()
 
-        if u.path == "/api/obecnosc":
-            # tablet melduje co minutę, że ekran Kseni jest włączony – liczy się do czasu zabawy
-            s = sprawdz_dostepnosc(aktywnosc=True)
-            return self._wyslij(200, s)
+        if u.path == "/api/presence":
+            # every minute the tablet reports that Ksenia's screen is on – it counts towards play time
+            s = check_availability(activity=True)
+            return self._send(200, s)
 
-        if u.path == "/api/nowa_rozmowa":
-            zakoncz_sesje()
+        if u.path == "/api/new_conversation":
+            end_sessions()
             return self._ok()
 
-        if u.path == "/api/zaloguj":
+        if u.path == "/api/login":
             ip = self.client_address[0]
-            czekaj = blokada_pin(ip)
-            if czekaj:
-                return self._blad(429, "Za dużo błędnych prób. Spróbuj za %d s." % czekaj)
-            if not USTAWIENIA.get("pin_rodzica"):
-                return self._blad(403, "Najpierw ustaw PIN rodzica.", ustaw_pin=True)
-            if not hmac.compare_digest(str(dane.get("pin") or ""), str(USTAWIENIA["pin_rodzica"])):
-                zla_proba_pin(ip)
-                return self._blad(403, "Zły PIN rodzica.")
-            dobra_proba_pin(ip)
-            return self._wyslij(200, {"token": nowy_token()})
+            wait_s = pin_lock_remaining(ip)
+            if wait_s:
+                return self._error(429, "Za dużo błędnych prób. Spróbuj za %d s." % wait_s)
+            if not SETTINGS.get("pin_rodzica"):
+                return self._error(403, "Najpierw ustaw PIN rodzica.", set_pin=True)
+            if not hmac.compare_digest(str(data.get("pin") or ""), str(SETTINGS["pin_rodzica"])):
+                record_bad_pin(ip)
+                return self._error(403, "Zły PIN rodzica.")
+            record_good_pin(ip)
+            return self._send(200, {"token": new_token()})
 
-        if u.path == "/api/ustaw_pin":
-            # tylko przy pierwszym uruchomieniu, gdy PIN-u jeszcze nie ma
-            if USTAWIENIA.get("pin_rodzica"):
-                return self._blad(403, "PIN jest już ustawiony. Zmienisz go po zalogowaniu.")
-            pin = str(dane.get("pin") or "")
-            if not pin_poprawny(pin):
-                return self._blad(400, KOMUNIKAT_ZLY_FORMAT_PIN)
-            USTAWIENIA["pin_rodzica"] = pin
-            zapisz_ustawienia(USTAWIENIA)
-            return self._wyslij(200, {"token": nowy_token()})
+        if u.path == "/api/set_pin":
+            # only on first run, while there is no PIN yet
+            if SETTINGS.get("pin_rodzica"):
+                return self._error(403, "PIN jest już ustawiony. Zmienisz go po zalogowaniu.")
+            pin = str(data.get("pin") or "")
+            if not valid_pin(pin):
+                return self._error(400, BAD_PIN_FORMAT_MESSAGE)
+            SETTINGS["pin_rodzica"] = pin
+            save_settings(SETTINGS)
+            return self._send(200, {"token": new_token()})
 
-        if u.path in ("/api/ustawienia", "/api/wyczysc_pamiec", "/api/odblokuj", "/api/wyloguj",
-                      "/api/sprawdz_klucz", "/api/wstrzymaj", "/api/dodaj_minuty") and not self._rodzic(dane=dane):
+        if u.path in ("/api/settings", "/api/clear_cache", "/api/unblock", "/api/logout",
+                      "/api/check_key", "/api/pause", "/api/add_minutes") and not self._parent(data=data):
             return
 
-        if u.path == "/api/wstrzymaj":
-            # przerwa ustawiona przez rodzica: liczba minut albo "jutro"
-            m = dane.get("minuty")
+        if u.path == "/api/pause":
+            # break set by the parent: a number of minutes or "tomorrow"
+            m = data.get("minutes")
             try:
-                minuty = None if m in (None, "", JUTRO) else _ogranicz(int(m), 1, MAKS_PRZERWA_RODZICA_MIN)
+                minutes = None if m in (None, "", TOMORROW) else _clamp(int(m), 1, MAX_PARENT_PAUSE_MIN)
             except (TypeError, ValueError):
-                return self._blad(400, "Podaj liczbę minut.")
-            ks_do = wstrzymaj(minuty)
-            return self._ok(do=sformatuj_czas(Format.GODZINA, ks_do), stan=sprawdz_dostepnosc())
+                return self._error(400, "Podaj liczbę minut.")
+            paused_until = pause(minutes)
+            return self._ok(until=format_time(Format.HOUR_MINUTE, paused_until), availability=check_availability())
 
-        if u.path == "/api/dodaj_minuty":
+        if u.path == "/api/add_minutes":
             try:
-                minuty = int(dane.get("minuty"))
-                if minuty < 1:
+                minutes = int(data.get("minutes"))
+                if minutes < 1:
                     raise ValueError
             except (TypeError, ValueError):
-                return self._blad(400, "Podaj liczbę minut (co najmniej 1).")
-            return self._ok(stan=dodaj_minuty(minuty))
+                return self._error(400, "Podaj liczbę minut (co najmniej 1).")
+            return self._ok(availability=add_minutes(minutes))
 
-        if u.path == "/api/sprawdz_klucz":
-            klucz = str(dane.get("klucz") or "").strip()
-            if not klucz or klucz == MASKA:
-                klucz = USTAWIENIA.get("anthropic_klucz") or ""
-            model = str(dane.get("model") or ustawienie("model"))
+        if u.path == "/api/check_key":
+            key = str(data.get("key") or "").strip()
+            if not key or key == MASK:
+                key = SETTINGS.get("anthropic_klucz") or ""
+            model = str(data.get("model") or setting("model"))
             try:
-                return self._ok(komunikat=sprawdz_klucz_anthropic(klucz, model))
-            except BladRozmowy as e:
-                return self._blad(400, str(e))
+                return self._ok(message=check_anthropic_key(key, model))
+            except ChatError as e:
+                return self._error(400, str(e))
 
-        if u.path == "/api/wyloguj":
-            TOKENY.pop(self._token(dane=dane), None)
+        if u.path == "/api/logout":
+            TOKENS.pop(self._token(data=data), None)
             return self._ok()
 
-        if u.path == "/api/odblokuj":
-            # rodzic kończy wymuszoną przerwę wcześniej
-            wznow()
-            return self._ok(stan=sprawdz_dostepnosc())
+        if u.path == "/api/unblock":
+            # the parent ends a forced break early
+            resume()
+            return self._ok(availability=check_availability())
 
-        if u.path == "/api/ustawienia":
+        if u.path == "/api/settings":
             try:
-                nowe = scal_ustawienia(USTAWIENIA, dane)
-            except BladUstawien as e:
-                return self._blad(400, str(e))
-            USTAWIENIA.clear()
-            USTAWIENIA.update(nowe)
-            zapisz_ustawienia(USTAWIENIA)
-            _eleven_cache["czas"] = 0
+                new_settings = merge_settings(SETTINGS, data)
+            except SettingsError as e:
+                return self._error(400, str(e))
+            SETTINGS.clear()
+            SETTINGS.update(new_settings)
+            save_settings(SETTINGS)
+            _eleven_cache["time"] = 0
             return self._ok()
 
-        if u.path == "/api/wyczysc_pamiec":
+        if u.path == "/api/clear_cache":
             n = 0
             for f in os.listdir(CACHE_DIR):
                 try:
                     os.remove(os.path.join(CACHE_DIR, f)); n += 1
                 except OSError:
                     pass
-            return self._ok(usunieto=n)
+            return self._ok(removed=n)
 
-        self._blad(404, "Nieznane polecenie.")
+        self._error(404, "Nieznane polecenie.")
 
     def _stt(self):
-        """Nagranie WAV z tabletu → tekst (Azure). Używane, gdy Chrome nie rozpoznaje mowy sam."""
+        """WAV recording from the tablet → text (Azure). Used when Chrome cannot recognise speech itself."""
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= Wav.NAGLOWEK_B or n > MAKS_NAGRANIE:
-            self.rfile.read(min(n, MAKS_NAGRANIE))
-            return self._blad(400, "Nagranie jest puste albo za długie (najwyżej %d sekund)." % MAKS_NAGRANIE_S)
+        if n <= Wav.HEADER_B or n > MAX_RECORDING_B:
+            self.rfile.read(min(n, MAX_RECORDING_B))
+            return self._error(400, "Nagranie jest puste albo za długie (najwyżej %d sekund)." % MAX_RECORDING_S)
         wav = self.rfile.read(n)
         if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
-            return self._blad(400, "To nie jest nagranie WAV.")
+            return self._error(400, "To nie jest nagranie WAV.")
         try:
-            tekst = azure_stt(wav)
-        except BladGlosu as e:
-            return self._blad(502, str(e))
+            text = azure_stt(wav)
+        except VoiceError as e:
+            return self._error(502, str(e))
         except Exception as e:
-            return self._blad_serwera(e)
-        dolicz_zuzycie(Zuzycie.STT_AZURE_S, round(czas_wav(wav)))
-        return self._wyslij(200, {"tekst": tekst})
+            return self._server_error(e)
+        add_usage(Usage.STT_AZURE_S, round(wav_duration(wav)))
+        return self._send(200, {"tekst": text})
 
 
-PREFIKS_PETLI_ZWROTNEJ = "127."
-WSZYSTKIE_INTERFEJSY = "0.0.0.0"
-STANDARDOWY_PORT_HTTPS = 443
-ZAPASOWE_PORTY_HTTPS = (8444, 9443, 10443, 18443, 28443)
-WINDOWS_PORT_ZAJETY = (10048, 10013)       # WSAEADDRINUSE, WSAEACCES
-TLS_UZGADNIANIE_CZEKAJ_S = 15
-TLS_ZAPYTANIE_CZEKAJ_S = 60
-MAKS_DZIENNIK_B = 1_000_000
+LOOPBACK_PREFIX = "127."
+ALL_INTERFACES = "0.0.0.0"
+DEFAULT_HTTPS_PORT = 443
+FALLBACK_HTTPS_PORTS = (8444, 9443, 10443, 18443, 28443)
+WINDOWS_PORT_BUSY = (10048, 10013)       # WSAEADDRINUSE, WSAEACCES
+TLS_HANDSHAKE_TIMEOUT_S = 15
+TLS_REQUEST_TIMEOUT_S = 60
+MAX_LOG_B = 1_000_000
 
 
-def adres_lan():
+def lan_address():
     try:
-        return adres_wyjsciowy()
+        return outbound_address()
     except Exception:
-        return IP_PETLI_ZWROTNEJ
+        return LOOPBACK_IP
 
 
-class SerwerHTTP(ThreadingHTTPServer):
-    """Na Windows SO_REUSEADDR pozwala dwóm Kseniom zająć ten sam port – wtedy drugie okno ma zgłosić błąd."""
+class HttpServer(ThreadingHTTPServer):
+    """On Windows SO_REUSEADDR lets two Ksenias take the same port – the second window should report an error."""
     allow_reuse_address = os.name != "nt"
 
 
-class SerwerHTTPS(SerwerHTTP):
-    """Serwer HTTPS: szyfrowanie zestawiane w wątku zapytania, żeby wolny tablet nie blokował innych."""
-    bezpieczny = True
+class HttpsServer(HttpServer):
+    """HTTPS server: encryption is negotiated in the request thread so a slow tablet does not block others."""
+    secure = True
 
-    def __init__(self, adres, obsluga, kontekst_ssl):
-        super().__init__(adres, obsluga)
-        self.kontekst_ssl = kontekst_ssl
+    def __init__(self, address, handler, ssl_context):
+        super().__init__(address, handler)
+        self.ssl_context = ssl_context
 
     def finish_request(self, request, client_address):
-        request.settimeout(TLS_UZGADNIANIE_CZEKAJ_S)
+        request.settimeout(TLS_HANDSHAKE_TIMEOUT_S)
         try:
-            bezp = self.kontekst_ssl.wrap_socket(request, server_side=True)
-        except (OSError, ValueError):       # np. tablet jeszcze nie ufa certyfikatowi
+            secure_sock = self.ssl_context.wrap_socket(request, server_side=True)
+        except (OSError, ValueError):       # e.g. the tablet does not trust the certificate yet
             return
         try:
-            bezp.settimeout(TLS_ZAPYTANIE_CZEKAJ_S)
-            self.RequestHandlerClass(bezp, client_address, self)
+            secure_sock.settimeout(TLS_REQUEST_TIMEOUT_S)
+            self.RequestHandlerClass(secure_sock, client_address, self)
         except OSError:
             pass
         finally:
             try:
-                bezp.close()
+                secure_sock.close()
             except OSError:
                 pass
 
 
-def uruchom_https(port_https, katalog=None):
-    """Przygotowuje certyfikaty i zwraca serwer HTTPS (albo None, gdy się nie da)."""
+def start_https(https_port, directory=None):
+    """Prepares the certificates and returns the HTTPS server (or None when that is impossible)."""
     import ssl
     try:
-        import certyfikaty
+        import certificates
     except ImportError:
         print("  Brak biblioteki cryptography – HTTPS wyłączone.")
         return None
-    info = certyfikaty.przygotuj(katalog or CERT_DIR)
+    info = certificates.prepare(directory or CERT_DIR)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.load_cert_chain(info["cert"], info["klucz"])
-    # Windows (Hyper-V, WSL, Docker) potrafi zarezerwować port 8443 – wtedy próbujemy kolejnych
-    srv, bledy = None, []
-    porty = [0] if port_https == 0 else list(dict.fromkeys((port_https, *ZAPASOWE_PORTY_HTTPS)))
-    for p in porty:
+    ctx.load_cert_chain(info["cert"], info["key"])
+    # Windows (Hyper-V, WSL, Docker) may reserve port 8443 – then we try the next ones
+    srv, errors = None, []
+    ports = [0] if https_port == 0 else list(dict.fromkeys((https_port, *FALLBACK_HTTPS_PORTS)))
+    for p in ports:
         try:
-            srv = SerwerHTTPS((WSZYSTKIE_INTERFEJSY, p), Obsluga, ctx)
+            srv = HttpsServer((ALL_INTERFACES, p), Handler, ctx)
             break
         except OSError as e:
-            bledy.append("%d: %s" % (p, e))
+            errors.append("%d: %s" % (p, e))
     if srv is None:
-        raise OSError("żaden port HTTPS nie jest wolny (%s)" % "; ".join(bledy))
-    if bledy:
+        raise OSError("żaden port HTTPS nie jest wolny (%s)" % "; ".join(errors))
+    if errors:
         print("  Port %d był zajęty lub zablokowany przez Windows – HTTPS działa na porcie %d."
-              % (port_https, srv.server_address[1]))
+              % (https_port, srv.server_address[1]))
     CERT.clear()
     CERT.update(info)
     CERT["port"] = srv.server_address[1]
@@ -1734,71 +1736,71 @@ def uruchom_https(port_https, katalog=None):
 LOG_FILE = os.path.join(DATA_DIR, "ksenia.log")
 
 
-def dziennik_do_pliku():
-    """Bez okna konsoli komunikaty idą do dane/ksenia.log (stary dziennik > 1 MB → ksenia.log.1)."""
-    poprzedni = LOG_FILE + ".1"
+def log_to_file():
+    """Without a console window messages go to dane/ksenia.log (old log > 1 MB → ksenia.log.1)."""
+    previous_log = LOG_FILE + ".1"
     try:
-        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > MAKS_DZIENNIK_B:
-            os.replace(LOG_FILE, poprzedni)
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > MAX_LOG_B:
+            os.replace(LOG_FILE, previous_log)
         if os.path.exists(LOG_FILE):
-            with open(LOG_FILE, "rb") as stary:
-                if stary.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8:   # stary dziennik bez znacznika – odłóż
-                    stary.close()
-                    os.replace(LOG_FILE, poprzedni)
-        # utf-8-sig: znacznik BOM na początku pliku, żeby Notatnik pokazał polskie znaki
+            with open(LOG_FILE, "rb") as old:
+                if old.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8:     # old log without the marker – set it aside
+                    old.close()
+                    os.replace(LOG_FILE, previous_log)
+        # utf-8-sig: a BOM at the start of the file so that Notepad shows Polish characters
         f = open(LOG_FILE, "a", encoding="utf-8-sig", buffering=1, errors="replace")
         sys.stdout = sys.stderr = f
-        print("\n--- %s ---" % sformatuj_czas(Format.DATA_CZAS))
+        print("\n--- %s ---" % format_time(Format.DATE_TIME))
     except OSError:
         pass
 
 
-def uruchom_serwery():
-    """Startuje http i https. Zwraca (srv_http, srv_https albo None). Rzuca OSError, gdy port zajęty."""
-    port = port_http()
-    port_https = int(ustawienie("port_https"))
-    srv = SerwerHTTP((WSZYSTKIE_INTERFEJSY, port), Obsluga)
+def start_servers():
+    """Starts http and https. Returns (srv_http, srv_https or None). Raises OSError when the port is taken."""
+    port = http_port()
+    https_port = int(setting("port_https"))
+    srv = HttpServer((ALL_INTERFACES, port), Handler)
     srv_https = None
-    if not USTAWIENIA.get("https", True):
-        BLAD_HTTPS["tekst"] = 'wyłączone w ustawieniach: "https": false w dane\\ustawienia.json'
+    if not SETTINGS.get("https", True):
+        HTTPS_ERROR["text"] = 'wyłączone w ustawieniach: "https": false w dane\\ustawienia.json'
         print("  Uwaga: HTTPS jest wyłączone w ustawieniach (\"https\": false).")
     else:
         try:
-            srv_https = uruchom_https(port_https)
+            srv_https = start_https(https_port)
             if not srv_https:
-                BLAD_HTTPS["tekst"] = "brak biblioteki cryptography"
-            elif srv_https.server_address[1] != port_https:
-                # zapamiętaj działający port, żeby adres na tablecie nie zmieniał się przy każdym starcie
-                USTAWIENIA["port_https"] = srv_https.server_address[1]
-                zapisz_ustawienia(USTAWIENIA)
-                port_https = srv_https.server_address[1]
+                HTTPS_ERROR["text"] = "brak biblioteki cryptography"
+            elif srv_https.server_address[1] != https_port:
+                # remember the working port so the address on the tablet does not change on every start
+                SETTINGS["port_https"] = srv_https.server_address[1]
+                save_settings(SETTINGS)
+                https_port = srv_https.server_address[1]
         except Exception as e:
             import traceback
             traceback.print_exc()
-            BLAD_HTTPS["tekst"] = ("port %d jest zajęty przez inny program" % port_https
-                                   if isinstance(e, OSError) and getattr(e, "winerror", None) in WINDOWS_PORT_ZAJETY
+            HTTPS_ERROR["text"] = ("port %d jest zajęty przez inny program" % https_port
+                                   if isinstance(e, OSError) and getattr(e, "winerror", None) in WINDOWS_PORT_BUSY
                                    else str(e))
-            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % BLAD_HTTPS["tekst"])
-    ip = adres_lan()
+            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % HTTPS_ERROR["text"])
+    ip = lan_address()
     print("=" * 64)
-    print("  Ksenia – serwer działa (wersja %s)" % WERSJA)
+    print("  Ksenia – serwer działa (wersja %s)" % VERSION)
     if srv_https:
-        print("  Na tablecie otwórz:   https://%s:%d" % (ip, port_https))
-        print("  Ustawienia rodzica:   https://%s:%d/ustawienia" % (ip, port_https))
+        print("  Na tablecie otwórz:   https://%s:%d" % (ip, https_port))
+        print("  Ustawienia rodzica:   https://%s:%d/ustawienia" % (ip, https_port))
         print("  Pierwszy raz? Certyfikat dla tabletu:")
-        print("                        http://%s:%d%s" % (ip, port, SCIEZKA_INSTALACJI_CERTYFIKATU))
-        if CERT.get("nowy_ca"):
+        print("                        http://%s:%d%s" % (ip, port, CERT_INSTALL_PATH))
+        if CERT.get("new_ca"):
             print("  (Utworzono nowy domowy urząd certyfikacji – zainstaluj go na tablecie.)")
-        elif CERT.get("odnowiony"):
+        elif CERT.get("renewed"):
             print("  (Odnowiono certyfikat serwera – tabletu nie trzeba ruszać.)")
     else:
         print("  Na tablecie otwórz:   http://%s:%d" % (ip, port))
         print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
     print("  Dane:                 %s" % DATA_DIR)
     print("=" * 64)
-    if not USTAWIENIA.get("anthropic_klucz"):
+    if not SETTINGS.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
-    if not (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]):
+    if not (SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]):
         print("  Brak kluczy do głosów w chmurze – Ksenia użyje głosu tabletu.")
     for s in (srv, srv_https):
         if s:
@@ -1806,54 +1808,54 @@ def uruchom_serwery():
     return srv, srv_https
 
 
-def okno_komunikatu(tekst, tytul="Ksenia"):
+def message_box(text, title="Ksenia"):
     try:
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, tekst, tytul, 0x40)
+        ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)
     except Exception:
-        print(tekst)
+        print(text)
 
 
 def main():
-    """Domyślnie: ikonka w zasobniku, bez okna konsoli. Z parametrem --konsola: okno z komunikatami."""
-    konsola = "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
-    zasobnik = not konsola
-    if zasobnik:
+    """By default: tray icon, no console window. With --konsola: a window with messages."""
+    console = "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
+    use_tray = not console
+    if use_tray:
         try:
-            import zasobnik as modul_zasobnika
+            import tray as tray_module
         except ImportError:
-            zasobnik = False
-    if zasobnik or sys.stdout is None:
-        dziennik_do_pliku()
+            use_tray = False
+    if use_tray or sys.stdout is None:
+        log_to_file()
     else:
-        try:   # komunikaty od razu widoczne w oknie, polskie znaki bez krzaczków
+        try:   # messages visible in the window immediately, Polish characters without mojibake
             sys.stdout.reconfigure(line_buffering=True, errors="replace")
         except Exception:
             pass
     try:
-        srv, srv_https = uruchom_serwery()
+        srv, srv_https = start_servers()
     except OSError as e:
         print("Nie mogę uruchomić serwera: %s" % e)
-        if zasobnik or sys.stdin is None:
-            okno_komunikatu("Ksenia już działa – jej ikonka (piesek) jest w zasobniku obok zegara.\n\n"
-                            "Jeśli jej tam nie ma, inny program zajął port Kseni.")
+        if use_tray or sys.stdin is None:
+            message_box("Ksenia już działa – jej ikonka (piesek) jest w zasobniku obok zegara.\n\n"
+                        "Jeśli jej tam nie ma, inny program zajął port Kseni.")
         else:
             print("Najczęściej oznacza to, że Ksenia już działa w innym oknie.")
             input("Naciśnij Enter, aby zamknąć…")
         return
-    if zasobnik:
-        modul_zasobnika.uruchom(srv, srv_https)      # blokuje do „Zakończ” w menu ikonki
+    if use_tray:
+        tray_module.run(srv, srv_https)              # blocks until „Zakończ” in the icon menu
         return
     print("  Zamknij to okno, aby wyłączyć serwer.")
     try:
         while True:
-            time.sleep(Czas.SEKUND_W_GODZINIE)
+            time.sleep(Time.SECONDS_PER_HOUR)
     except KeyboardInterrupt:
         pass
 
 
 if __name__ == "__main__":
-    # exe/skrypt działa jako moduł __main__; zasobnik robi „import ksenia_serwer” – musi dostać TEN SAM
-    # moduł (te same certyfikaty, tokeny, stan tabletu), a nie drugą, pustą kopię
-    sys.modules["ksenia_serwer"] = sys.modules[__name__]
+    # the exe/script runs as module __main__; the tray does „import ksenia_server” – it must get THE SAME
+    # module (same certificates, tokens, tablet state), not a second, empty copy
+    sys.modules["ksenia_server"] = sys.modules[__name__]
     main()
