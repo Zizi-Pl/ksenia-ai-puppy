@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f0a020">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/ikona-192.png">
-<link rel="apple-touch-icon" href="/ikona-192.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <title>Ksenia – wirtualny piesek</title>
 <style>
   * { box-sizing:border-box; }
@@ -66,8 +66,8 @@
   
   .blush { transition:opacity .3s; }
 
-  /* --- emocje Kseni --- */
-  /* --- spacer: Ksenia odchodzi w dal i wraca --- */
+  /* --- Ksenia's emotions --- */
+  /* --- walk: Ksenia walks off into the distance and comes back --- */
   #walker { transform-box:view-box; transform-origin:150px 318px; }
   #walker.leave { animation: walkAway 4.2s ease-in forwards; }
   #walker.gone { opacity:0; transform: translate(70px,-150px) scale(.04); }
@@ -189,7 +189,7 @@
             border-radius:12px; padding:8px 10px; text-align:center; }
   @media (max-width:420px) { .row:not(.vrow) { flex-direction:column; } .speak { padding:13px; } .sliders { grid-template-columns:1fr; } }
 
-  /* --- ekran dziecka: duży, dotykowy --- */
+  /* --- child screen: large, touch friendly --- */
   html, body { -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
   body { padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
   main { max-width:620px; }
@@ -273,20 +273,20 @@
 
   <g id="jumper">
   <g id="dog">
-    <!-- ogonek zawinięty do góry -->
+    <!-- tail curled upwards -->
     <g id="tail">
       <ellipse cx="228" cy="232" rx="16" ry="30" transform="rotate(35 228 232)" fill="url(#furG)" filter="url(#fluff)"/>
       <g id="tailCurls"></g>
     </g>
 
-    <!-- tułów w kształcie gruszki -->
+    <!-- pear-shaped body -->
     <ellipse cx="150" cy="242" rx="60" ry="62" fill="url(#furG)" filter="url(#fluff)"/>
     <ellipse cx="150" cy="282" rx="70" ry="34" fill="url(#furG)" filter="url(#fluff)"/>
     <g id="bodyCurls"></g>
     <ellipse cx="150" cy="212" rx="30" ry="28" fill="#fbf0dc" opacity=".6" filter="url(#fluff)"/>
     <g id="chestCurls"></g>
 
-    <!-- przednie łapki -->
+    <!-- front paws -->
     <ellipse cx="124" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
     <ellipse cx="176" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
     <g id="pawCurls"></g>
@@ -295,7 +295,7 @@
     <path d="M110 309 Q124 318 138 309 M162 309 Q176 318 190 309" stroke="#c39a62" stroke-width="2.2" fill="none" opacity=".6"/>
     <path d="M119 306 v7 M129 306 v7 M171 306 v7 M181 306 v7" stroke="#a87c45" stroke-width="2" stroke-linecap="round"/>
 
-    <!-- szyja i obroża -->
+    <!-- neck and collar -->
     <ellipse cx="150" cy="178" rx="48" ry="16" fill="url(#furG)" filter="url(#fluff)"/>
     <g id="neckFur"></g>
     <g id="collar">
@@ -312,7 +312,7 @@
       </g>
     </g>
 
-    <!-- głowa -->
+    <!-- head -->
     <g id="head">
       <g id="earL">
         <ellipse cx="84" cy="128" rx="25" ry="40" transform="rotate(12 84 128)" fill="url(#earG)" filter="url(#fluff)"/>
@@ -325,10 +325,10 @@
 
       <ellipse cx="150" cy="115" rx="70" ry="58" fill="url(#furG)" filter="url(#fluff)"/>
       <g id="headCurls"></g>
-      <!-- trzy kępki loczków na czubku -->
+      <!-- three tufts of curls on top -->
       <g id="topCurls"></g>
 
-      <!-- oczka -->
+      <!-- eyes -->
       <g id="pupils">
         <ellipse cx="126" cy="112" rx="10.5" ry="11.5" fill="url(#eyeG)"/>
         <ellipse cx="174" cy="112" rx="10.5" ry="11.5" fill="url(#eyeG)"/>
@@ -345,7 +345,7 @@
       <path d="M187 95 q-7 -6 -17 -2" stroke="#c9a06a" stroke-width="3.2" fill="none" stroke-linecap="round"/>
       <g id="fringe"></g>
 
-      <!-- duży pyszczek -->
+      <!-- big muzzle -->
       <ellipse cx="150" cy="148" rx="38" ry="28" fill="url(#muzzleG)"/>
       <g id="muzzleCurls"></g>
       <ellipse cx="150" cy="148" rx="38" ry="28" fill="none" stroke="#d9b17c" stroke-width="2" opacity=".55"/>
@@ -381,15 +381,15 @@
     <div id="gamesBox" style="display:none">
       <div class="label">Pobawmy się!</div>
       <div class="games">
-        <button data-tryb="zagadka">🧩 Zagadka</button>
-        <button data-tryb="quiz_ai">🤖 Quiz o AI</button>
-        <button data-tryb="prawda_falsz">✅ Prawda czy fałsz?</button>
-        <button data-tryb="historia">📖 Wymyślmy historię</button>
-        <button class="math" data-tryb="matematyka">➕ Matematyka</button>
-        <button class="math" data-tryb="tabliczka">✖️ Tabliczka mnożenia</button>
-        <button class="eng" data-tryb="angielski">🇬🇧 Angielski</button>
-        <button class="hip" data-tryb="rymy">🎤 Rymy hip-hop</button>
-        <button class="fact" data-tryb="ciekawostki">🕷️ Ciekawostki</button>
+        <button data-mode="zagadka">🧩 Zagadka</button>
+        <button data-mode="quiz_ai">🤖 Quiz o AI</button>
+        <button data-mode="prawda_falsz">✅ Prawda czy fałsz?</button>
+        <button data-mode="historia">📖 Wymyślmy historię</button>
+        <button class="math" data-mode="matematyka">➕ Matematyka</button>
+        <button class="math" data-mode="tabliczka">✖️ Tabliczka mnożenia</button>
+        <button class="eng" data-mode="angielski">🇬🇧 Angielski</button>
+        <button class="hip" data-mode="rymy">🎤 Rymy hip-hop</button>
+        <button class="fact" data-mode="ciekawostki">🕷️ Ciekawostki</button>
       </div>
     </div>
     <div id="quickBox">
@@ -407,7 +407,7 @@
   </div>
 </main>
 
-<!-- ustawienia tabletu – tylko dla rodzica, za PIN-em -->
+<!-- tablet settings – parent only, behind the PIN -->
 <div id="pinModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
   <div class="card">
     <h2 id="pinTitle">🔒 Dla rodzica</h2>
@@ -443,11 +443,11 @@
 
 <script>
 const NS = 'http://www.w3.org/2000/svg';
-// losowanie powtarzalne, żeby futerko zawsze wyglądało tak samo
+// repeatable randomness so the fur always looks the same
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-// kolor kosmyka zależy od światła (z lewej góry): jaśniejsze na wierzchu, ciemniejsze w cieniu
+// a strand's colour depends on the light (from the top left): lighter on top, darker in shadow
 const C0 = [196, 157, 108], C1 = [255, 248, 233];
 function tone(t) {
   t = Math.max(0, Math.min(1, t));
@@ -464,13 +464,13 @@ function strand(g, d, color, w, op) {
   g.appendChild(el);
 }
 
-// loczek: kosmyk, który zawija się w luźny pierścień (typowe runo maltipoo)
+// curl: a strand winding into a loose ring (typical maltipoo coat)
 function curl(g, x, y, ang, L, curlAmt, w, color, op) {
   const steps = 9, dir = rnd() < .5 ? -1 : 1;
   let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    ang += dir * curlAmt * t * 0.35;          // coraz mocniej się zawija
+    ang += dir * curlAmt * t * 0.35;          // winds tighter and tighter
     x += Math.cos(ang) * L / steps; y += Math.sin(ang) * L / steps;
     d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
   }
@@ -505,14 +505,14 @@ function fur(id, cx, cy, rx, ry, o = {}) {
            tone(light(x, y) - dark + (rnd() - .5) * .15), op);
     }
   };
-  pass(Math.round(inner * .6), false, 3.4, .35, .55);   // cień – spód runa
-  pass(edge, true, 3.2, .3, .7);                        // krawędź – cieniowana
-  pass(inner, false, 2.2, 0, .95);                      // wierzch
-  pass(Math.round(edge * .8), true, 1.9, -.05, .95);    // krawędź – jasna
-  pass(Math.round(inner * .35), false, 1.2, -.3, .9);   // połysk
+  pass(Math.round(inner * .6), false, 3.4, .35, .55);   // shadow – underside of the coat
+  pass(edge, true, 3.2, .3, .7);                        // edge – shaded
+  pass(inner, false, 2.2, 0, .95);                      // top
+  pass(Math.round(edge * .8), true, 1.9, -.05, .95);    // edge – light
+  pass(Math.round(inner * .35), false, 1.2, -.3, .9);   // shine
 }
 
-// miejsca bez futerka na buzi (oczy, nos, usta)
+// places without fur on the face (eyes, nose, mouth)
 const faceAvoid = [[126,112,14,15],[174,112,14,15],[150,150,24,18]];
 
 fur('tailCurls', 228, 232, 14, 27, { rot: 35, edge: 50, inner: 50, len: 12, fall: .1, base: .55 });
@@ -553,7 +553,7 @@ fur('fringe', 150, 84, 44, 11, { edge: 40, inner: 50, len: 10, fall: 2, base: .7
 fur('muzzleCurls', 150, 148, 37, 27, { edge: 56, inner: 26, len: 6, fall: 1, curlAmt: 1.5, base: .8,
   avoid: [[150,154,22,14],[150,138,15,10]] });
 
-// --- animacje ---
+// --- animations ---
 const head = document.getElementById('head');
 const dog = document.getElementById('dog');
 const tail = document.getElementById('tail');
@@ -582,19 +582,19 @@ var stopTalking = function () {
   setMouth(0);
 }
 
-// mruganie
+// blinking
 setInterval(() => {
   lids.style.transform = 'scaleY(1)';
   setTimeout(() => lids.style.transform = 'scaleY(0)', 130);
 }, 3800);
 
-// rozglądanie
+// looking around
 setInterval(() => {
   const x = (Math.random() - .5) * 5, y = (Math.random() - .5) * 3;
   pupils.style.transform = `translate(${x}px, ${y}px)`;
 }, 2000);
 
-// czasem dyszy z językiem
+// sometimes pants with the tongue out
 setInterval(() => {
   if (talking) return;
   let n = 0;
@@ -605,14 +605,14 @@ setInterval(() => {
 }, 9000);
 
 
-// --- dymek ---
+// --- speech bubble ---
 const bubble = document.getElementById('bubble');
 function say(text) {
   bubble.textContent = text;
   bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop');
 }
 
-// --- głaskanie: serduszka, rumieńce, szczeknięcie ---
+// --- petting: hearts, blush, bark ---
 const blushes = document.querySelectorAll('.blush');
 const heartsBox = document.getElementById('hearts');
 let petTimer = null;
@@ -660,7 +660,7 @@ document.getElementById('dogSvg').addEventListener('click', () => { if (typeof a
   }, 1600);
 });
 
-// --- mowa ---
+// --- speech ---
 const txt = document.getElementById('txt'), talkBtn = document.getElementById('talk');
 const pitch = document.getElementById('pitch'), rate = document.getElementById('rate');
 pitch.oninput = () => { document.getElementById('pv').textContent = (+pitch.value).toFixed(2); try { localStorage.setItem('ksenia-pitch', pitch.value); } catch (e) {} };
@@ -671,12 +671,12 @@ try {
   if (sr) { rate.value = sr; rate.oninput(); }
 } catch (e) {}
 
-const serverVoice = { glos: '' };   // głos, wysokość i szybkość zapisane na serwerze (z /api/status)
+const serverVoice = { voice: '' };   // voice, pitch and rate saved on the server (from /api/status)
 function applyServerVoice(s) {
-  if (document.getElementById('sheet')?.classList.contains('on')) return;   // rodzic właśnie zmienia
+  if (document.getElementById('sheet')?.classList.contains('on')) return;   // the parent is changing it right now
   if (s.wysokosc) { pitch.value = s.wysokosc; pitch.oninput(); }
   if (s.szybkosc) { rate.value = s.szybkosc; rate.oninput(); }
-  if (s.glos && s.glos !== serverVoice.glos) { serverVoice.glos = s.glos; store.set('ksenia-voice', s.glos); buildVoiceList(); }
+  if (s.glos && s.glos !== serverVoice.voice) { serverVoice.voice = s.glos; store.set('ksenia-voice', s.glos); buildVoiceList(); }
 }
 
 const synth = window.speechSynthesis;
@@ -684,7 +684,7 @@ const status = document.getElementById('status');
 function showStatus(m) { status.textContent = m; status.style.display = m ? 'block' : 'none'; }
 if (!synth) showStatus('Ta przeglądarka nie ma syntezy mowy – otwórz stronę w Chrome. Animacja działa.');
 
-// ===== GŁOSY: z tabletu i z serwera (chmura) =====
+// ===== VOICES: from the tablet and from the server (cloud) =====
 let tabVoices = [], cloudVoices = [], cloudDefault = '';
 const voiceSel = document.getElementById('voiceSel'), allBox = document.getElementById('allVoices');
 const store = {
@@ -702,7 +702,7 @@ function buildVoiceList() {
   voiceSel.innerHTML = '';
   if (cloudVoices.length) {
     const g = document.createElement('optgroup'); g.label = '☁️ Głosy z serwera';
-    cloudVoices.forEach(v => { const o = new Option(v.nazwa, 'cloud:' + v.id); g.appendChild(o); });
+    cloudVoices.forEach(v => { const o = new Option(v.name, 'cloud:' + v.id); g.appendChild(o); });
     voiceSel.appendChild(g);
   }
   if (shownTab.length) {
@@ -711,8 +711,8 @@ function buildVoiceList() {
     voiceSel.appendChild(g);
   }
   if (!voiceSel.options.length) { voiceSel.appendChild(new Option('Ładowanie głosów…', '')); return; }
-  let saved = serverVoice.glos || store.get('ksenia-voice') || '';   // głos z serwera ma pierwszeństwo
-  if (saved && !saved.includes(':')) saved = 'tab:' + saved;       // zapis ze starszej wersji
+  let saved = serverVoice.voice || store.get('ksenia-voice') || '';   // the server's voice takes precedence
+  if (saved && !saved.includes(':')) saved = 'tab:' + saved;       // saved by an older version
   const values = [...voiceSel.options].map(o => o.value);
   voiceSel.value = values.includes(saved) ? saved
     : (cloudDefault && values.includes('cloud:' + cloudDefault)) ? 'cloud:' + cloudDefault
@@ -729,26 +729,26 @@ function loadVoices() {
 }
 
 async function loadCloudVoices() {
-  if (!location.protocol.startsWith('http')) return;      // strona otwarta jako plik – bez serwera
+  if (!location.protocol.startsWith('http')) return;      // page opened as a file – no server
   try {
-    const r = await fetch('/api/glosy', { cache: 'no-store' });
+    const r = await fetch('/api/voices', { cache: 'no-store' });
     if (!r.ok) return;
     const d = await r.json();
-    cloudVoices = d.glosy || []; cloudDefault = d.domyslny || '';
+    cloudVoices = d.voices || []; cloudDefault = d.domyslny || '';
     buildVoiceList();
-  } catch (e) { /* brak serwera – zostają głosy tabletu */ }
+  } catch (e) { /* no server – the tablet voices remain */ }
 }
 
 voiceSel.onchange = () => {
   store.set('ksenia-voice', voiceSel.value);
-  serverVoice.glos = voiceSel.value;
+  serverVoice.voice = voiceSel.value;
   saveVoiceToServer();
   speak('Cześć! Tak teraz brzmię. Podoba ci się?');
 };
 pitch.addEventListener('change', () => saveVoiceToServer());
 rate.addEventListener('change', () => saveVoiceToServer());
 
-// zapis głosu na serwerze (ustawienia tabletu są za PIN-em, więc jest token rodzica)
+// saving the voice on the server (tablet settings are behind the PIN, so there is a parent token)
 let voiceSaveTimer = null;
 function saveVoiceToServer() {
   clearTimeout(voiceSaveTimer);
@@ -757,7 +757,7 @@ function saveVoiceToServer() {
     try { token = sessionStorage.getItem('ksenia-token') || ''; } catch (e) {}
     if (!token || !location.protocol.startsWith('http')) return;
     try {
-      const r = await fetch('/api/ustawienia', { method: 'POST',
+      const r = await fetch('/api/settings', { method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Token': token },
         body: JSON.stringify({ glos_tabletu: voiceSel.value, glos_wysokosc: +pitch.value, glos_szybkosc: +rate.value }) });
       if (r.ok) showStatus('');
@@ -775,9 +775,9 @@ const origStart = startTalking, origStop = stopTalking;
 startTalking = function () { origStart(); talkBtn.textContent = '⏹️ Zatrzymaj'; };
 stopTalking = function () { origStop(); talkBtn.textContent = talkLabel(); };
 function talkLabel() { return ai.on ? '🐶 Zapytaj!' : '🗣️ Powiedz to!'; }
-const ai = { on: false };   // czy serwer ma klucz do Claude (uzupełnia się z /api/status)
+const ai = { on: false };   // whether the server has a Claude key (filled in from /api/status)
 
-// ----- odtwarzanie głosu z serwera, pyszczek w rytm głośności -----
+// ----- playing the server voice, the mouth follows the loudness -----
 let audioCtx = null, cloudSrc = null, rafId = null, loading = 0;
 function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -798,11 +798,11 @@ async function speakCloud(text, id) {
   });
   if (!r.ok) {
     let m = 'Serwer nie dał głosu';
-    try { m = (await r.json()).blad || m; } catch (e) {}
+    try { m = (await r.json()).error || m; } catch (e) {}
     throw new Error(m);
   }
   const buf = await r.arrayBuffer();
-  if (my !== loading) return;                        // w międzyczasie kliknięto coś innego
+  if (my !== loading) return;                        // something else was clicked in the meantime
   if (!audioCtx) throw new Error('Przeglądarka nie odtwarza dźwięku');
   const audio = await audioCtx.decodeAudioData(buf);
   stopCloud(); if (synth) synth.cancel();
@@ -810,7 +810,7 @@ async function speakCloud(text, id) {
   const an = audioCtx.createAnalyser(); an.fftSize = 1024;
   src.connect(an); an.connect(audioCtx.destination);
   const data = new Uint8Array(an.fftSize);
-  startTalking(); clearInterval(timer);              // pyszczek steruje teraz głośność
+  startTalking(); clearInterval(timer);              // the loudness now drives the mouth
   let level = 0;
   const loop = () => {
     an.getByteTimeDomainData(data);
@@ -827,7 +827,7 @@ async function speakCloud(text, id) {
   showStatus('');
 }
 
-// ----- głos tabletu -----
+// ----- tablet voice -----
 function speakTablet(text, voice) {
   const fallback = Math.max(1500, text.length * 70);
   if (!synth) { startTalking(); setTimeout(stopTalking, fallback); return; }
@@ -858,7 +858,7 @@ function speak(text) {
   say(text);
   const sel = voiceSel.value || '';
   if (sel.startsWith('cloud:')) {
-    unlockAudio();                                   // musi się stać od razu po kliknięciu
+    unlockAudio();                                   // must happen right after the click
     speakCloud(text, sel.slice(6)).catch(e => {
       talkBtn.textContent = talkLabel();
       showStatus(e.message + ' – mówię głosem tabletu.');
@@ -873,7 +873,7 @@ function speak(text) {
 
 document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { txt.value = b.dataset.p; speak(b.dataset.p); });
 
-// ===== ROZMOWA Z CLAUDE: emocje, gry, kosteczki, limity =====
+// ===== CHAT WITH CLAUDE: emotions, games, bones, limits =====
 const svgEl = document.getElementById('dogSvg');
 const jumper = document.getElementById('jumper');
 const bonesEl = document.getElementById('bones');
@@ -882,7 +882,7 @@ const newChat = document.getElementById('newChat');
 const MOODS = ['think', 'wow', 'sad', 'sleep', 'listen'];
 let moodTimer = null, busy = false, available = true, listenAfter = false;
 
-function setMood(m) {               // m: think | wow | sad | sleep | '' (neutralnie)
+function setMood(m) {               // m: think | wow | sad | sleep | '' (neutral)
   MOODS.forEach(c => svgEl.classList.toggle(c, c === m));
 }
 
@@ -905,21 +905,21 @@ function setBones(n, bump) {
   if (bump) { bonesEl.classList.remove('bump'); void bonesEl.offsetWidth; bonesEl.classList.add('bump'); }
 }
 
-// --- spacer: przy przerwie Ksenia odchodzi od ekranu, po przerwie wraca ---
+// --- walk: during a break Ksenia leaves the screen, after it she comes back ---
 const walker = document.getElementById('walker'), stageEl = document.querySelector('.stage');
 let away = false, walkTimer = null;
-const SPACER = ['Idę na spacerek i siku! Zaraz wracam! 🐾', 'Hau! Muszę na chwilkę wyjść na trawkę. Pa pa! 🌳',
+const WALK_PHRASES = ['Idę na spacerek i siku! Zaraz wracam! 🐾', 'Hau! Muszę na chwilkę wyjść na trawkę. Pa pa! 🌳',
                 'Czas na spacer! Rozprostuję łapki i wracam! 🐶'];
 
 function goAway(s, instant) {
   away = true; clearTimeout(walkTimer);
   if (mic.on) micCancel();
-  document.getElementById('backAt').textContent = s.wroc_o ? 'Wracam o ' + s.wroc_o + ' 🦴' : 'Ksenia jest na spacerze';
+  document.getElementById('backAt').textContent = s.back_at ? 'Wracam o ' + s.back_at + ' 🦴' : 'Ksenia jest na spacerze';
   walker.classList.remove('back', 'leave', 'gone');
   setMood('');
-  if (instant) { walker.classList.add('gone'); stageEl.classList.add('away'); say(s.komunikat || 'Jestem na spacerku!'); return; }
-  const tekst = SPACER[Math.floor(Math.random() * SPACER.length)];
-  speak(tekst);                                   // pożegnanie na głos, potem odchodzi
+  if (instant) { walker.classList.add('gone'); stageEl.classList.add('away'); say(s.message || 'Jestem na spacerku!'); return; }
+  const phrase = WALK_PHRASES[Math.floor(Math.random() * WALK_PHRASES.length)];
+  speak(phrase);                                  // says goodbye aloud, then leaves
   setTimeout(() => {
     svgEl.classList.add('walking'); tail.classList.add('fast');
     void walker.getBBox(); walker.classList.add('leave');
@@ -927,7 +927,7 @@ function goAway(s, instant) {
       walker.classList.remove('leave'); walker.classList.add('gone');
       svgEl.classList.remove('walking'); tail.classList.remove('fast');
       stageEl.classList.add('away');
-      say(s.komunikat || 'Jestem na spacerku!');
+      say(s.message || 'Jestem na spacerku!');
     }, 4300);
   }, 1800);
 }
@@ -948,17 +948,17 @@ function comeBack() {
 
 function setAvailable(s) {
   const was = available;
-  available = !!s.dostepna;
+  available = !!s.available;
   document.querySelectorAll('.games button').forEach(b => b.disabled = !available || busy);
   talkBtn.disabled = ai.on && !available;
-  const spacer = s.powod === 'przerwa' || s.powod === 'pauza';
-  if (!available && spacer) {
-    if (!away) goAway(s, !ai.on || walkFirst);    // po otwarciu strony w trakcie przerwy – od razu „na spacerze”
-    else document.getElementById('backAt').textContent = s.wroc_o ? 'Wracam o ' + s.wroc_o + ' 🦴' : 'Ksenia jest na spacerze';
+  const onWalk = s.reason === 'przerwa' || s.reason === 'pauza';
+  if (!available && onWalk) {
+    if (!away) goAway(s, !ai.on || walkFirst);    // page opened during a break – already „on a walk”
+    else document.getElementById('backAt').textContent = s.back_at ? 'Wracam o ' + s.back_at + ' 🦴' : 'Ksenia jest na spacerze';
   } else if (!available) {
-    if (!talking && !busy) { say(s.komunikat || 'Teraz odpoczywam. Hau!'); }
+    if (!talking && !busy) { say(s.message || 'Teraz odpoczywam. Hau!'); }
     setMood('sleep');
-  } else if (away && 'powod' in s) {
+  } else if (away && 'reason' in s) {
     comeBack();
   } else if (svgEl.classList.contains('sleep')) {
     setMood(''); say('Hau! Już jestem! Pobawimy się? 🐶');
@@ -967,7 +967,7 @@ function setAvailable(s) {
 }
 let walkFirst = true;
 
-// --- ikonka połączenia z komputerem (prawy górny róg) ---
+// --- computer connection icon (top right corner) ---
 const netEl = document.getElementById('net');
 let online = null;
 function setOnline(ok) {
@@ -986,7 +986,7 @@ async function pingServer() {
     const r = await fetch('/api/status', { cache: 'no-store', signal: ctl.signal });
     const wasOff = online === false;
     setOnline(r.ok);
-    if (r.ok && wasOff) {                           // po powrocie połączenia odśwież stan Kseni
+    if (r.ok && wasOff) {                           // when the connection returns, refresh Ksenia's state
       if (!talking && !busy) say('Hau! Komputer znów odpowiada. Możemy się bawić! 🐶');
       loadStatus();
     }
@@ -1005,32 +1005,32 @@ async function api(path, body) {
   } catch (e) { setOnline(false); throw new Error('Brak połączenia z komputerem.'); }
   setOnline(true);
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.blad || ('Błąd serwera ' + r.status));
+  if (!r.ok) throw new Error(d.error || ('Błąd serwera ' + r.status));
   return d;
 }
 
-async function ask(text, tryb, zdjecie) {
+async function ask(text, mode, photo) {
   if (busy) return;
   text = (text || '').trim();
-  if (!text && !tryb && !zdjecie) { say('Napisz albo powiedz, o co chcesz zapytać! 🐾'); txt.focus(); return; }
-  unlockAudio();                                     // dźwięk musi się odblokować od razu po dotknięciu
+  if (!text && !mode && !photo) { say('Napisz albo powiedz, o co chcesz zapytać! 🐾'); txt.focus(); return; }
+  unlockAudio();                                     // audio must be unlocked right after the touch
   if (synth) synth.cancel(); stopCloud();
-  busy = true; setAvailable({ dostepna: available });
+  busy = true; setAvailable({ available: available });
   talkBtn.textContent = '💭 Myślę…'; talkBtn.disabled = true;
   bubble.innerHTML = '<span class="dots">Hmm, myślę</span>';
   setMood('think');
   txt.value = '';
   try {
-    const body = { tekst: text, tryb: tryb || 'rozmowa' };
-    if (zdjecie) body.zdjecie = zdjecie;
-    const d = await api('/api/rozmowa', body);
+    const body = { tekst: text, tryb: mode || 'rozmowa' };
+    if (photo) body.zdjecie = photo;
+    const d = await api('/api/chat', body);
     setMood('');
-    if (d.niedostepna) { setAvailable(d.stan); if (!away) speak(d.tekst); return; }
+    if (d.unavailable) { setAvailable(d.availability); if (!away) speak(d.tekst); return; }
     showEmotion(d.emocja);
     if (d.kosteczka) setBones(d.kosteczki, true);
-    listenAfter = !!d.czeka_na_odpowiedz;           // żywa rozmowa: po odpowiedzi posłuchaj dziecka
+    listenAfter = !!d.czeka_na_odpowiedz;           // live conversation: after the reply listen to the child
     speak(d.tekst);
-    if (d.stan) setAvailable(d.stan);
+    if (d.availability) setAvailable(d.availability);
   } catch (e) {
     setMood('sad');
     say('Ojej, coś mi nie wyszło. Spróbuj jeszcze raz! 🐾');
@@ -1044,14 +1044,14 @@ async function ask(text, tryb, zdjecie) {
 }
 
 function onTalk() {
-  if (talking || cloudSrc) { listenAfter = false; speak(); return; }     // drugi klik zatrzymuje mówienie
+  if (talking || cloudSrc) { listenAfter = false; speak(); return; }     // a second click stops the speaking
   if (ai.on) ask(txt.value); else speak();
 }
 talkBtn.onclick = onTalk;
 txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onTalk(); } });
-document.querySelectorAll('.games button').forEach(b => b.onclick = () => ask('', b.dataset.tryb));
+document.querySelectorAll('.games button').forEach(b => b.onclick = () => ask('', b.dataset.mode));
 newChat.onclick = async () => {
-  try { await api('/api/nowa_rozmowa', {}); } catch (e) {}
+  try { await api('/api/new_conversation', {}); } catch (e) {}
   say('Hau! Zaczynamy od nowa. O czym pogadamy? 🐶');
 };
 
@@ -1060,7 +1060,7 @@ async function loadStatus() {
   try {
     const s = await api('/api/status');
     const was = ai.on;
-    ai.on = !!s.rozmowa;
+    ai.on = !!s.chat;
     gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
     document.getElementById('bigRow').style.display = ai.on ? 'flex' : 'none';
     mic.mode = s.stt || 'przegladarka'; mic.azure = !!s.stt_azure; mic.live = !!s.zywa_rozmowa;
@@ -1075,10 +1075,10 @@ async function loadStatus() {
     if (!talking) talkBtn.textContent = talkLabel();
     setBones(s.kosteczki);
     setAvailable(s);
-  } catch (e) { /* brak serwera – działa samo powtarzanie */ }
+  } catch (e) { /* no server – only repeating works */ }
 }
 
-// ===== MÓWIENIE DO KSENI: „Przytrzymaj i mów” i żywa rozmowa =====
+// ===== TALKING TO KSENIA: „Przytrzymaj i mów” and live conversation =====
 const micBtn = document.getElementById('mic');
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = { mode: 'przegladarka', azure: false, live: true, on: false, auto: false, text: '',
@@ -1125,10 +1125,10 @@ async function micStart(auto) {
 
 function micStop() {
   if (!mic.on) return;
-  if (!mic.auto && Date.now() - mic.started < 400) {          // tylko stuknięcie – podpowiedz
+  if (!mic.auto && Date.now() - mic.started < 400) {          // just a tap – give a hint
     micCancel(); say('Przytrzymaj przycisk i mów, a potem puść! 🎤'); return;
   }
-  if (mic.rec) { try { mic.rec.stop(); } catch (e) {} }        // wynik przyjdzie w onend
+  if (mic.rec) { try { mic.rec.stop(); } catch (e) {} }        // the result arrives in onend
   else if (mic.rc) azureFinish();
 }
 
@@ -1147,11 +1147,11 @@ function micDone(text) {
   ask(text);
 }
 
-// --- rozpoznawanie w Chrome (Web Speech API) ---
+// --- recognition in Chrome (Web Speech API) ---
 function webStart() {
   const r = new SR();
   r.lang = 'pl-PL'; r.interimResults = true; r.maxAlternatives = 1;
-  r.continuous = !mic.auto;            // przy przytrzymaniu słucha do puszczenia przycisku
+  r.continuous = !mic.auto;            // while held, listens until the button is released
   let finals = '';
   r.onresult = e => {
     let interim = '';
@@ -1166,7 +1166,7 @@ function webStart() {
   r.onerror = e => {
     if (e.error === 'not-allowed') showStatus('Zezwól Chrome na używanie mikrofonu (ikonka kłódki przy adresie).');
     else if ((e.error === 'network' || e.error === 'service-not-allowed' || e.error === 'language-not-supported') && mic.azure) {
-      mic.mode = 'azure';              // rozpoznawanie Google nie działa – następnym razem przez serwer
+      mic.mode = 'azure';              // Google recognition does not work – next time through the server
       showStatus('Rozpoznawanie mowy w Chrome nie działa, przełączam na Azure. Przytrzymaj mikrofon jeszcze raz.');
     } else if (e.error !== 'no-speech' && e.error !== 'aborted') showStatus('Mikrofon: ' + e.error);
   };
@@ -1176,7 +1176,7 @@ function webStart() {
   if (mic.auto) mic.timer = setTimeout(() => { if (mic.rec === r) { try { r.stop(); } catch (e) {} } }, 9000);
 }
 
-// --- nagrywanie dla Azure (przez serwer): PCM → WAV 16 kHz ---
+// --- recording for Azure (through the server): PCM → WAV 16 kHz ---
 async function azureStart() {
   mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -1191,7 +1191,7 @@ async function azureStart() {
     const loud = Math.sqrt(s / (d.length / 4)) > 0.02;
     if (loud) { heard = true; quietSince = Date.now(); }
     const t = Date.now() - mic.started;
-    if (t > 25000) azureFinish();                                  // najwyżej 25 sekund
+    if (t > 25000) azureFinish();                                  // at most 25 seconds
     else if (mic.auto && ((heard && Date.now() - quietSince > 1300) || (!heard && t > 8000))) azureFinish();
   };
   src.connect(proc); proc.connect(ctx.destination);
@@ -1213,7 +1213,7 @@ async function azureFinish() {
   try {
     const r = await fetch('/api/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav16k(chunks, rate) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.blad || 'Błąd ' + r.status);
+    if (!r.ok) throw new Error(d.error || 'Błąd ' + r.status);
     micDone(d.tekst);
   } catch (e) { micUi(false); say('Hau! Nie zrozumiałam… 🙉'); showStatus(e.message); }
 }
@@ -1243,7 +1243,7 @@ micBtn.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio();
 ['pointerup', 'pointercancel'].forEach(ev => micBtn.addEventListener(ev, () => { if (!mic.auto) micStop(); }));
 micBtn.addEventListener('contextmenu', e => e.preventDefault());
 
-// ===== ZDJĘCIE: aparat tabletu → zmniejszenie → Claude =====
+// ===== PHOTO: tablet camera → shrinking → Claude =====
 const photoBtn = document.getElementById('photo'), photoInput = document.getElementById('photoInput');
 const photoPrev = document.getElementById('photoPrev');
 photoBtn.onclick = () => {
@@ -1259,13 +1259,13 @@ photoInput.onchange = async () => {
     say('Ojej, pokaż! 📷');
     const jpg = await shrinkPhoto(f, 1024, 0.8);
     photoPrev.src = jpg; photoPrev.style.display = '';
-    const pytanie = txt.value.trim();             // można też najpierw wpisać pytanie do zdjęcia
-    await ask(pytanie || 'Co to jest?', 'zdjecie', jpg.split(',')[1]);
+    const question = txt.value.trim();            // a question about the photo can also be typed first
+    await ask(question || 'Co to jest?', 'zdjecie', jpg.split(',')[1]);
   } catch (e) { say('Hau! Nie udało się wczytać zdjęcia. 🙉'); showStatus(e.message); }
   setTimeout(() => { photoPrev.style.display = 'none'; }, 20000);
 };
 
-// zmniejsza zdjęcie do najwyżej `max` pikseli na dłuższym boku (JPEG), zwraca data URL
+// shrinks the photo to at most `max` pixels on the longer side (JPEG), returns a data URL
 async function shrinkPhoto(file, max, quality) {
   let img;
   try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
@@ -1273,16 +1273,16 @@ async function shrinkPhoto(file, max, quality) {
     img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i);
       i.onerror = () => bad(new Error('To nie jest zdjęcie')); i.src = URL.createObjectURL(file); });
   }
-  const w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+  const w = img.width, h = img.height, scale = Math.min(1, max / Math.max(w, h));
   const c = document.createElement('canvas');
-  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0, c.width, c.height);
   if (img.close) img.close();
   return c.toDataURL('image/jpeg', quality);
 }
 
-// po skończonej wypowiedzi Kseni: jeśli zadała pytanie, sama nasłuchuje odpowiedzi
+// after Ksenia finishes speaking: if she asked a question, she listens for the answer by herself
 const stopTalkingBase = stopTalking;
 stopTalking = function () {
   stopTalkingBase();
@@ -1292,7 +1292,7 @@ stopTalking = function () {
   }
 };
 
-// ===== USTAWIENIA TABLETU ZA PIN-EM =====
+// ===== TABLET SETTINGS BEHIND THE PIN =====
 const pinModal = document.getElementById('pinModal'), sheet = document.getElementById('sheet');
 const pinIn = document.getElementById('pinIn'), pinErr = document.getElementById('pinErr');
 let serverHasPin = true;
@@ -1311,18 +1311,18 @@ document.getElementById('gear').onclick = () => {
 async function checkPin() {
   pinErr.textContent = '';
   try {
-    const r = await fetch('/api/zaloguj', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                            body: JSON.stringify({ pin: pinIn.value.trim() }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { pinErr.textContent = d.blad || 'Zły PIN.'; pinIn.value = ''; return; }
-    try { sessionStorage.setItem('ksenia-token', d.token); } catch (e) {}   // panel rodzica nie zapyta drugi raz
+    if (!r.ok) { pinErr.textContent = d.error || 'Zły PIN.'; pinIn.value = ''; return; }
+    try { sessionStorage.setItem('ksenia-token', d.token); } catch (e) {}   // the parent panel will not ask again
     pinModal.classList.remove('on'); openModal(sheet);
   } catch (e) { pinErr.textContent = 'Brak połączenia z komputerem.'; }
 }
 document.getElementById('pinOk').onclick = checkPin;
 pinIn.addEventListener('keydown', e => { if (e.key === 'Enter') checkPin(); });
 
-// pełny ekran
+// full screen
 const fullBtn = document.getElementById('fullBtn');
 function goFull() {
   const el = document.documentElement;
@@ -1337,16 +1337,16 @@ document.addEventListener('fullscreenchange', () => {
 });
 if (!document.documentElement.requestFullscreen) fullBtn.style.display = 'none';
 
-// instalacja jako aplikacja (PWA)
+// installing as an app (PWA)
 let installEvt = null;
 const installBtn = document.getElementById('installBtn');
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installBtn.style.display = ''; });
 installBtn.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; installBtn.style.display = 'none'; };
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').then(() => console.log('Ksenia: service worker OK'), e => console.warn('Ksenia: service worker', e));
 
-// ===== KSENIA SAMA ZAGADUJE =====
-// Gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje – Ksenia proponuje zabawę.
-// Najwyżej raz na jedną ciszę i najwyżej 3 razy na godzinę.
+// ===== KSENIA STARTS TALKING BY HERSELF =====
+// When the child was at the tablet recently and nothing has happened for 2 minutes – Ksenia suggests playing.
+// At most once per silence and at most 3 times an hour.
 let lastTouch = 0, nudgedAt = 0, nudges = [];
 ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { lastTouch = Date.now(); }, true));
 setInterval(() => {
@@ -1354,7 +1354,7 @@ setInterval(() => {
   if (!ai.on || !aiNudge || !available || busy || talking || cloudSrc || mic.on || document.hidden) return;
   if (pinModal.classList.contains('on') || sheet.classList.contains('on')) return;
   if (!lastTouch || now - lastTouch < 120000 || now - lastTouch > 600000) return;
-  if (nudgedAt > lastTouch) return;                        // już zagadywała w tej ciszy
+  if (nudgedAt > lastTouch) return;                        // she has already spoken up in this silence
   nudges = nudges.filter(t => now - t < 3600000);
   if (nudges.length >= 3) return;
   nudges.push(now); nudgedAt = now;
@@ -1362,10 +1362,10 @@ setInterval(() => {
 }, 15000);
 let aiNudge = true;
 
-// co minutę: jeśli ekran Kseni jest widoczny, melduj obecność (liczy się do czasu zabawy)
+// every minute: if Ksenia's screen is visible, report presence (counts towards play time)
 setInterval(async () => {
   if (!ai.on || document.hidden) return;
-  try { setAvailable(await api('/api/obecnosc', {})); } catch (e) {}
+  try { setAvailable(await api('/api/presence', {})); } catch (e) {}
 }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStatus(); });
 loadStatus(); pingServer();
