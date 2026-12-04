@@ -1506,4 +1506,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # exe/skrypt działa jako moduł __main__; zasobnik robi „import ksenia_serwer” – musi dostać TEN SAM
+    # moduł (te same certyfikaty, tokeny, stan tabletu), a nie drugą, pustą kopię
+    sys.modules["ksenia_serwer"] = sys.modules[__name__]
     main()

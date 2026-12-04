@@ -248,6 +248,7 @@ class Zasobnik:
         icon.visible = True
         self.odswiez()
         ksenia, cert = ks.adresy_kseni()
+        print("Zasobnik: ikonka gotowa, Ksenia pod %s%s" % (ksenia, "" if cert else " (bez https: %s)" % ks.BLAD_HTTPS["tekst"]))
         if cert:
             icon.notify("Ksenia działa. Na tablecie: %s" % ksenia, "Ksenia")
         else:
