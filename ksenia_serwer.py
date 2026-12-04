@@ -1412,7 +1412,10 @@ def uruchom_serwery():
     port_https = int(USTAWIENIA.get("port_https") or 8443)
     srv = SerwerHTTP(("0.0.0.0", port), Obsluga)
     srv_https = None
-    if USTAWIENIA.get("https", True):
+    if not USTAWIENIA.get("https", True):
+        BLAD_HTTPS["tekst"] = 'wyłączone w ustawieniach: "https": false w dane\\ustawienia.json'
+        print("  Uwaga: HTTPS jest wyłączone w ustawieniach (\"https\": false).")
+    else:
         try:
             srv_https = uruchom_https(port_https)
             if not srv_https:
