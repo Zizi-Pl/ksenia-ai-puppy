@@ -55,7 +55,7 @@ class TestSerwer(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
         ks.zapytaj_claude = ORYG_CLAUDE
-        shutil.rmtree(TMP, ignore_errors=True)
+        shutil.rmtree(ks.DATA_DIR, ignore_errors=True)
 
     def setUp(self):
         ks.USTAWIENIA.clear()
@@ -341,7 +341,7 @@ class TestSerwer(unittest.TestCase):
         wpis = [w for w in json.loads(tresc) if w["rola"] == "dziecko"][0]
         self.assertEqual(wpis["tryb"], "zdjecie")
         self.assertTrue(wpis["zdjecie"].endswith(".jpg"))
-        self.assertTrue(os.path.isfile(os.path.join(TMP, "zdjecia", wpis["zdjecie"])))
+        self.assertTrue(os.path.isfile(os.path.join(ks.DATA_DIR, "zdjecia", wpis["zdjecie"])))
         kod, jpg, nagl = self.get("/api/zdjecie?pin=1234&plik=" + wpis["zdjecie"])
         self.assertEqual((kod, jpg, nagl["Content-Type"]), (200, self.JPEG, "image/jpeg"))
         self.assertEqual(self.get("/api/zdjecie?pin=0&plik=" + wpis["zdjecie"])[0], 403)

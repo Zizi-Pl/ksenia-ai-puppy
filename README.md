@@ -10,10 +10,28 @@ Jeden plik `Ksenia.exe`. Strona Kseni dla tabletu, rozmowa z Claude (AI), gry, g
 
 ## Uruchomienie
 
-1. Uruchom `Ksenia.exe`. W oknie pojawi się adres, np. `http://192.168.1.154:8765`.
+1. Uruchom `Ksenia.exe`. W oknie pojawią się adresy, np. `https://192.168.1.154:8443` (Ksenia) i `http://192.168.1.154:8765/instaluj-certyfikat` (certyfikat dla tabletu).
 2. Za pierwszym razem Windows zapyta o zaporę – zezwól na **sieci prywatne**.
-3. Na tablecie (w tej samej sieci Wi-Fi) otwórz ten adres w Chrome.
-4. Na stronie `http://ADRES:8765/ustawienia` wpisz klucze i ustaw PIN rodzica.
+3. Za pierwszym razem zainstaluj na tablecie certyfikat (niżej). Potem otwieraj w Chrome adres `https://…:8443`.
+4. Na stronie `https://ADRES:8443/ustawienia` wpisz klucze i ustaw PIN rodzica.
+
+Komputer powinien mieć stały adres IP w sieci domowej (np. ustawiony ręcznie albo zarezerwowany w routerze). Gdy adres się zmieni, Ksenia sama odnowi certyfikat serwera – tabletu nie trzeba ruszać, wystarczy otworzyć nowy adres.
+
+## Certyfikat na tablecie (HTTPS) – raz, około 2 minut
+
+Chrome pozwala używać mikrofonu i aparatu tylko przez bezpieczne połączenie (https). Ksenia przy pierwszym uruchomieniu tworzy własny, domowy urząd certyfikacji (`dane/certyfikaty`) i nim podpisuje certyfikat serwera.
+
+1. Tablet musi mieć blokadę ekranu (PIN, wzór lub hasło).
+2. Na tablecie otwórz w Chrome `http://ADRES:8765/instaluj-certyfikat` i dotknij **Pobierz certyfikat Kseni**.
+3. **Samsung:** Ustawienia → Bezpieczeństwo i prywatność → Więcej ustawień zabezpieczeń → Zainstaluj z pamięci urządzenia → Certyfikat CA → Zainstaluj mimo to → wybierz `ksenia-ca.crt` z Pobranych.
+   **Inne tablety:** Ustawienia → wyszukaj „certyfikat” → Certyfikat CA → Zainstaluj mimo to → wybierz `ksenia-ca.crt`.
+4. Zamknij Chrome całkowicie, otwórz `https://ADRES:8443` i w menu Chrome wybierz **Dodaj do ekranu głównego**.
+
+Android pokaże wtedy komunikat „sieć może być monitorowana” – to normalne przy własnym certyfikacie.
+
+**Czy to bezpieczne?** Urząd Kseni ma wbudowane ograniczenie nazw (Name Constraints): może poświadczać tylko adresy z sieci domowej (192.168.x.x, 10.x.x.x, 172.16–31.x.x) i nazwę tego komputera. Nawet gdyby ktoś wykradł jego klucz, nie podrobi nim prawdziwych stron, np. banku. Klucz urzędu (`dane/certyfikaty/ca.key`) nigdy nie opuszcza komputera – nie wysyłaj go nikomu. Usunięcie folderu `dane/certyfikaty` tworzy nowy urząd i wtedy certyfikat na tablecie trzeba zainstalować ponownie.
+
+**Dlaczego nie Tailscale?** Tailscale też da HTTPS (z prawdziwym certyfikatem, bez instalowania niczego w ustawieniach), ale wymaga konta, aplikacji VPN na tablecie (którą dziecko może wyłączyć i która zużywa baterię) i działania internetu. Własny urząd działa w całości w domu. Tailscale warto rozważyć dopiero, gdyby Ksenia miała działać poza domem.
 
 Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosów mówi głosem tabletu.
 
@@ -72,6 +90,7 @@ Obok exe tworzy się folder `dane`:
 - `ustawienia.json` – klucze, PIN rodzica, model, limity, port, domyślny głos,
 - `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
 - `zdjecia` – zdjęcia pokazane Kseni, w podfolderach z datą,
+- `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
 
 Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
@@ -87,4 +106,4 @@ Na stronie ustawień możesz ustawić PIN. Bez niego nie da się zmienić kluczy
 
 ## Dalej
 
-Mikrofon („Przytrzymaj i mów”), zdjęcia, HTTPS i nowy panel rodzica dochodzą w kolejnych etapach.
+Nowy panel rodzica (rozmowy po dniach, eksport, licznik zużycia) i uproszczony ekran dziecka dochodzą w kolejnych etapach.

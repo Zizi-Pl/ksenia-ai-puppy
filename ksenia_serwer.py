@@ -38,6 +38,8 @@ else:
 
 DATA_DIR = os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
 CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
+CERT_DIR = os.path.join(DATA_DIR, "certyfikaty")
+CERT = {}          # informacje o certyfikacie, gdy HTTPS działa (uzupełnia uruchom_https)
 SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
 DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -50,7 +52,9 @@ MODELE = [
 ]
 
 DOMYSLNE = {
-    "port": 8765,
+    "port": 8765,                    # zwykłe http – strona z certyfikatem i przekierowanie na https
+    "port_https": 8443,
+    "https": True,
     "pin_rodzica": "",
     "azure_klucz": "",
     "azure_region": "westeurope",
@@ -77,7 +81,7 @@ DOMYSLNE = {
 }
 TAJNE = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
 MASKA = "••••••••"
-LICZBOWE = ("port", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
+LICZBOWE = ("port", "port_https", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
             "zabawa_max_min", "przerwa_min")
 
 _lock = threading.Lock()
@@ -756,6 +760,17 @@ class Obsluga(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
+        if u.path in ("/instaluj-certyfikat", "/instaluj-certyfikat.html"):
+            return self._plik("instaluj-certyfikat.html")
+        if u.path in ("/ksenia-ca.crt", "/api/certyfikat.crt"):
+            if not CERT.get("ca_der"):
+                return self._wyslij(404, {"blad": "HTTPS jest wyłączone."})
+            return self._wyslij(200, CERT["ca_der"], "application/x-x509-ca-cert",
+                                {"Content-Disposition": 'attachment; filename="ksenia-ca.crt"'})
+        if u.path == "/api/certyfikat":
+            return self._wyslij(200, self._info_cert())
+        if self._przekieruj_na_https(u):
+            return
         if u.path in ("/", "/index.html"):
             return self._plik("ksenia.html")
         if u.path in ("/ustawienia", "/ustawienia.html"):
@@ -801,6 +816,34 @@ class Obsluga(BaseHTTPRequestHandler):
         if nazwa and plik_www(nazwa):
             return self._plik(nazwa)
         self._wyslij(404, {"blad": "Nie ma takiej strony."})
+
+    def _host(self):
+        host = (self.headers.get("Host") or "").strip()
+        if host.startswith("["):                       # IPv6 w nawiasach
+            return host.split("]")[0] + "]"
+        return host.rsplit(":", 1)[0] if host else adres_lan()
+
+    def _adres_https(self):
+        port = CERT.get("port")
+        return "https://%s%s" % (self._host(), "" if port == 443 else ":%d" % port)
+
+    def _info_cert(self):
+        if not CERT:
+            return {"https": False}
+        return {"https": True, "bezpieczne_polaczenie": bool(getattr(self.server, "bezpieczny", False)),
+                "adres_https": self._adres_https() + "/", "odcisk": CERT.get("odcisk"),
+                "wazny_do": CERT.get("ca_wazny_do"), "adresy": CERT.get("ips"), "nazwy": CERT.get("hosty")}
+
+    def _przekieruj_na_https(self, u):
+        """Na zwykłym http strony Kseni przenosimy na https (mikrofon i aparat tego wymagają)."""
+        if getattr(self.server, "bezpieczny", False) or not CERT or u.path.startswith("/api/"):
+            return False
+        cel = self._adres_https() + u.path + ("?" + u.query if u.query else "")
+        self.send_response(302)
+        self.send_header("Location", cel)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
 
     def _plik(self, nazwa):
         p = plik_www(nazwa)
@@ -883,7 +926,7 @@ class Obsluga(BaseHTTPRequestHandler):
                         return self._wyslij(400, {"blad": "Pole %s musi być liczbą." % k})
                 if k in ("godzina_od", "godzina_do") and _minuty(v) is None:
                     return self._wyslij(400, {"blad": "Godzinę wpisz jako GG:MM, np. 07:00."})
-                if k in ("zagadywanie", "zywa_rozmowa"):
+                if k in ("zagadywanie", "zywa_rozmowa", "https"):
                     v = v in (True, "1", "true", "tak", 1)
                 if k == "stt" and v not in ("przegladarka", "azure"):
                     return self._wyslij(400, {"blad": "Nieznany sposób rozpoznawania mowy."})
@@ -939,22 +982,91 @@ def adres_lan():
         return "127.0.0.1"
 
 
+class SerwerHTTPS(ThreadingHTTPServer):
+    """Serwer HTTPS: szyfrowanie zestawiane w wątku zapytania, żeby wolny tablet nie blokował innych."""
+    bezpieczny = True
+
+    def __init__(self, adres, obsluga, kontekst_ssl):
+        super().__init__(adres, obsluga)
+        self.kontekst_ssl = kontekst_ssl
+
+    def finish_request(self, request, client_address):
+        request.settimeout(15)
+        try:
+            bezp = self.kontekst_ssl.wrap_socket(request, server_side=True)
+        except (OSError, ValueError):       # np. tablet jeszcze nie ufa certyfikatowi
+            return
+        try:
+            bezp.settimeout(60)
+            self.RequestHandlerClass(bezp, client_address, self)
+        except OSError:
+            pass
+        finally:
+            try:
+                bezp.close()
+            except OSError:
+                pass
+
+
+def uruchom_https(port_https, katalog=None):
+    """Przygotowuje certyfikaty i zwraca serwer HTTPS (albo None, gdy się nie da)."""
+    import ssl
+    try:
+        import certyfikaty
+    except ImportError:
+        print("  Brak biblioteki cryptography – HTTPS wyłączone.")
+        return None
+    info = certyfikaty.przygotuj(katalog or CERT_DIR)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(info["cert"], info["klucz"])
+    srv = SerwerHTTPS(("0.0.0.0", port_https), Obsluga, ctx)
+    CERT.clear()
+    CERT.update(info)
+    CERT["port"] = srv.server_address[1]
+    return srv
+
+
 def main():
+    try:   # komunikaty od razu widoczne w oknie, polskie znaki bez krzaczków
+        sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    except Exception:
+        pass
     port = int(USTAWIENIA.get("port") or 8765)
+    port_https = int(USTAWIENIA.get("port_https") or 8443)
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", port), Obsluga)
     except OSError as e:
         print("Nie mogę uruchomić serwera na porcie %d: %s" % (port, e))
         input("Naciśnij Enter, aby zamknąć…")
         return
+    srv_https = None
+    if USTAWIENIA.get("https", True):
+        try:
+            srv_https = uruchom_https(port_https)
+        except Exception as e:
+            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % e)
     ip = adres_lan()
-    print("=" * 56)
+    print("=" * 64)
     print("  Ksenia – serwer działa (wersja %s)" % WERSJA)
-    print("  Na tablecie otwórz:   http://%s:%d" % (ip, port))
-    print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
+    if srv_https:
+        print("  Na tablecie otwórz:   https://%s:%d" % (ip, port_https))
+        print("  Ustawienia rodzica:   https://%s:%d/ustawienia" % (ip, port_https))
+        print("  Pierwszy raz? Certyfikat dla tabletu:")
+        print("                        http://%s:%d/instaluj-certyfikat" % (ip, port))
+        if CERT.get("nowy_ca"):
+            print("  (Utworzono nowy domowy urząd certyfikacji – zainstaluj go na tablecie.)")
+        elif CERT.get("odnowiony"):
+            print("  (Odnowiono certyfikat serwera – tabletu nie trzeba ruszać.)")
+    else:
+        print("  Na tablecie otwórz:   http://%s:%d" % (ip, port))
+        print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
     print("  Dane:                 %s" % DATA_DIR)
     print("  Zamknij to okno, aby wyłączyć serwer.")
-    print("=" * 56)
+    print("=" * 64)
+    if srv_https:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        srv = srv_https
     if not USTAWIENIA.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (USTAWIENIA["azure_klucz"] or USTAWIENIA["elevenlabs_klucz"]):
