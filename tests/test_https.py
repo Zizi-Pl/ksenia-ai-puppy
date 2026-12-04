@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """HTTPS tests: home certificate authority, server certificate, redirect from http."""
 import http.client
+import json
 import os
 import shutil
 import socket
@@ -184,8 +185,48 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         code, der, _, content_type = self._http("/ksenia-ca.crt")
         self.assertEqual((code, content_type), (200, "application/x-x509-ca-cert"))
         x509.load_der_x509_certificate(der)                 # a valid DER certificate for Android
-        code, body, _, _ = self._http("/api/status")         # the API is not redirected
+        code, body, _, _ = self._http("/api/certificate")    # certificate info stays open for the install page
         self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["https"])
+        code, _, _, _ = self._http("/api/certificate.crt")
+        self.assertEqual(code, 200)
+        code, body, _, _ = self._http("/polacz")             # connection page stays open too
+        self.assertEqual(code, 200)
+
+    def _http_post(self, path, body):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+        r = c.getresponse()
+        result = r.status, r.read()
+        c.close()
+        return result
+
+    def test_http_refuses_api(self):
+        ks.SETTINGS["pin_rodzica"] = "1234"
+        try:
+            code, body = self._http_post("/api/login", {"pin": "1234"})   # the PIN must not be accepted over http
+            self.assertEqual(code, 403)
+            self.assertNotIn("token", json.loads(body))
+            self.assertIn("https://127.0.0.1:%d/" % self.https_port_number, json.loads(body)["error"])
+            for path in ("/api/status", "/api/settings", "/api/history"):
+                code, _, location, _ = self._http(path)
+                self.assertEqual((code, location), (403, None), path)
+            self.assertEqual(self._http_post("/api/chat", {"tekst": "cześć"})[0], 403)
+        finally:
+            ks.SETTINGS.pop("pin_rodzica", None)
+
+    def test_https_login_works(self):
+        ks.SETTINGS["pin_rodzica"] = "1234"
+        try:
+            ctx = ssl.create_default_context(cafile=os.path.join(self.directory, "ca.crt"))
+            c = http.client.HTTPSConnection("127.0.0.1", self.https_port_number, context=ctx, timeout=10)
+            c.request("POST", "/api/login", json.dumps({"pin": "1234"}), {"Content-Type": "application/json"})
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            r.read()
+            c.close()
+        finally:
+            ks.SETTINGS.pop("pin_rodzica", None)
 
     def test_fallback_https_port(self):
         import socket
