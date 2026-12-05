@@ -70,7 +70,8 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 const DAY_NAMES = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const MODE_NAMES = { zagadka: 'Zagadka', quiz_ai: 'Quiz o AI', prawda_falsz: 'Prawda czy fałsz', historia: 'Historia',
                      matematyka: 'Matematyka', tabliczka: 'Tabliczka mnożenia', angielski: 'Angielski', rymy: 'Rymy hip-hop',
-                     ciekawostki: 'Ciekawostki', zdjecie: 'Zdjęcie', zagaduje: 'Ksenia zagaduje' };
+                     ciekawostki: 'Ciekawostki', zdjecie: 'Zdjęcie', zagaduje: 'Ksenia zagaduje',
+                     pytanie: 'Pytanie do AI' };
 const EMO = { radosc: '😄', zamyslenie: '🤔', zdziwienie: '😮', duma: '🏆', smutek: '😢', spokoj: '🙂' };
 
 async function loadDays() {

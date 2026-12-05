@@ -169,6 +169,7 @@
       <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
     </div>
     <img id="photoPrev" class="photoprev" alt="Zdjęcie dla Kseni" style="display:none">
+    <div id="askChip" class="askchip" style="display:none">❓ Pytania do AI – pytaj śmiało <button id="askOff" type="button">Koniec pytań</button></div>
     <div class="row">
       <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
       <button id="talk" class="speak">🗣️ Powiedz to!</button>
@@ -176,6 +177,7 @@
     <div id="gamesBox" style="display:none">
       <div class="label">Pobawmy się!</div>
       <div class="games">
+        <button class="ask" data-mode="pytanie">❓ Zapytaj AI</button>
         <button data-mode="zagadka">🧩 Zagadka</button>
         <button data-mode="quiz_ai">🤖 Quiz o AI</button>
         <button data-mode="prawda_falsz">✅ Prawda czy fałsz?</button>

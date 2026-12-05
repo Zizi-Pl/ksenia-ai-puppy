@@ -225,6 +225,32 @@ class TestServer(unittest.TestCase):
         u = database.monthly_usage()
         self.assertEqual((u["claude_we"], u["claude_wy"]), (120, 30))
 
+    def test_ask_ai_question_mode(self):
+        self.post_json(
+            "/api/chat", {"tekst": "Dlaczego liście żółkną jesienią?", "tryb": "pytanie"}
+        )
+        self.post_json("/api/chat", {"tekst": "A dlaczego zimą jest ślisko?", "tryb": "pytanie"})
+        first, second = self.claude.calls
+        self.assertEqual(
+            first["messages"][-1]["content"], "[Pytanie do AI] Dlaczego liście żółkną jesienią?"
+        )
+        # the question rebuilt from history looks exactly like when it was sent (prompt cache hits)
+        self.assertEqual(second["messages"][: len(first["messages"])], first["messages"])
+        self.assertTrue(second["messages"][-1]["content"].startswith("[Pytanie do AI] "))
+        # the parent sees the question without the prefix
+        tok = self.log_in()
+        code, body, _ = self.get("/api/conversations", tok)
+        child = [m for m in json.loads(body) if m["rola"] == "dziecko"]
+        self.assertEqual(child[0]["tekst"], "Dlaczego liście żółkną jesienią?")
+        self.assertEqual(child[0]["tryb"], "pytanie")
+
+    def test_prompt_is_factual(self):
+        prompt = claude.SYSTEM_PROMPT
+        self.assertIn("PYTANIA DO AI", prompt)
+        self.assertIn("Chwal za to, co dziecko zrobiło", prompt)
+        self.assertIn("porównanie", prompt)
+        self.assertNotIn("chwal za wysiłek", prompt)
+
     def test_context_and_sessions(self):
         self.post_json("/api/chat", {"tekst": "Pierwsze"})
         self.claude.reply["tekst"] = "Druga odpowiedź"

@@ -302,7 +302,8 @@ class TestAppTexts(unittest.TestCase):
         self.assertEqual(
             self.messages[0][-1]["content"],
             "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
-            "zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier.",
+            "zapytaj, czego chciałoby się dowiedzieć, albo zaproponuj zagadkę, "
+            "ciekawostkę o AI albo którąś z gier.",
         )
         self.assertEqual(
             list(d),

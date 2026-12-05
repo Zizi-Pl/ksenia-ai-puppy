@@ -130,6 +130,10 @@ header { position:relative; }
 .games button.eng { background:#f1ecff; color:#4b2f8f; }
 .games button.hip { background:#ffe9f0; color:#8a2248; }
 .games button.fact { background:#fff4d6; color:#7a5200; }
+.games button.ask { grid-column:1 / -1; background:linear-gradient(90deg,#2563eb,#3b82f6); color:#fff; font-size:19px; }
+.askchip { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:800; font-size:14px;
+           color:#1e4f86; background:#e8f3ff; border-radius:12px; padding:6px 6px 6px 12px; }
+.askchip button { font:inherit; border:none; border-radius:10px; background:#fff; color:#1e4f86; padding:6px 10px; }
 .games button:active { transform:scale(.95); }
 .games button:disabled, .speak:disabled { opacity:.45; }
 .mic { flex:1; min-width:0; font:inherit; font-weight:900; font-size:22px; color:#fff; border:none; border-radius:22px;

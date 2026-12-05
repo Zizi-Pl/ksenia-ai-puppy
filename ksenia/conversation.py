@@ -44,12 +44,15 @@ def build_context(con, session_id):
     """Session messages for Claude (from a stable start, see context_start), photos as a description."""
     n = max(claude.MIN_CONTEXT, int(settings.setting("kontekst_wiadomosci")))
     rows = con.execute(
-        "SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id", (session_id,)
+        "SELECT rola, tekst, zdjecie, tryb FROM wiadomosci WHERE sesja_id=? ORDER BY id",
+        (session_id,),
     ).fetchall()
     rows = rows[context_start(len(rows), n) :]
     result = []
-    for role, text, photo in rows:
+    for role, text, photo, mode in rows:
         r = "assistant" if role == Role.KSENIA else "user"
+        if role == Role.CHILD:
+            text = claude.for_claude(text, mode)
         if photo and r == "user":
             text = "[Dziecko pokazało zdjęcie] " + text
         if result and result[-1]["role"] == r:
@@ -98,8 +101,8 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     if mode == Mode.NUDGE:
         role = Role.NOTE
         text = claude.note(
-            "Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
-            "ciekawostkę o AI albo którąś z gier."
+            "Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zapytaj, czego chciałoby się dowiedzieć, "
+            "albo zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier."
         )
     elif claude.MODES.get(mode) and not text:
         role = Role.NOTE
@@ -115,22 +118,23 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     with database.db() as con:
         session = current_session(con, now, new)
         messages = build_context(con, session)
-        content_now = text
+        sent = claude.for_claude(text, mode) if role == Role.CHILD else text
+        content_now = sent
         if photo_b64:
             content_now = [
                 {
                     "type": "image",
                     "source": {"type": "base64", "media_type": Mime.JPEG, "data": photo_b64},
                 },
-                {"type": "text", "text": text},
+                {"type": "text", "text": sent},
             ]
         if messages and messages[-1]["role"] == "user":
             # the previous message got no answer (e.g. network error) – merge
             previous = messages.pop()["content"]
             if isinstance(content_now, list):
-                content_now[1]["text"] = previous + "\n" + text
+                content_now[1]["text"] = previous + "\n" + sent
             else:
-                content_now = previous + "\n" + text
+                content_now = previous + "\n" + sent
         messages.append({"role": "user", "content": content_now})
         con.execute(
             "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "

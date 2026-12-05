@@ -579,7 +579,7 @@ async function ask(text, mode, photo) {
   setMood('think');
   txt.value = '';
   try {
-    const body = { tekst: text, tryb: mode || 'rozmowa' };
+    const body = { tekst: text, tryb: mode || askMode || 'rozmowa' };
     if (photo) body.zdjecie = photo;
     const d = await api('/api/chat', body);
     setMood('');
@@ -607,8 +607,40 @@ function onTalk() {
 }
 talkBtn.onclick = onTalk;
 txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onTalk(); } });
-document.querySelectorAll('.games button').forEach(b => b.onclick = () => ask('', b.dataset.mode));
+// --- "Ask AI": the child asks real questions; answers are factual (mode 'pytanie' on the server) ---
+const ASK_MODE = 'pytanie';
+const askChip = document.getElementById('askChip');
+let askMode = null;
+const defaultPlaceholder = txt.placeholder;
+function setAskMode(on) {
+  askMode = on ? ASK_MODE : null;
+  askChip.style.display = on ? '' : 'none';
+  txt.placeholder = on ? 'Zadaj pytanie, np. dlaczego liście żółkną?' : defaultPlaceholder;
+}
+function startQuestions() {
+  if (busy || !available) return;
+  unlockAudio();
+  setAskMode(true);
+  listenAfter = true; // after the prompt the microphone listens by itself
+  speak('O co chcesz zapytać? Powiedz albo napisz.');
+}
+document.getElementById('askOff').onclick = () => {
+  setAskMode(false);
+  say('Dobrze. W co się pobawimy? 🐶');
+};
+document.querySelectorAll('.games button').forEach(
+  b =>
+    (b.onclick = () => {
+      if (b.dataset.mode === ASK_MODE) {
+        startQuestions();
+        return;
+      }
+      setAskMode(false);
+      ask('', b.dataset.mode);
+    }),
+);
 newChat.onclick = async () => {
+  setAskMode(false);
   try { await api('/api/new_conversation', {}); } catch {}
   say('Hau! Zaczynamy od nowa. O czym pogadamy? 🐶');
 };
@@ -626,7 +658,7 @@ async function loadStatus() {
     applyServerVoice(s);
     document.getElementById('quickBox').style.display = ai.on ? 'none' : '';
     if (ai.on && !was) {
-      txt.placeholder = 'Zapytaj Ksenię o coś…';
+      txt.placeholder = defaultPlaceholder;
       document.getElementById('intro').textContent = 'Zapytaj mnie o coś albo wybierz zabawę. Dotknij mnie, żeby pogłaskać!';
       say('Hau! Cześć! O czym dziś pogadamy? 🐶');
     }
