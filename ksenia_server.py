@@ -540,9 +540,9 @@ def pause(minutes=None, now=None):
     if minutes:
         until = now + minutes * Time.SECONDS_PER_MINUTE
     else:
-        start = _minutes_of_day(SETTINGS.get("godzina_od")) or _minutes_of_day(
-            DEFAULTS["godzina_od"]
-        )
+        start = _minutes_of_day(SETTINGS.get("godzina_od"))
+        if start is None:  # 0 is a valid start hour (midnight)
+            start = _minutes_of_day(DEFAULTS["godzina_od"])
         lt = time.localtime(now + Time.SECONDS_PER_DAY)
         hour, minute = divmod(start, Time.MINUTES_PER_HOUR)
         until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, minute, 0, 0, 0, -1))
