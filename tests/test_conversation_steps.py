@@ -5,8 +5,8 @@ from unittest import mock
 
 import isolation  # noqa: F401  (chooses the temporary data folder)
 
-from constants import Mode, Role, Usage
-from ksenia import claude, conversation, database
+from constants import Mode, Role, StateKey, Usage
+from ksenia import claude, conversation, database, limits
 from ksenia.claude import ChatResult, UsageKeys
 
 
@@ -65,7 +65,7 @@ class TestPrepareMessage(unittest.TestCase):
 class TestRecordUsage(unittest.TestCase):
     def test_counts_only_the_providers_keys(self):
         result = ChatResult(reply="{}", tokens_in=5, tokens_out=7, cache_read=3, cache_write=2)
-        provider = mock.Mock(usage_keys=UsageKeys(Usage.CLAUDE_IN, Usage.CLAUDE_OUT))
+        provider = FakeProvider(UsageKeys(Usage.CLAUDE_IN, Usage.CLAUDE_OUT))
         with mock.patch.object(database, "add_usage") as add:
             conversation.record_usage(provider, result, 123)
         self.assertEqual(
@@ -77,8 +77,124 @@ class TestRecordUsage(unittest.TestCase):
         result = ChatResult(reply="{}", tokens_in=1, tokens_out=2, cache_read=3, cache_write=4)
         keys = UsageKeys("a", "b", "c", "d")
         with mock.patch.object(database, "add_usage") as add:
-            conversation.record_usage(mock.Mock(usage_keys=keys), result, 9)
+            conversation.record_usage(FakeProvider(keys), result, 9)
         self.assertEqual([c.args[1] for c in add.call_args_list], [1, 2, 3, 4])
+
+
+class FakeProvider:
+    """A minimal chat provider: only the attribute record_usage reads."""
+
+    def __init__(self, usage_keys):
+        self.usage_keys = usage_keys
+
+
+class TestStoreQuestion(unittest.TestCase):
+    def setUp(self):
+        with database.db() as con:
+            self.session = conversation.current_session(con, 1000.0, new=True)
+
+    def rows(self):
+        with database.db() as con:
+            return con.execute(
+                "SELECT rola, tekst, tryb, zdjecie, dzien FROM wiadomosci WHERE sesja_id=? ORDER BY id",
+                (self.session,),
+            ).fetchall()
+
+    def test_stores_row_and_touches_session(self):
+        message = conversation.Message(Mode.CHAT, Role.CHILD, "hej")
+        with database.db() as con:
+            conversation.store_question(con, self.session, message, "foto.jpg", 2000.0)
+        row = self.rows()[0]
+        self.assertEqual(row[:4], (Role.CHILD, "hej", Mode.CHAT, "foto.jpg"))
+        self.assertRegex(row[4], r"^\d{4}-\d{2}-\d{2}$")
+        with database.db() as con:
+            last = con.execute("SELECT ostatnia FROM sesje WHERE id=?", (self.session,)).fetchone()
+        self.assertEqual(last[0], 2000.0)
+
+    def test_unanswered_question_is_merged_into_next_context(self):
+        first = conversation.Message(Mode.CHAT, Role.CHILD, "pierwsze")
+        with database.db() as con:
+            conversation.store_question(con, self.session, first, None, 1500.0)
+        with database.db() as con:
+            context = conversation.build_context(con, self.session)
+        self.assertEqual([m["role"] for m in context], ["user"])
+        second = conversation.Message(Mode.CHAT, Role.CHILD, "drugie")
+        merged = conversation.merge_user_message(context, second, None)
+        self.assertEqual(len(merged), 1)
+        self.assertIn("pierwsze", merged[0]["content"])
+        self.assertIn("drugie", merged[0]["content"])
+
+
+class TestStoreReply(unittest.TestCase):
+    def test_stores_reply_fields(self):
+        with database.db() as con:
+            session = conversation.current_session(con, 1000.0, new=True)
+        parsed = claude.parse_reply(
+            {
+                "tekst": "Hau!",
+                "emocja": "radosc",
+                "kosteczka": False,
+                "czeka_na_odpowiedz": True,
+            }
+        )
+        result = ChatResult(reply="{}", tokens_in=11, tokens_out=22, cache_read=3, cache_write=4)
+        conversation.store_reply(session, "2026-01-02", Mode.CHAT, parsed, result, "Model X")
+        with database.db() as con:
+            row = con.execute(
+                "SELECT rola, tekst, dzien, tryb, emocja, tokeny_we, tokeny_wy, model, "
+                "cache_odczyt, cache_zapis, czas FROM wiadomosci WHERE sesja_id=?",
+                (session,),
+            ).fetchone()
+            last = con.execute("SELECT ostatnia FROM sesje WHERE id=?", (session,)).fetchone()
+        self.assertEqual(
+            row[:10],
+            (Role.KSENIA, "Hau!", "2026-01-02", Mode.CHAT, parsed.emocja, 11, 22, "Model X", 3, 4),
+        )
+        self.assertTrue(row[10])
+        self.assertGreater(last[0], 1000.0)
+
+
+class TestAwardBone(unittest.TestCase):
+    def setUp(self):
+        database.set_state(StateKey.BONES, 0)
+
+    def test_no_bone_keeps_total(self):
+        self.assertEqual(conversation.award_bone(False), 0)
+        self.assertEqual(conversation.bone_count(), 0)
+
+    def test_bone_increments_and_persists(self):
+        self.assertEqual(conversation.award_bone(True), 1)
+        self.assertEqual(conversation.award_bone(True), 2)
+        self.assertEqual(conversation.award_bone(False), 2)
+        self.assertEqual(database.get_state(StateKey.BONES), 2)
+
+
+class TestCheckAllowed(unittest.TestCase):
+    def test_allowed_returns_none_and_counts_activity(self):
+        ok = {"available": True, "reason": None, "message": "", "back_at": None}
+        with mock.patch.object(limits, "check_availability", return_value=ok) as check:
+            self.assertIsNone(conversation.check_allowed(123.0))
+        check.assert_called_once_with(123.0, activity=True)
+
+    def test_unavailable_returns_reply_for_tablet(self):
+        availability = {"available": False, "reason": "x", "message": "Śpię.", "back_at": "07:00"}
+        with mock.patch.object(limits, "check_availability", return_value=availability):
+            out = conversation.check_allowed(5.0)
+        assert out is not None
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["unavailable"])
+        self.assertEqual(out["tekst"], "Śpię.")
+        self.assertEqual(out["availability"], availability)
+
+    def test_parent_pause_is_checked(self):
+        database.set_state(StateKey.PARENT_PAUSE, 10_000.0)
+        try:
+            out = conversation.check_allowed(5_000.0)
+        finally:
+            database.set_state(StateKey.PARENT_PAUSE, 0)
+        assert out is not None
+        self.assertTrue(out["unavailable"])
+        self.assertIn("przerw", out["tekst"])
 
 
 if __name__ == "__main__":
