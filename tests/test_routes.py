@@ -98,6 +98,14 @@ class TestRouteTable(unittest.TestCase):
         for path in sorted(PARENT_POST):
             self.assertEqual(self.request("POST", path), 403, path)
 
+    def test_https_only_paths_are_parent_routes_login_and_panel(self):
+        for path in PARENT_GET | PARENT_POST:
+            self.assertTrue(routes.https_only(path), path)
+        for path in ("/api/login", "/api/set_pin", "/ustawienia", "/ustawienia.html"):
+            self.assertTrue(routes.https_only(path), path)
+        for path in ("/", "/api/status", "/api/chat", "/api/certificate"):
+            self.assertFalse(routes.https_only(path), path)
+
     def test_unknown_paths(self):
         self.assertEqual(self.request("GET", "/api/nie-ma-takiego"), 404)
         self.assertEqual(self.request("GET", "/nie-ma-takiego.html"), 404)

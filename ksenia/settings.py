@@ -22,6 +22,9 @@ DEFAULTS = {
     "port": 8765,  # plain http – certificate page and redirect to https
     "port_https": 8443,
     "https": True,
+    # tablets that cannot install the certificate (e.g. Family Link) may use plain http for the child's screen
+    # (Chrome: chrome://flags -> "Insecure origins treated as secure"); the parent panel stays https-only
+    "http_dla_tabletu": False,
     "pin_rodzica": "",
     "azure_klucz": "",
     "azure_region": "westeurope",

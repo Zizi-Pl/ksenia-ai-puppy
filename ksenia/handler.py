@@ -124,22 +124,30 @@ class Handler(BaseHTTPRequestHandler):
             "https": True,
             "secure_connection": bool(getattr(self.server, "secure", False)),
             "https_url": self._https_url() + "/",
+            "tablet_http": bool(settings.SETTINGS.get("http_dla_tabletu")),
+            "http_url": "http://%s:%d" % (self._host(), settings.http_port()),
             "fingerprint": network.CERT.get("fingerprint"),
             "valid_until": network.CERT.get("ca_valid_until"),
             "addresses": network.CERT.get("ips"),
             "names": network.CERT.get("hosts"),
         }
 
-    def _plain_http_with_https(self):
-        """True for a request on the plain http port while https is running."""
-        return bool(network.CERT) and not getattr(self.server, "secure", False)
+    def _plain_http_with_https(self, path=None):
+        """True for a request on the plain http port while https is running. Unless the parent allowed plain
+        http for tablets (Family Link tablets cannot install the certificate): then only the https-only
+        paths (parent routes, PIN login, the parent panel) count. `path` is the request path."""
+        if not (network.CERT and not getattr(self.server, "secure", False)):
+            return False
+        if settings.SETTINGS.get("http_dla_tabletu") and path is not None:
+            return routes.https_only(path)
+        return True
 
     def _refuse_api_over_http(self, u):
         """While https is running, the API (PIN login, tokens, conversations) is refused on plain http, where anyone
         on the network could read it. Not a redirect: a POST body must not be resent. Routes with
         Access.PLAIN_HTTP (the certificate endpoints and pages) skip this check: the tablet needs them
         before it trusts the certificate."""
-        if not (self._plain_http_with_https() and u.path.startswith(routes.API_PREFIX)):
+        if not (self._plain_http_with_https(u.path) and u.path.startswith(routes.API_PREFIX)):
             return False
         self._error(
             403,
@@ -151,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _redirect_to_https(self, u):
         """On plain http, Ksenia's pages are moved to https (microphone and camera require it)."""
-        if not self._plain_http_with_https() or u.path.startswith(routes.API_PREFIX):
+        if not self._plain_http_with_https(u.path) or u.path.startswith(routes.API_PREFIX):
             return False
         target = self._https_url() + u.path + ("?" + u.query if u.query else "")
         self.send_response(302)

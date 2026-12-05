@@ -3,7 +3,7 @@ const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','anthropic_klucz','mo
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
 let loadedVoice = '';
-const CHECKS = ['zagadywanie', 'zywa_rozmowa'];
+const CHECKS = ['zagadywanie', 'zywa_rozmowa', 'http_dla_tabletu'];
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem('ksenia-token') || '';
 // opened from Ksenia's tray icon: token in the # part of the URL (no PIN typing on the parent's computer)

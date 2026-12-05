@@ -110,6 +110,21 @@ def parent_page(h, q):
     h._file("ustawienia.html")
 
 
+# Never served on plain http while https runs, even when plain http is allowed for tablets
+# (http_dla_tabletu): the PIN, the parent's token and the parent panel.
+EXTRA_HTTPS_ONLY = frozenset({"/api/login", "/api/set_pin", "/ustawienia", "/ustawienia.html"})
+
+
+def https_only(path):
+    """True for a path that must stay on https even when plain http is allowed for tablets."""
+    if path in EXTRA_HTTPS_ONLY:
+        return True
+    return any(
+        (r := table.get(path)) is not None and r.access == Access.PARENT
+        for table in (GET_ROUTES, POST_ROUTES)
+    )
+
+
 # --- the child's tablet ---------------------------------------------------------
 @get("/api/status", access=Access.OPEN, tablet=True)
 def status(h, q):

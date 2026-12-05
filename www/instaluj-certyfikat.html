@@ -74,6 +74,22 @@
     </ol>
   </section>
 
+  <section id="familyLink">
+    <h2>Tablet z Family Link (nie da się zainstalować certyfikatu)</h2>
+    <p class="hint" style="margin-top:0">Na koncie dziecka nadzorowanym przez Family Link Android nie pozwala instalować certyfikatów.
+      Wtedy Ksenia może działać przez zwykłe http, a Chrome dostaje jeden wyjątek, dzięki któremu mikrofon i aparat i tak działają.</p>
+    <ol>
+      <li>Na komputerze, w panelu rodzica: <b class="p">Ustawienia</b> → zaznacz <b class="p">Tablet bez certyfikatu (np. z Family Link)</b> → <b class="p">Zapisz</b>.
+        <span id="httpState" class="hint"></span></li>
+      <li>Na tablecie otwórz Chrome i wpisz w pasku adresu: <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
+      <li>Przy <b class="p">Insecure origins treated as secure</b> wpisz w pole adres: <code id="httpUrl">http://…</code>, a obok wybierz <b class="p">Enabled</b>.</li>
+      <li>Na dole dotknij <b class="p">Relaunch</b> – Chrome uruchomi się ponownie.</li>
+      <li>Otwieraj Ksenię pod adresem <a id="httpLink" class="btn alt" href="#">http://…</a> (bez „s”) i dodaj ją do ekranu głównego.</li>
+    </ol>
+    <p class="hint">Panel rodzica i ⚙️ na tablecie (PIN) działają tylko przez https – ustawienia zmieniaj na komputerze.
+      Jeśli Family Link blokuje też chrome://flags, zostaje przejście przez ostrzeżenie Chrome („Zaawansowane → Przejdź do strony”), które trzeba czasem powtórzyć.</p>
+  </section>
+
   <section>
     <h2>Czy to bezpieczne?</h2>
     <p style="margin-top:0">Tak. Ten urząd certyfikacji ma wbudowane ograniczenie: może poświadczać <b>tylko adresy w Twojej sieci domowej</b>
@@ -94,6 +110,11 @@
     document.getElementById('fp').textContent = d.fingerprint;
     document.getElementById('till').textContent = d.valid_until;
     document.getElementById('ips').textContent = (d.addresses || []).join(', ');
+    if (d.http_url) {
+      document.getElementById('httpUrl').textContent = d.http_url;
+      const h = document.getElementById('httpLink'); h.href = d.http_url + '/'; h.textContent = d.http_url;
+      document.getElementById('httpState').textContent = d.tablet_http ? '(już włączone)' : '(teraz wyłączone)';
+    }
     if (location.protocol === 'https:') document.getElementById('ok').style.display = '';
   } catch (e) {}
 })();
