@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         port = network.CERT.get("port")
         return "https://%s%s" % (
             self._host(),
-            "" if port == network.DEFAULT_HTTPS_PORT else ":%d" % port,
+            "" if port in (None, network.DEFAULT_HTTPS_PORT) else ":%d" % port,
         )
 
     def _cert_info(self):

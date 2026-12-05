@@ -1,5 +1,7 @@
 """Parent panel data: conversations by day, usage and cost report."""
 
+from typing import Any
+
 from constants import Format, Role, Time, Usage
 from ksenia import conversation, database, limits, local_model, settings, voice
 from utils import format_time
@@ -109,7 +111,7 @@ def usage_report():
             input_cost_tokens / TOKENS_PER_PRICE * price_in
             + (tokens_out or 0) / TOKENS_PER_PRICE * price_out
         )
-    previous_months = {}
+    previous_months: dict[str, dict[str, Any]] = {}
     for earlier_month, kind, amount in earlier:
         previous_months.setdefault(earlier_month, {})[kind] = amount
     return {

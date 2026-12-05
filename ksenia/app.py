@@ -1,6 +1,7 @@
 """Servers (http and https), logging to a file, and main()."""
 
 import codecs
+import io
 import os
 import sys
 import threading
@@ -43,7 +44,7 @@ class HttpsServer(HttpServer):
             return
         try:
             secure_sock.settimeout(TLS_REQUEST_TIMEOUT_S)
-            self.RequestHandlerClass(secure_sock, client_address, self)
+            self.RequestHandlerClass(secure_sock, client_address, self)  # type: ignore[arg-type]
         except OSError:
             pass
         finally:
@@ -90,19 +91,24 @@ def start_https(https_port, directory=None):
 
 def log_to_file():
     """Without a console window messages go to dane/ksenia.log (old log > 1 MB → ksenia.log.1)."""
-    previous_log = paths.LOG_FILE + ".1"
+    previous_log = paths.required(paths.LOG_FILE) + ".1"
     try:
-        if os.path.exists(paths.LOG_FILE) and os.path.getsize(paths.LOG_FILE) > MAX_LOG_B:
-            os.replace(paths.LOG_FILE, previous_log)
-        if os.path.exists(paths.LOG_FILE):
-            with open(paths.LOG_FILE, "rb") as old:
+        if (
+            os.path.exists(paths.required(paths.LOG_FILE))
+            and os.path.getsize(paths.required(paths.LOG_FILE)) > MAX_LOG_B
+        ):
+            os.replace(paths.required(paths.LOG_FILE), previous_log)
+        if os.path.exists(paths.required(paths.LOG_FILE)):
+            with open(paths.required(paths.LOG_FILE), "rb") as old:
                 if (
                     old.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8
                 ):  # old log without the marker – set it aside
                     old.close()
-                    os.replace(paths.LOG_FILE, previous_log)
+                    os.replace(paths.required(paths.LOG_FILE), previous_log)
         # utf-8-sig: a BOM at the start of the file so that Notepad shows Polish characters
-        f = open(paths.LOG_FILE, "a", encoding="utf-8-sig", buffering=1, errors="replace")
+        f = open(
+            paths.required(paths.LOG_FILE), "a", encoding="utf-8-sig", buffering=1, errors="replace"
+        )
         sys.stdout = sys.stderr = f
         print("\n--- %s ---" % format_time(Format.DATE_TIME))
     except OSError:
@@ -198,7 +204,8 @@ def main():
         log_to_file()
     else:
         try:  # messages visible in the window immediately, Polish characters without mojibake
-            sys.stdout.reconfigure(line_buffering=True, errors="replace")
+            if isinstance(sys.stdout, io.TextIOWrapper):
+                sys.stdout.reconfigure(line_buffering=True, errors="replace")
         except Exception:
             pass
     try:

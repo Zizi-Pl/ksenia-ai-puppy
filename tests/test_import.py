@@ -55,3 +55,12 @@ class TestImport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPathsRequired(unittest.TestCase):
+    def test_required(self):
+        from ksenia import paths
+
+        self.assertEqual(paths.required("/x"), "/x")
+        with self.assertRaises(RuntimeError):
+            paths.required(None)

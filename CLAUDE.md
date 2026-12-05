@@ -32,7 +32,7 @@ uv run dev.py build                           # test, PyInstaller -> Ksenia/Ksen
 
 The older direct commands (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) still work. Keep `dev.py` in step if you add a dev task.
 
-Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
+Ruff (lint + format) and mypy are configured in `pyproject.toml`; mypy checks function bodies (`check_untyped_defs = true`) as on Windows (`platform = "win32"`), so Windows-only calls type-check on any OS; use `paths.required(paths.X)` where a data-folder path is needed (they are `str | None` until `init()`); `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
 
 **Importing the `ksenia` package has no side effects**: the data folder is chosen and created by `settings.init(data_dir=None)` (called by `app.main()`; defaults to `KSENIA_DANE`, else `./dane`). Until then `paths.DATA_DIR` and the paths derived from it are `None` and `database.db()` / `settings.save_settings()` raise. Tests get a temporary folder from `tests/isolation.py` (`init(tmp)`), `demo.py` does the same; never call `init()` without an argument in a test.
 

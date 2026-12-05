@@ -21,6 +21,13 @@ PHOTOS_DIR: str | None = None
 LOG_FILE: str | None = None
 
 
+def required(value: str | None) -> str:
+    """Returns a location inside the data folder, failing clearly if init() has not run yet."""
+    if value is None:
+        raise RuntimeError("the data folder is not chosen yet – call init() first")
+    return value
+
+
 def require_init():
     if DATA_DIR is None:
         raise RuntimeError("the data folder is not chosen yet – call init() first")

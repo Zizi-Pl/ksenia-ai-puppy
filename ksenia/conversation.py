@@ -3,6 +3,7 @@
 import hashlib
 import os
 import time
+from typing import Any
 
 from constants import AiProvider, Format, Mime, Mode, Role, StateKey, Time, Usage
 from ksenia import VERSION, claude, database, limits, local_model, paths, settings
@@ -48,7 +49,7 @@ def build_context(con, session_id):
         (session_id,),
     ).fetchall()
     rows = rows[context_start(len(rows), n) :]
-    result = []
+    result: list[dict[str, Any]] = []
     for role, text, photo, mode in rows:
         r = "assistant" if role == Role.KSENIA else "user"
         if role == Role.CHILD:
@@ -233,16 +234,16 @@ def save_photo(b64, now=None):
         format_time(Format.FILENAME_TIME, when),
         hashlib.sha256(data).hexdigest()[:8],
     )
-    os.makedirs(os.path.join(paths.PHOTOS_DIR, day), exist_ok=True)
-    with open(os.path.join(paths.PHOTOS_DIR, day, name), "wb") as f:
+    os.makedirs(os.path.join(paths.required(paths.PHOTOS_DIR), day), exist_ok=True)
+    with open(os.path.join(paths.required(paths.PHOTOS_DIR), day, name), "wb") as f:
         f.write(data)
     return base64.b64encode(data).decode("ascii"), day + "/" + name
 
 
 def photo_path(relative):
     """Safe path to a photo in dane/zdjecia (without leaving the folder)."""
-    p = os.path.realpath(os.path.join(paths.PHOTOS_DIR, str(relative or "")))
-    base = os.path.realpath(paths.PHOTOS_DIR)
+    p = os.path.realpath(os.path.join(paths.required(paths.PHOTOS_DIR), str(relative or "")))
+    base = os.path.realpath(paths.required(paths.PHOTOS_DIR))
     if not p.startswith(base + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
         return None
     return p

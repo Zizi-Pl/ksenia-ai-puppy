@@ -83,7 +83,7 @@ INITIAL_INSTRUCTIONS = (
 
 def initial_instructions():
     paths.require_init()
-    p = os.path.join(paths.DATA_DIR, "instrukcje_startowe.txt")
+    p = os.path.join(paths.required(paths.DATA_DIR), "instrukcje_startowe.txt")
     try:
         with open(p, encoding="utf-8-sig") as f:
             return f.read().strip() or INITIAL_INSTRUCTIONS
@@ -93,9 +93,9 @@ def initial_instructions():
 
 def load_settings():
     data = dict(DEFAULTS)
-    if os.path.exists(paths.SETTINGS_FILE):
+    if os.path.exists(paths.required(paths.SETTINGS_FILE)):
         try:
-            with open(paths.SETTINGS_FILE, encoding="utf-8") as f:
+            with open(paths.required(paths.SETTINGS_FILE), encoding="utf-8") as f:
                 data.update(json.load(f))
         except Exception as e:
             print("Uwaga: nie udało się odczytać ustawień:", e)
@@ -105,14 +105,14 @@ def load_settings():
             data["dodatkowe_instrukcje"] = initial_instructions()
         data["instrukcje_startowe_wpisane"] = True
         save_settings(data)
-    elif not os.path.exists(paths.SETTINGS_FILE):
+    elif not os.path.exists(paths.required(paths.SETTINGS_FILE)):
         save_settings(data)
     return data
 
 
 def save_settings(data):
     paths.require_init()
-    with _lock, atomic_write(paths.SETTINGS_FILE, "w", encoding="utf-8") as f:
+    with _lock, atomic_write(paths.required(paths.SETTINGS_FILE), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
@@ -139,7 +139,7 @@ def init(data_dir=None):
     Without an argument: KSENIA_DANE, else dane/ next to the program.
     """
     paths.choose_data_dir(data_dir)
-    os.makedirs(paths.CACHE_DIR, exist_ok=True)
+    os.makedirs(paths.required(paths.CACHE_DIR), exist_ok=True)
     database._schema_ready.clear()
     loaded = load_settings()
     SETTINGS.clear()

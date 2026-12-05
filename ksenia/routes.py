@@ -387,9 +387,9 @@ def save_settings_endpoint(h, data):
 @post("/api/clear_cache", access=Access.PARENT)
 def clear_cache(h, data):
     n = 0
-    for f in os.listdir(paths.CACHE_DIR):
+    for f in os.listdir(paths.required(paths.CACHE_DIR)):
         try:
-            os.remove(os.path.join(paths.CACHE_DIR, f))
+            os.remove(os.path.join(paths.required(paths.CACHE_DIR), f))
             n += 1
         except OSError:
             pass

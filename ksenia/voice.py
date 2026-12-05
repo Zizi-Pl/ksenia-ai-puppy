@@ -5,6 +5,7 @@ import json
 import os
 import time
 import urllib.request
+from typing import Any
 from xml.sax.saxutils import escape
 
 from constants import Mime, Provider, Time, Usage, Wav
@@ -144,7 +145,7 @@ def wav_duration(wav):
     return max(0, len(wav) - Wav.HEADER_B) / float(Wav.BYTES_PER_SECOND)
 
 
-_eleven_cache = {"time": 0, "voices": []}
+_eleven_cache: dict[str, Any] = {"time": 0, "voices": []}
 
 
 def list_voices():
@@ -194,7 +195,7 @@ def synthesize(text, voice, pitch, rate):
     key = hashlib.sha256(
         json.dumps([text, voice, round(pitch, 2), round(rate, 2)]).encode("utf-8")
     ).hexdigest()
-    path = os.path.join(paths.CACHE_DIR, key + ".mp3")
+    path = os.path.join(paths.required(paths.CACHE_DIR), key + ".mp3")
     if os.path.exists(path):
         with open(path, "rb") as f:
             return f.read(), True
