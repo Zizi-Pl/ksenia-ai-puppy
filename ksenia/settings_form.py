@@ -1,7 +1,7 @@
 """Validating and merging settings saved from the parent panel."""
 
 from constants import AiProvider, Stt
-from ksenia import auth, claude, limits, local_model, settings, voice
+from ksenia import auth, claude, limits, openai_compat, settings, voice
 
 MAX_VOICE_ID = 300
 
@@ -76,13 +76,13 @@ def _ai_provider(name, v):
 
 def _local_url(name, v):
     try:
-        return local_model.local_url(v)
+        return openai_compat.local_url(v)
     except ValueError as e:
         raise SettingsError(str(e))
 
 
 def _local_model_name(name, v):
-    return str(v).strip()[: local_model.MAX_URL_LENGTH]
+    return str(v).strip()[: openai_compat.MAX_URL_LENGTH]
 
 
 # setting key → function (key, value) that checks and tidies a value from the panel

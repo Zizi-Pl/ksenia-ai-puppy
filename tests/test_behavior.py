@@ -34,6 +34,7 @@ from ksenia import (  # noqa: E402
     settings,
     voice,
 )
+from ksenia.claude import ChatResult  # noqa: E402
 
 handler.Handler.log_message = lambda *a: None
 
@@ -294,7 +295,7 @@ class TestAppTexts(unittest.TestCase):
         original = claude.ask_claude
         self.addCleanup(setattr, claude, "ask_claude", original)
         claude.ask_claude = lambda system, messages, model, key: (
-            self.messages.append(messages) or ({"tekst": " ", "emocja": "x"}, 1, 1)
+            self.messages.append(messages) or ChatResult({"tekst": " ", "emocja": "x"}, 1, 1)
         )
 
     def test_notes_and_default_reply(self):

@@ -1,6 +1,7 @@
 """Claude: Ksenia's system prompt, the reply schema, the API call and the key check."""
 
 import json
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
@@ -12,6 +13,28 @@ from ksenia import settings
 # --- chatting with Claude --------------------------------------------------
 class ChatError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class UsageKeys:
+    """The usage counters (constants.Usage) a provider's tokens are added to; None: the provider has no such counter."""
+
+    tokens_in: str
+    tokens_out: str
+    cache_read: str | None = None
+    cache_write: str | None = None
+
+
+@dataclass
+class ChatResult:
+    """What one AI call returns, the same for every provider."""
+
+    reply: dict  # Ksenia's reply in the REPLY_SCHEMA shape (not yet validated)
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cache_write: int = 0
+    cache_read: int = 0
+    model: str = ""  # the model that answered (may be empty when unknown)
 
 
 EMOTIONS = list(Emotion.ALL)
@@ -182,7 +205,7 @@ def system_prompt():
 
 
 def ask_claude(system, messages, model, key):
-    """Calls the Claude Messages API. Returns (reply_dict, tokens_in, tokens_out).
+    """Calls the Claude Messages API. Returns a ChatResult.
 
     Tests replace this function – no real key is needed.
     """
@@ -228,16 +251,17 @@ def ask_claude(system, messages, model, key):
     cache_read = getattr(u, "cache_read_input_tokens", 0) or 0
     tokens_in = (u.input_tokens or 0) + cache_write + cache_read
     tokens_out = u.output_tokens or 0
-    cache = {"write": cache_write, "read": cache_read}
     if response.stop_reason == "refusal":
-        return (
+        return ChatResult(
             ksenia_reply(
                 "Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
                 awaits_reply=True,
             ),
             tokens_in,
             tokens_out,
-            cache,
+            cache_write,
+            cache_read,
+            model,
         )
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:
@@ -246,7 +270,7 @@ def ask_claude(system, messages, model, key):
         if response.stop_reason == "max_tokens":
             raise ChatError("Odpowiedź była za długa. Spróbuj zapytać krócej.")
         data = ksenia_reply(text.strip())
-    return data, tokens_in, tokens_out, cache
+    return ChatResult(data, tokens_in, tokens_out, cache_write, cache_read, model)
 
 
 def check_anthropic_key(key, model):

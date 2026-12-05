@@ -32,6 +32,7 @@ from ksenia import (  # noqa: E402
     settings,
     voice,
 )
+from ksenia.claude import ChatResult  # noqa: E402
 
 handler.Handler.log_message = lambda *a: None  # keep the test log quiet
 ORIGINAL_CLAUDE = claude.ask_claude
@@ -58,7 +59,7 @@ class StubClaude:
                 "key": key,
             }
         )
-        return dict(self.reply), 120, 30
+        return ChatResult(dict(self.reply), 120, 30)
 
 
 class TestServer(unittest.TestCase):
@@ -308,8 +309,8 @@ class TestServer(unittest.TestCase):
         original = self.claude.__class__.__call__
 
         def with_cache(slf, system, messages, model, key):
-            d, tokens_in, tokens_out = original(slf, system, messages, model, key)
-            return d, 1000, 30, {"write": 100, "read": 800}
+            result = original(slf, system, messages, model, key)
+            return ChatResult(result.reply, 1000, 30, cache_write=100, cache_read=800)
 
         self.claude.__class__.__call__ = with_cache
         try:
@@ -854,12 +855,13 @@ class TestRealClaudeOffline(unittest.TestCase):
         original = anthropic.Anthropic
         anthropic.Anthropic = Client
         try:
-            data, tokens_in, tokens_out, cache = ORIGINAL_CLAUDE(
+            result = ORIGINAL_CLAUDE(
                 "system", [{"role": "user", "content": "x"}], "claude-haiku-5-5", "sk-x"
             )
-            self.assertEqual(data["tekst"], "Hau")
-            self.assertEqual((tokens_in, tokens_out), (100, 5))
-            self.assertEqual(cache, {"write": 0, "read": 90})
+            self.assertEqual(result.reply["tekst"], "Hau")
+            self.assertEqual((result.tokens_in, result.tokens_out), (100, 5))
+            self.assertEqual((result.cache_write, result.cache_read), (0, 90))
+            self.assertEqual(result.model, "claude-haiku-5-5")
             self.assertEqual(captured["cache_control"], {"type": "ephemeral"})
             self.assertEqual(captured["client"]["api_key"], "sk-x")
             self.assertEqual(captured["output_config"]["format"]["type"], "json_schema")
@@ -868,10 +870,10 @@ class TestRealClaudeOffline(unittest.TestCase):
             ORIGINAL_CLAUDE("s", [{"role": "user", "content": "x"}], "claude-opus-5-5", "k")
             self.assertEqual(captured["fallbacks"], "default")
             Response.stop_reason = "refusal"
-            data = ORIGINAL_CLAUDE(
+            result = ORIGINAL_CLAUDE(
                 "s", [{"role": "user", "content": "x"}], "claude-haiku-5-5", "k"
-            )[0]
-            self.assertIn("mamą", data["tekst"])
+            )
+            self.assertIn("mamą", result.reply["tekst"])
         finally:
             anthropic.Anthropic = original
 

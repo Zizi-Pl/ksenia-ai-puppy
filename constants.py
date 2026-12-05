@@ -104,7 +104,7 @@ class Usage:
     LOCAL_OUT = "lokalny_wy"
     OPENAI_IN = "openai_we"  # OpenAI tokens (the bill is on platform.openai.com)
     OPENAI_OUT = "openai_wy"
-    OPENAI_IN = "openai_we"                  # OpenAI tokens (the bill is on platform.openai.com)
+    OPENAI_IN = "openai_we"  # OpenAI tokens (the bill is on platform.openai.com)
     OPENAI_OUT = "openai_wy"
 
 

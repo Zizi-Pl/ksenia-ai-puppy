@@ -14,9 +14,9 @@ import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import utils  # noqa: E402
 from constants import AiProvider, Format, Usage  # noqa: E402
-from ksenia import claude, conversation, database, local_model, reports, settings, settings_form  # noqa: E402
+from ksenia import claude, conversation, database, openai_compat, reports, settings, settings_form  # noqa: E402
 
-ORIGINAL_LOCAL = local_model.ask_local
+ORIGINAL_LOCAL = openai_compat.ask_local
 ORIGINAL_CLAUDE = claude.ask_claude
 SETTINGS_BEFORE = None
 
@@ -86,7 +86,7 @@ class TestLmStudio(unittest.TestCase):
     def tearDownClass(cls):
         cls.fake.shutdown()
         cls.fake.server_close()
-        local_model.ask_local = ORIGINAL_LOCAL
+        openai_compat.ask_local = ORIGINAL_LOCAL
         claude.ask_claude = ORIGINAL_CLAUDE
         settings.SETTINGS.clear()
         settings.SETTINGS.update(SETTINGS_BEFORE)
@@ -121,7 +121,7 @@ class TestLmStudio(unittest.TestCase):
             raise AssertionError("Claude must not be called when LM Studio is chosen")
 
         claude.ask_claude = no_claude
-        local_model.ask_local = ORIGINAL_LOCAL
+        openai_compat.ask_local = ORIGINAL_LOCAL
 
     def test_chat_goes_to_lm_studio_without_anthropic_key(self):
         d = conversation.chat("Dlaczego liście żółkną?", "pytanie")
@@ -175,13 +175,13 @@ class TestLmStudio(unittest.TestCase):
         self.assertIn("LM Studio", str(e.exception))
 
     def test_check_local_model(self):
-        self.assertIn("gemma-3-12b-it", local_model.check_local_model(self.url, ""))
+        self.assertIn("gemma-3-12b-it", openai_compat.check_local_model(self.url, ""))
         with self.assertRaises(claude.ChatError):
-            local_model.check_local_model(self.url, "nie-ma-takiego")
+            openai_compat.check_local_model(self.url, "nie-ma-takiego")
 
     def test_openai_provider(self):
-        original_url = local_model.OPENAI_URL
-        local_model.OPENAI_URL = self.url  # the fake server pretends to be OpenAI
+        original_url = openai_compat.OPENAI_URL
+        openai_compat.OPENAI_URL = self.url  # the fake server pretends to be OpenAI
         settings.SETTINGS.update(
             {
                 "dostawca_ai": AiProvider.OPENAI,
@@ -206,11 +206,15 @@ class TestLmStudio(unittest.TestCase):
             self.assertEqual((u.get(Usage.OPENAI_IN), u.get(Usage.OPENAI_OUT)), (900, 60))
             self.assertIsNone(u.get(Usage.CLAUDE_IN))
             with database.db() as con:
-                model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
-            self.assertTrue(model.startswith(local_model.OPENAI_MODEL_PREFIX))
-            self.assertIn("gemma-3-12b-it", local_model.check_openai("sk-test-openai", "gemma-3-12b-it"))
+                model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[
+                    0
+                ]
+            self.assertTrue(model.startswith(openai_compat.OPENAI_MODEL_PREFIX))
+            self.assertIn(
+                "gemma-3-12b-it", openai_compat.check_openai("sk-test-openai", "gemma-3-12b-it")
+            )
             with self.assertRaises(claude.ChatError):
-                local_model.check_openai("sk-test-openai", "gpt-nie-ma")
+                openai_compat.check_openai("sk-test-openai", "gpt-nie-ma")
             settings.SETTINGS["openai_klucz"] = "sk-zly"
             with self.assertRaises(claude.ChatError) as e:
                 conversation.chat("Cześć")
@@ -218,7 +222,7 @@ class TestLmStudio(unittest.TestCase):
             settings.SETTINGS["openai_klucz"] = ""
             self.assertFalse(conversation.tablet_status()["chat"])
         finally:
-            local_model.OPENAI_URL = original_url
+            openai_compat.OPENAI_URL = original_url
 
     def test_openai_key_is_secret(self):
         settings.SETTINGS["openai_klucz"] = "sk-sekret"
@@ -257,7 +261,7 @@ class TestLmStudio(unittest.TestCase):
         )
         self.assertEqual(conversation.chat("Cześć")["tekst"], "Hau!")
         FakeLmStudio.content = '{"tekst": "Liście żół'
-        self.assertEqual(conversation.chat("Cześć")["tekst"], local_model.FALLBACK_TEXT)
+        self.assertEqual(conversation.chat("Cześć")["tekst"], openai_compat.FALLBACK_TEXT)
 
     def test_truncated_reply_gives_polish_error(self):
         FakeLmStudio.content = '{"tekst": "Liście żół'
@@ -300,14 +304,14 @@ class TestLmStudio(unittest.TestCase):
         FakeLmStudio.models = []
         try:
             with self.assertRaises(claude.ChatError):
-                local_model.check_local_model(self.url, "")
+                openai_compat.check_local_model(self.url, "")
         finally:
             FakeLmStudio.models = ["gemma-3-12b-it"]
         # a response that is a JSON list instead of an object
         with mock.patch("urllib.request.urlopen") as urlopen:
             urlopen.return_value.__enter__.return_value.read.return_value = b"[]"
             with self.assertRaises(claude.ChatError):
-                local_model.check_local_model(self.url, "")
+                openai_compat.check_local_model(self.url, "")
 
     def test_empty_model_records_the_model_that_answered(self):
         settings.SETTINGS["lmstudio_model"] = ""
@@ -316,7 +320,7 @@ class TestLmStudio(unittest.TestCase):
         with database.db() as con:
             model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
         self.assertEqual(model, "lmstudio:gemma-3-12b-it")
-        self.assertIn("Nie wybrano modelu", local_model.check_local_model(self.url, ""))
+        self.assertIn("Nie wybrano modelu", openai_compat.check_local_model(self.url, ""))
 
 
 if __name__ == "__main__":

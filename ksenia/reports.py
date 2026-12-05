@@ -3,7 +3,7 @@
 from typing import Any
 
 from constants import Format, Role, Time, Usage
-from ksenia import conversation, database, limits, local_model, settings, voice
+from ksenia import conversation, database, limits, openai_compat, settings, voice
 from utils import format_time
 
 # --- parent panel: conversations, usage, export ------------------------------
@@ -78,7 +78,9 @@ CACHE_READ_MULTIPLIER = 0.1
 
 
 def model_price(model, default):
-    if str(model or "").startswith((local_model.LOCAL_MODEL_PREFIX, local_model.OPENAI_MODEL_PREFIX)):
+    if str(model or "").startswith(
+        (openai_compat.LOCAL_MODEL_PREFIX, openai_compat.OPENAI_MODEL_PREFIX)
+    ):
         # LM Studio costs nothing; OpenAI is billed on platform.openai.com (not part of the Claude cost)
         return [0.0, 0.0]
     return next((m["price"] for m in settings.MODELS if m["id"] == model), default)

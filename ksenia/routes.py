@@ -12,10 +12,11 @@ from ksenia import (
     conversation,
     database,
     limits,
-    local_model,
     network,
+    openai_compat,
     pages,
     paths,
+    providers,
     reports,
     settings,
     settings_form,
@@ -369,30 +370,31 @@ def unblock(h, data):
 
 @post("/api/check_key", access=Access.PARENT)
 def check_key(h, data):
-    if data.get("provider") == AiProvider.OPENAI:
+    try:
+        provider = _provider_to_check(data)
+        return h._ok(message=provider.check())
+    except (claude.ChatError, ValueError) as e:
+        return h._error(400, str(e))
+
+
+def _provider_to_check(data):
+    """The provider named in the request, built from the values typed in the form (or the saved ones)."""
+    name = data.get("provider")
+    if name == AiProvider.OPENAI:
         key = str(data.get("key") or "").strip()
         if not key or settings.MASK_CHAR in key:
             key = settings.SETTINGS.get("openai_klucz") or ""
-        model = str(data.get("model") or settings.setting("openai_model")).strip()
-        try:
-            return h._ok(message=local_model.check_openai(key, model))
-        except claude.ChatError as e:
-            return h._error(400, str(e))
-    if data.get("provider") == AiProvider.LM_STUDIO:
-        try:
-            url = local_model.local_url(data.get("url") or settings.setting("lmstudio_adres"))
-            model = str(data.get("model") or "").strip()[: local_model.MAX_URL_LENGTH]
-            return h._ok(message=local_model.check_local_model(url, model))
-        except (claude.ChatError, ValueError) as e:
-            return h._error(400, str(e))
+        return openai_compat.OpenAIProvider(
+            key, str(data.get("model") or settings.setting("openai_model")).strip()
+        )
+    if name == AiProvider.LM_STUDIO:
+        url = openai_compat.local_url(data.get("url") or settings.setting("lmstudio_adres"))
+        model = str(data.get("model") or "").strip()[: openai_compat.MAX_URL_LENGTH]
+        return openai_compat.LMStudioProvider(url, model)
     key = str(data.get("key") or "").strip()
     if not key or key == settings.MASK:
         key = settings.SETTINGS.get("anthropic_klucz") or ""
-    model = str(data.get("model") or settings.setting("model"))
-    try:
-        h._ok(message=claude.check_anthropic_key(key, model))
-    except claude.ChatError as e:
-        h._error(400, str(e))
+    return providers.ClaudeProvider(key, str(data.get("model") or settings.setting("model")))
 
 
 @post("/api/settings", access=Access.PARENT)

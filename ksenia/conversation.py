@@ -5,8 +5,8 @@ import os
 import time
 from typing import Any
 
-from constants import AiProvider, Format, Mime, Mode, Role, StateKey, Time, Usage
-from ksenia import VERSION, claude, database, limits, local_model, paths, settings
+from constants import AiProvider, Format, Mime, Mode, Role, StateKey, Time
+from ksenia import VERSION, claude, database, limits, paths, providers, settings
 from utils import format_time
 
 
@@ -89,22 +89,15 @@ def uses_openai():
 
 def chat_configured():
     """Whether the chosen AI can answer (Claude/OpenAI need a key, LM Studio does not)."""
-    if uses_local_model():
-        return True
-    if uses_openai():
-        return bool(settings.SETTINGS.get("openai_klucz"))
-    return bool(settings.SETTINGS.get("anthropic_klucz"))
+    return providers.provider_for().is_configured()
 
 
 def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
-    local, openai = uses_local_model(), uses_openai()
-    key = settings.SETTINGS.get("anthropic_klucz") or ""
-    if openai and not settings.SETTINGS.get("openai_klucz"):
-        raise claude.ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
-    if not key and not local and not openai:
-        raise claude.ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
+    provider = providers.provider_for()
+    if not provider.is_configured():
+        raise claude.ChatError(provider.missing_message)
     mode = mode if mode in claude.MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[: claude.MAX_CHILD_TEXT]
 
@@ -133,7 +126,6 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     if not text:
         raise claude.ChatError("Pusta wiadomość.")
 
-    model = settings.setting("model")
     stamp = format_time(Format.DATE_TIME, now)
     day = _date_of(stamp)
     with database.db() as con:
@@ -164,25 +156,9 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
-    if local:
-        configured = str(settings.SETTINGS.get("lmstudio_model") or "")
-        claude_result = local_model.ask_local(
-            claude.system_prompt(), messages, configured, settings.setting("lmstudio_adres")
-        )
-        used = claude_result[4] if len(claude_result) > 4 else configured
-        model = local_model.LOCAL_MODEL_PREFIX + (used or local_model.UNKNOWN_MODEL)
-    elif openai:
-        configured = settings.setting("openai_model")
-        claude_result = local_model.ask_openai(
-            claude.system_prompt(), messages, configured, settings.SETTINGS.get("openai_klucz")
-        )
-        used = claude_result[4] if len(claude_result) > 4 else configured
-        model = local_model.OPENAI_MODEL_PREFIX + (used or local_model.UNKNOWN_MODEL)
-    else:
-        claude_result = claude.ask_claude(claude.system_prompt(), messages, model, key)
-    data, tokens_in, tokens_out = claude_result[:3]
-    cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
-    parsed = claude.parse_reply(data)
+    result = provider.ask(claude.system_prompt(), messages)
+    model = provider.model_label(result.model)
+    parsed = claude.parse_reply(result.reply)
     reply_text = parsed.tekst
     emotion = parsed.emocja
     bone = parsed.kosteczka
@@ -200,25 +176,21 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
                 reply_text,
                 mode,
                 emotion,
-                tokens_in,
-                tokens_out,
+                result.tokens_in,
+                result.tokens_out,
                 model,
-                cache["read"],
-                cache["write"],
+                result.cache_read,
+                result.cache_write,
             ),
         )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
-    if local:
-        database.add_usage(Usage.LOCAL_IN, tokens_in, now)
-        database.add_usage(Usage.LOCAL_OUT, tokens_out, now)
-    elif openai:
-        database.add_usage(Usage.OPENAI_IN, tokens_in, now)
-        database.add_usage(Usage.OPENAI_OUT, tokens_out, now)
-    else:
-        database.add_usage(Usage.CLAUDE_IN, tokens_in, now)
-        database.add_usage(Usage.CLAUDE_OUT, tokens_out, now)
-        database.add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
-        database.add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
+    keys = provider.usage_keys
+    database.add_usage(keys.tokens_in, result.tokens_in, now)
+    database.add_usage(keys.tokens_out, result.tokens_out, now)
+    if keys.cache_read:
+        database.add_usage(keys.cache_read, result.cache_read, now)
+    if keys.cache_write:
+        database.add_usage(keys.cache_write, result.cache_write, now)
     bones = bone_count()
     if bone:
         bones += 1
