@@ -54,10 +54,11 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 | `ksenia_server.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
 | `certificates.py` | domowy urząd certyfikacji i certyfikat HTTPS |
 | `tray.py` | ikonka w zasobniku Windows i jej menu |
-| `www/ksenia.html` | ekran dziecka z pieskiem |
-| `www/ustawienia.html` | panel rodzica |
+| `www/ksenia.html`, `ksenia.css`, `ksenia.js` | ekran dziecka z pieskiem (strona, style, skrypt) |
+| `www/ustawienia.html`, `ustawienia.css`, `ustawienia.js` | panel rodzica (strona, style, skrypt) |
 | `www/instaluj-certyfikat.html` | instrukcja instalacji certyfikatu na Androidzie |
 | `constants.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
+| `package.json`, `biome.json` | tylko linter JavaScriptu (Biome); strona w `www/` nie ma kroku budowania |
 | `utils.py` | drobne funkcje pomocnicze serwera i certyfikatów |
 | `tests/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
 | `build.bat`, `build.py`, `pyproject.toml`, `uv.lock`, `.python-version` | budowanie `Ksenia.exe` (`build.bat` – dwuklik na Windows) i zależności (uv) |
@@ -199,7 +200,7 @@ Obok exe tworzy się folder `dane`:
 - `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
 
-Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
+Jeśli obok exe położysz folder `www` z własnym `ksenia.html` (albo `ksenia.js`, `ksenia.css`), serwer użyje go zamiast wbudowanego pliku o tej samej nazwie – można poprawiać stronę bez przebudowy exe.
 
 ## Panel rodzica (`/ustawienia`)
 
@@ -219,7 +220,7 @@ Wszystko uruchamia się przez uv (na Windows, macOS i Linuksie tak samo) jednym 
 - `uv run dev.py test` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu. Można dodać filtr lub nazwę testu, np. `uv run dev.py test -k chat`.
 - `uv run dev.py demo` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
 - `uv run dev.py run --konsola` – prawdziwy serwer (dane w folderze `dane`).
-- `uv run dev.py check` – Ruff (lint, format) i mypy, jak w hookach git; `uv run dev.py fix` naprawia to, co Ruff umie naprawić, i formatuje kod.
+- `uv run dev.py check` – Ruff (lint, format), mypy i linter JavaScriptu Biome, jak w hookach git (Biome wymaga [Node.js](https://nodejs.org); bez niego ten krok jest pomijany z ostrzeżeniem, a przy pierwszym uruchomieniu sam instaluje się przez `npm`); `uv run dev.py fix` naprawia to, co Ruff i Biome umieją naprawić, i formatuje kod Pythona. `uv run dev.py lint-js` uruchamia sam linter JavaScriptu.
 - `uv run dev.py hooks` – instaluje hooki git (opisane niżej).
 - `uv run dev.py build` – testy i budowanie `Ksenia.exe` (to samo co `build.bat`). Samo `uv run dev.py` wypisuje listę zadań.
 
@@ -227,7 +228,7 @@ Dawne polecenia (`uv run python -m unittest discover -s tests`, `uv run python t
 
 ## Sprawdzanie kodu (hooki git)
 
-Repozytorium ma hooki [pre-commit](https://pre-commit.com), które uruchamiają się same: przy `git commit` Ruff (lint i formatowanie), przy `git push` mypy (typy) i testy. Dzięki temu błędy nie trafiają na GitHuba.
+Repozytorium ma hooki [pre-commit](https://pre-commit.com), które uruchamiają się same: przy `git commit` Ruff (lint i formatowanie) oraz Biome (gdy zmieniono pliki `www/*.js`), przy `git push` mypy (typy) i testy. Dzięki temu błędy nie trafiają na GitHuba.
 
 **Instalacja (raz na każdym komputerze, także na Windows – w PowerShellu lub cmd, w folderze repozytorium):**
 

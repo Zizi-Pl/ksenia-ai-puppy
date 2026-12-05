@@ -128,9 +128,33 @@ class TestServer(unittest.TestCase):
         self.assertTrue(d["chat"])
         self.assertTrue(d["available"])
 
+    def test_pages_use_separate_script_and_style_files(self):
+        """CSS and JavaScript live in their own files, served with the right type."""
+        files = {
+            "/": ("/ksenia.css", "/ksenia.js"),
+            "/ustawienia": ("/ustawienia.css", "/ustawienia.js"),
+        }
+        for page, (css, js) in files.items():
+            html = self.get(page)[1].decode("utf-8")
+            self.assertNotIn("<style>", html)
+            self.assertNotIn("<script>", html)
+            self.assertIn('href="%s"' % css, html)
+            self.assertIn('src="%s"' % js, html)
+            for path, kind in ((css, "text/css"), (js, "javascript")):
+                code, body, headers = self.get(path)
+                self.assertEqual(code, 200, path)
+                self.assertIn(kind, headers["Content-Type"])
+                self.assertTrue(body)
+
+    def test_service_worker_caches_the_page_files(self):
+        _, body, _ = self.get("/sw.js")
+        shell = body.decode("utf-8")
+        for path in ("/ksenia.css", "/ksenia.js"):
+            self.assertIn("'%s'" % path, shell)
+
     def test_panel_handles_every_unavailability_reason(self):
         """Each Reason must have its own status text, not fall through to the daily limit."""
-        _, body, _ = self.get("/ustawienia")
+        _, body, _ = self.get("/ustawienia.js")
         page = body.decode("utf-8")
         for reason in (ks.Reason.PAUSE, ks.Reason.BREAK, ks.Reason.HOURS):
             self.assertIn("s.reason === '%s'" % reason, page)

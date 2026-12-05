@@ -1,0 +1,8 @@
+{
+  "name": "ksenia-www",
+  "private": true,
+  "description": "Tylko narzędzia deweloperskie (linter JavaScript). Strona w www/ nie ma kroku budowania.",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
+}
