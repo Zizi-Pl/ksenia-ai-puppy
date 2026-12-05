@@ -32,11 +32,11 @@ MAX_TOOLTIP = 127  # Windows shows at most this many characters in the tooltip
 TABLET_CONNECTED_S = 2 * Time.SECONDS_PER_MINUTE
 REFRESH_S = 20
 
-# reason for unavailability → menu text; %s is the return time
+# reason for unavailability → menu text; {back_at} is the return time (not every text uses it)
 UNAVAILABLE_TEXTS = {
-    Reason.PAUSE: "⏸️ Przerwa do %s",
-    Reason.BREAK: "☕ Przerwa po zabawie do %s",
-    Reason.HOURS: "🌙 Poza godzinami (od %s)",
+    Reason.PAUSE: "⏸️ Przerwa do {back_at}",
+    Reason.BREAK: "☕ Przerwa po zabawie do {back_at}",
+    Reason.HOURS: "🌙 Poza godzinami (od {back_at})",
     Reason.LIMIT: "🔒 Limit na dziś wyczerpany",
 }
 
@@ -138,7 +138,8 @@ def status_text():
     s = ks.check_availability()
     if s["available"]:
         return "🟢 Ksenia dostępna"
-    return UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna %s") % (s.get("back_at") or "")
+    text = UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna {back_at}")
+    return text.format(back_at=s.get("back_at") or "").strip()
 
 
 def messages_text():
