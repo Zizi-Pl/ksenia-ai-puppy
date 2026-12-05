@@ -390,7 +390,8 @@ async function loadUsage() {
   try {
     const u = await api('/api/usage');
     const s = u.availability || {};
-    const state = s.available ? '✅ dostępna' : s.reason === 'przerwa' ? '☕ przerwa do ' + s.back_at
+    const state = s.available ? '✅ dostępna' : s.reason === 'pauza' ? '⏸️ wstrzymana do ' + s.back_at
+               : s.reason === 'przerwa' ? '☕ przerwa do ' + s.back_at
                : s.reason === 'godziny' ? '🌙 poza godzinami' : '🔒 limit na dziś';
     $('nowStats').innerHTML =
       '<div class="stat"><span>Ksenia</span><b style="font-size:17px">' + esc(state) + '</b></div>' +
