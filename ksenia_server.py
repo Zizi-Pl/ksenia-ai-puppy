@@ -21,6 +21,7 @@ import sqlite3
 import sys
 import threading
 import time
+import re
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
@@ -30,7 +31,7 @@ from xml.sax.saxutils import escape
 
 from utils import LOOPBACK_IP, outbound_address, format_time, atomic_write
 from constants import (NOTE_PREFIX, Time, Provider, Emotion, Format, StateKey, Mime, Model, Reason, Role, Stt,
-                       Mode, Wav, Usage)
+                       Mode, Wav, Usage, AiProvider)
 
 VERSION = "2.0"
 
@@ -75,6 +76,10 @@ DEFAULTS = {
     # chatting with Claude
     "anthropic_klucz": "",
     "model": Model.HAIKU,
+    # who answers: Claude (internet) or a local model in LM Studio on this computer
+    "dostawca_ai": AiProvider.CLAUDE,
+    "lmstudio_adres": "http://localhost:1234/v1",
+    "lmstudio_model": "",            # empty = the model currently loaded in LM Studio
     "dodatkowe_instrukcje": "",      # empty = INITIAL_INSTRUCTIONS on first run
     "kontekst_wiadomosci": 10,       # how many recent messages of the conversation go to Claude
     "nowa_rozmowa_po_min": 30,       # after a gap this long a new conversation starts
@@ -739,6 +744,89 @@ def ask_claude(system, messages, model, key):
     return data, tokens_in, tokens_out, cache
 
 
+# --- local model in LM Studio (OpenAI-compatible API) -------------------------
+LOCAL_TIMEOUT_S = 120            # a local model on a home PC can be slow
+LOCAL_MODEL_PREFIX = "lmstudio:"  # value of wiadomosci.model for replies of the local model
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.S)
+
+
+def _local_messages(system, messages):
+    """Messages in the OpenAI format: system first, photos as data URLs."""
+    result = [{"role": "system", "content": system}]
+    for m in messages:
+        content = m["content"]
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if block.get("type") == "image":
+                    src = block["source"]
+                    parts.append({"type": "image_url",
+                                  "image_url": {"url": "data:%s;base64,%s" % (src["media_type"], src["data"])}})
+                elif block.get("type") == "text":
+                    parts.append({"type": "text", "text": block["text"]})
+            content = parts
+        result.append({"role": m["role"], "content": content})
+    return result
+
+
+def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S):
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8") if body is not None else None,
+                                 method="POST" if body is not None else "GET",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:200]
+        raise ChatError("LM Studio zwróciło błąd %s: %s" % (e.code, detail))
+    except (urllib.error.URLError, OSError) as e:
+        raise ChatError("Nie mogę połączyć się z LM Studio (%s). Uruchom LM Studio, załaduj model i włącz serwer "
+                        "(zakładka Developer → Start Server)." % getattr(e, "reason", e))
+    except ValueError:
+        raise ChatError("LM Studio odpowiedziało czymś, co nie jest JSON-em.")
+
+
+def ask_local(system, messages, model, base_url):
+    """Asks a local model in LM Studio. Returns (reply_dict, tokens_in, tokens_out) like ask_claude.
+
+    Tests replace this function – LM Studio is not needed.
+    """
+    body = {
+        "messages": _local_messages(system, messages),
+        "max_tokens": MAX_REPLY_TOKENS,
+        "temperature": 0.7,
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "odpowiedz_kseni", "strict": True, "schema": REPLY_SCHEMA}},
+    }
+    if model:
+        body["model"] = model
+    data = _local_request(base_url.rstrip("/") + "/chat/completions", body)
+    try:
+        text = data["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        raise ChatError("LM Studio nie zwróciło odpowiedzi.")
+    text = _THINK_BLOCK.sub("", text).strip()         # reasoning models write their thinking first
+    usage = data.get("usage") or {}
+    try:
+        reply = json.loads(text)
+        if not isinstance(reply, dict):
+            raise ValueError
+    except ValueError:
+        reply = ksenia_reply(text)
+    return reply, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0
+
+
+def check_local_model(base_url, model):
+    """Checks that LM Studio responds and has a model to use."""
+    data = _local_request(base_url.rstrip("/") + "/models", timeout=KEY_CHECK_TIMEOUT_S)
+    names = [m.get("id") for m in data.get("data") or [] if m.get("id")]
+    if not names:
+        raise ChatError("LM Studio działa, ale nie ma żadnego modelu. Pobierz i załaduj model w LM Studio.")
+    if model and model not in names:
+        raise ChatError("LM Studio działa, ale nie zna modelu %s. Dostępne: %s." % (model, ", ".join(names[:8])))
+    return "LM Studio działa. Model: %s." % (model or names[0])
+
+
 def check_anthropic_key(key, model):
     """Checks the key and access to the model (free of charge – model information only)."""
     if not key:
@@ -827,11 +915,16 @@ def _time_of(stamp):
     return stamp[11:16]
 
 
+def uses_local_model():
+    return SETTINGS.get("dostawca_ai") == AiProvider.LM_STUDIO
+
+
 def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
+    local = uses_local_model()
     key = SETTINGS.get("anthropic_klucz") or ""
-    if not key:
+    if not key and not local:
         raise ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
     mode = mode if mode in MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[:MAX_CHILD_TEXT]
@@ -878,7 +971,12 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
                     "VALUES (?,?,?,?,?,?,?)", (session, stamp, day, role, text, mode, photo_file))
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
-    claude_result = ask_claude(system_prompt(), messages, model, key)
+    if local:
+        local_model = str(SETTINGS.get("lmstudio_model") or "")
+        claude_result = ask_local(system_prompt(), messages, local_model, setting("lmstudio_adres"))
+        model = LOCAL_MODEL_PREFIX + (local_model or "?")
+    else:
+        claude_result = ask_claude(system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
     cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
     reply_text = str(data.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
@@ -892,10 +990,14 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
                     (session, format_time(Format.DATE_TIME), day, Role.KSENIA, reply_text, mode, emotion,
                      tokens_in, tokens_out, model, cache["read"], cache["write"]))
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
-    add_usage(Usage.CLAUDE_IN, tokens_in, now)
-    add_usage(Usage.CLAUDE_OUT, tokens_out, now)
-    add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
-    add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
+    if local:
+        add_usage(Usage.LOCAL_IN, tokens_in, now)
+        add_usage(Usage.LOCAL_OUT, tokens_out, now)
+    else:
+        add_usage(Usage.CLAUDE_IN, tokens_in, now)
+        add_usage(Usage.CLAUDE_OUT, tokens_out, now)
+        add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
+        add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
     bones = bone_count()
     if bone:
         bones += 1
@@ -960,7 +1062,7 @@ def tablet_status():
     s = check_availability()
     s.update({
         "version": VERSION,
-        "chat": bool(SETTINGS.get("anthropic_klucz")),
+        "chat": bool(SETTINGS.get("anthropic_klucz")) or uses_local_model(),
         "cloud_voices": bool(SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]),
         "pin": bool(SETTINGS.get("pin_rodzica")),
         "zagadywanie": bool(SETTINGS.get("zagadywanie")),
@@ -1074,6 +1176,8 @@ CACHE_READ_MULTIPLIER = 0.1
 
 
 def model_price(model, default):
+    if str(model or "").startswith(LOCAL_MODEL_PREFIX):
+        return [0.0, 0.0]                          # a local model in LM Studio costs nothing
     return next((m["price"] for m in MODELS if m["id"] == model), default)
 
 
@@ -1107,6 +1211,7 @@ def usage_report():
         "claude_cost_usd": round(cost, 6),
         "claude_cache_odczyt": u.get(Usage.CLAUDE_CACHE_READ, 0),
         "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
+        "local_in": u.get(Usage.LOCAL_IN, 0), "local_out": u.get(Usage.LOCAL_OUT, 0),
         "messages_today": messages_today(), "limit_dzienny": int_setting("limit_dzienny"),
         "kosteczki": bone_count(),
         "availability": check_availability(),
@@ -1311,6 +1416,23 @@ def _stt_mode(name, v):
     return v
 
 
+def _ai_provider(name, v):
+    if v not in AiProvider.ALL:
+        raise SettingsError("Nieznany dostawca AI.")
+    return v
+
+
+def _local_url(name, v):
+    v = str(v).strip().rstrip("/")
+    if not v.startswith(("http://", "https://")):
+        raise SettingsError("Adres LM Studio zacznij od http://, np. http://localhost:1234/v1.")
+    return v[:200]
+
+
+def _local_model_name(name, v):
+    return str(v).strip()[:200]
+
+
 # setting key → function (key, value) that checks and tidies a value from the panel
 SETTING_VALIDATORS = {
     **dict.fromkeys(API_KEY_SETTINGS, _clean_key),
@@ -1321,6 +1443,9 @@ SETTING_VALIDATORS = {
     **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https"), _yes_no),
     "azure_glosy": _azure_voice_list,
     "stt": _stt_mode,
+    "dostawca_ai": _ai_provider,
+    "lmstudio_adres": _local_url,
+    "lmstudio_model": _local_model_name,
 }
 
 
@@ -1628,6 +1753,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "Podaj liczbę minut (co najmniej 1).")
             return self._ok(availability=add_minutes(minutes))
 
+        if u.path == "/api/check_key" and data.get("provider") == AiProvider.LM_STUDIO:
+            try:
+                url = _local_url("lmstudio_adres", data.get("url") or setting("lmstudio_adres"))
+                return self._ok(message=check_local_model(url, _local_model_name("", data.get("model") or "")))
+            except (ChatError, SettingsError) as e:
+                return self._error(400, str(e))
+
         if u.path == "/api/check_key":
             key = str(data.get("key") or "").strip()
             if not key or key == MASK:
@@ -1833,7 +1965,9 @@ def start_servers():
         print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
     print("  Dane:                 %s" % DATA_DIR)
     print("=" * 64)
-    if not SETTINGS.get("anthropic_klucz"):
+    if uses_local_model():
+        print("  Rozmowa: lokalny model w LM Studio (%s)." % setting("lmstudio_adres"))
+    elif not SETTINGS.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]):
         print("  Brak kluczy do głosów w chmurze – Ksenia użyje głosu tabletu.")

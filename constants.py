@@ -75,6 +75,13 @@ class Stt:
     ALL = (BROWSER, AZURE)
 
 
+class AiProvider:
+    """Who answers the child (setting dostawca_ai)."""
+    CLAUDE = "claude"
+    LM_STUDIO = "lmstudio"                   # a local model in LM Studio (OpenAI-compatible server)
+    ALL = (CLAUDE, LM_STUDIO)
+
+
 class Usage:
     """Kinds of monthly counters (column zuzycie.rodzaj)."""
     TTS_PREFIX = "tts_"                      # + voice provider
@@ -85,6 +92,8 @@ class Usage:
     CLAUDE_OUT = "claude_wy"
     CLAUDE_CACHE_READ = "claude_cache_odczyt"
     CLAUDE_CACHE_WRITE = "claude_cache_zapis"
+    LOCAL_IN = "lokalny_we"                  # tokens of the local model (free, for information only)
+    LOCAL_OUT = "lokalny_wy"
 
 
 class Model:
