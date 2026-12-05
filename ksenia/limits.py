@@ -3,7 +3,7 @@
 import time
 from typing import Any
 
-from constants import Format, Reason, Role, StateKey, Time
+from constants import Format, Reason, StateKey, Time
 from ksenia import database, settings, voice
 from utils import format_time
 
@@ -23,11 +23,7 @@ def _minutes_of_day(hhmm):
 
 def messages_today(now=None):
     day = format_time(Format.DATE, now or time.time())
-    with database.db() as con:
-        return con.execute(
-            "SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN (?,?)",
-            (day, *Role.FROM_CHILD),
-        ).fetchone()[0]
+    return database.current().messages_today(day)
 
 
 def _empty_play():

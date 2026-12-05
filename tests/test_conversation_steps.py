@@ -1,5 +1,6 @@
 """Unit tests of the small steps chat() is made of (no network, no keys)."""
 
+import threading
 import unittest
 from unittest import mock
 
@@ -90,33 +91,36 @@ class FakeProvider:
 
 class TestStoreQuestion(unittest.TestCase):
     def setUp(self):
-        with database.db() as con:
-            self.session = conversation.current_session(con, 1000.0, new=True)
+        with database.current().transaction() as tx:
+            self.session = conversation.current_session(tx, 1000.0, new=True)
 
     def rows(self):
-        with database.db() as con:
-            return con.execute(
-                "SELECT rola, tekst, tryb, zdjecie, dzien FROM wiadomosci WHERE sesja_id=? ORDER BY id",
-                (self.session,),
-            ).fetchall()
+        with database.current().transaction() as tx:
+            return tx.session_messages(self.session)
 
     def test_stores_row_and_touches_session(self):
         message = conversation.Message(Mode.CHAT, Role.CHILD, "hej")
-        with database.db() as con:
-            conversation.store_question(con, self.session, message, "foto.jpg", 2000.0)
+        with database.current().transaction() as tx:
+            conversation.store_question(tx, self.session, message, "foto.jpg", 2000.0)
         row = self.rows()[0]
-        self.assertEqual(row[:4], (Role.CHILD, "hej", Mode.CHAT, "foto.jpg"))
-        self.assertRegex(row[4], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(
+            (row.role, row.text, row.mode, row.photo), (Role.CHILD, "hej", Mode.CHAT, "foto.jpg")
+        )
+        with database.db() as con:
+            day = con.execute(
+                "SELECT dzien FROM wiadomosci WHERE sesja_id=?", (self.session,)
+            ).fetchone()
+        self.assertRegex(day[0], r"^\d{4}-\d{2}-\d{2}$")
         with database.db() as con:
             last = con.execute("SELECT ostatnia FROM sesje WHERE id=?", (self.session,)).fetchone()
         self.assertEqual(last[0], 2000.0)
 
     def test_unanswered_question_is_merged_into_next_context(self):
         first = conversation.Message(Mode.CHAT, Role.CHILD, "pierwsze")
-        with database.db() as con:
-            conversation.store_question(con, self.session, first, None, 1500.0)
-        with database.db() as con:
-            context = conversation.build_context(con, self.session)
+        with database.current().transaction() as tx:
+            conversation.store_question(tx, self.session, first, None, 1500.0)
+        with database.current().transaction() as tx:
+            context = conversation.build_context(tx, self.session)
         self.assertEqual([m["role"] for m in context], ["user"])
         second = conversation.Message(Mode.CHAT, Role.CHILD, "drugie")
         merged = conversation.merge_user_message(context, second, None)
@@ -127,8 +131,8 @@ class TestStoreQuestion(unittest.TestCase):
 
 class TestStoreReply(unittest.TestCase):
     def test_stores_reply_fields(self):
-        with database.db() as con:
-            session = conversation.current_session(con, 1000.0, new=True)
+        with database.current().transaction() as tx:
+            session = conversation.current_session(tx, 1000.0, new=True)
         parsed = claude.parse_reply(
             {
                 "tekst": "Hau!",
@@ -167,6 +171,14 @@ class TestAwardBone(unittest.TestCase):
         self.assertEqual(conversation.award_bone(True), 2)
         self.assertEqual(conversation.award_bone(False), 2)
         self.assertEqual(database.get_state(StateKey.BONES), 2)
+
+    def test_concurrent_awards_are_not_lost(self):
+        threads = [threading.Thread(target=conversation.award_bone, args=(True,)) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(conversation.bone_count(), 8)
 
 
 class TestCheckAllowed(unittest.TestCase):
