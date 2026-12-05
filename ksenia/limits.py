@@ -1,6 +1,7 @@
 """Parental limits: opening hours, daily message limit, play time, pauses and extra minutes."""
 
 import time
+from typing import Any
 
 from constants import Format, Reason, Role, StateKey, Time
 from ksenia import database, settings, voice
@@ -94,7 +95,7 @@ def add_minutes(minutes, now=None):
     return check_availability(now)
 
 
-TABLET = {"ip": None, "time": 0}  # last seen tablet (for the tray icon)
+TABLET: dict[str, Any] = {"ip": None, "time": 0}  # last seen tablet (for the tray icon)
 
 
 def check_availability(now=None, activity=False):

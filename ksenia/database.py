@@ -18,11 +18,11 @@ DB_TIMEOUT_S = 10  # how long we wait while another thread holds the database
 def db():
     """Database connection: commits the changes and always closes the file (important on Windows)."""
     paths.require_init()
-    con = sqlite3.connect(paths.DB_FILE, timeout=DB_TIMEOUT_S)
+    con = sqlite3.connect(paths.required(paths.DB_FILE), timeout=DB_TIMEOUT_S)
     try:
-        if paths.DB_FILE not in _schema_ready:
+        if paths.required(paths.DB_FILE) not in _schema_ready:
             _create_schema(con)
-            _schema_ready.add(paths.DB_FILE)
+            _schema_ready.add(paths.required(paths.DB_FILE))
         yield con
         con.commit()
     except BaseException:

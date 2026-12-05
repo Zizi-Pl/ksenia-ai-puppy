@@ -42,6 +42,8 @@ ignore = [
 
 [tool.mypy]
 python_version = "3.13"
+# Cel uruchomieniowy to Windows: sprawdzamy typy tak, jak widzi je Windows, na każdym systemie.
+platform = "win32"
 ignore_missing_imports = true
-check_untyped_defs = false
+check_untyped_defs = true
 files = ["ksenia", "start.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py"]

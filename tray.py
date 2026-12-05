@@ -46,9 +46,7 @@ def _dog_image():
     for base in (paths.RES_DIR, paths.APP_DIR):
         p = os.path.join(base, "icon.ico")
         if os.path.exists(p):
-            im = Image.open(p)
-            im.size = (ICON_SIZE, ICON_SIZE)
-            return im.convert("RGBA")
+            return Image.open(p).resize((ICON_SIZE, ICON_SIZE)).convert("RGBA")
     return None
 
 
@@ -61,7 +59,7 @@ def draw_icon(paused=False, size=ICON_SIZE):
     dog = _dog_image()
     if dog:
         w = int(s * 0.80)
-        scaled_dog = dog.resize((w, w), Image.LANCZOS)
+        scaled_dog = dog.resize((w, w), Image.Resampling.LANCZOS)
         # cream background under the semi-transparent curls so the fur does not turn blue
         mask = scaled_dog.getchannel("A").point(lambda a: 255 if a > 24 else 0)
         backing = Image.new("RGBA", (w, w), CREAM)
@@ -121,7 +119,8 @@ def set_autostart(enable):
 
 # --- status texts for the menu ----------------------------------------------
 def _tablet_connected():
-    return bool(limits.TABLET["time"]) and time.time() - limits.TABLET["time"] < TABLET_CONNECTED_S
+    seen = limits.TABLET["time"]
+    return bool(seen) and time.time() - seen < TABLET_CONNECTED_S
 
 
 def _tablet_last_seen():
@@ -191,12 +190,12 @@ def open_connect(*_):
 
 
 def open_folder(*_):
-    os.startfile(paths.DATA_DIR)
+    os.startfile(paths.required(paths.DATA_DIR))
 
 
 def open_log(*_):
-    if os.path.exists(paths.LOG_FILE):
-        os.startfile(paths.LOG_FILE)
+    if os.path.exists(paths.required(paths.LOG_FILE)):
+        os.startfile(paths.required(paths.LOG_FILE))
 
 
 class Tray:
