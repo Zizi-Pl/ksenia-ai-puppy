@@ -640,6 +640,17 @@ class TestServer(unittest.TestCase):
         self.assertEqual([message["rola"] for message in d], ["dziecko", "ksenia"])
         self.assertEqual(self.get("/api/conversations")[0], 403)
 
+    def test_non_numeric_limit(self):
+        tok = self.log_in()
+        for path in ("/api/conversations", "/api/history"):
+            for bad_limit in ("x", "1.5"):
+                code, body, _ = self.get("%s?limit=%s" % (path, bad_limit), tok)
+                self.assertEqual(code, 400, path)
+                self.assertIn("limit", json.loads(body)["error"])
+            # an empty value still means the default count
+            self.assertEqual(self.get(path + "?limit=", tok)[0], 200, path)
+            self.assertEqual(self.get(path + "?limit=5", tok)[0], 200, path)
+
     def test_days_and_day_messages(self):
         tok = self.log_in()
         yesterday = time.time() - 86400
