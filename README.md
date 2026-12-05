@@ -133,6 +133,16 @@ Android pokaże wtedy komunikat „sieć może być monitorowana” – to norma
 
 **Czy to bezpieczne?** Urząd Kseni ma wbudowane ograniczenie nazw (Name Constraints): może poświadczać tylko adresy z sieci domowej (192.168.x.x, 10.x.x.x, 172.16–31.x.x) i nazwę tego komputera. Nawet gdyby ktoś wykradł jego klucz, nie podrobi nim prawdziwych stron, np. banku. Klucz urzędu (`dane/certyfikaty/ca.key`) nigdy nie opuszcza komputera – nie wysyłaj go nikomu. Usunięcie folderu `dane/certyfikaty` tworzy nowy urząd i wtedy certyfikat na tablecie trzeba zainstalować ponownie.
 
+### Tablet z Family Link (bez certyfikatu)
+
+Na koncie dziecka nadzorowanym przez Family Link Android nie pozwala instalować certyfikatów. Wtedy:
+
+1. W panelu rodzica (na komputerze): **Ustawienia** → zaznacz **Tablet bez certyfikatu (np. z Family Link)** → **Zapisz**. Ekran dziecka będzie działał także przez zwykłe `http://ADRES:8765`. Panel rodzica, PIN i ⚙️ na tablecie nadal działają tylko przez https.
+2. Na tablecie w Chrome otwórz `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, w polu **Insecure origins treated as secure** wpisz `http://ADRES:8765`, wybierz **Enabled** i dotknij **Relaunch**.
+3. Otwieraj Ksenię pod `http://ADRES:8765` – Chrome traktuje ten adres jak bezpieczny, więc mikrofon i aparat działają bez ostrzeżeń.
+
+Jeśli Family Link blokuje także `chrome://flags`, zostaje przejście przez ostrzeżenie Chrome („Zaawansowane → Przejdź do strony”) pod adresem https, które Chrome co jakiś czas pokazuje ponownie.
+
 **Dlaczego nie Tailscale?** Tailscale też da HTTPS (z prawdziwym certyfikatem, bez instalowania niczego w ustawieniach), ale wymaga konta, aplikacji VPN na tablecie (którą dziecko może wyłączyć i która zużywa baterię) i działania internetu. Własny urząd działa w całości w domu. Tailscale warto rozważyć dopiero, gdyby Ksenia miała działać poza domem.
 
 Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosów mówi głosem tabletu.

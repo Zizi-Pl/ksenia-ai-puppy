@@ -62,6 +62,9 @@ DEFAULTS = {
     "port": 8765,                    # plain http – certificate page and redirect to https
     "port_https": 8443,
     "https": True,
+    # tablets that cannot install the certificate (e.g. Family Link) may use plain http for the child's screen
+    # (Chrome: chrome://flags → "Insecure origins treated as secure"); the parent panel stays https-only
+    "http_dla_tabletu": False,
     "pin_rodzica": "",
     "azure_klucz": "",
     "azure_region": "westeurope",
@@ -1440,7 +1443,7 @@ SETTING_VALIDATORS = {
     **dict.fromkeys(("glos_wysokosc", "glos_szybkosc"), _voice_slider),
     **dict.fromkeys(("glos_tabletu", "glos_domyslny"), _voice_id),
     **dict.fromkeys(("godzina_od", "godzina_do"), _time_hh_mm),
-    **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https"), _yes_no),
+    **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https", "http_dla_tabletu"), _yes_no),
     "azure_glosy": _azure_voice_list,
     "stt": _stt_mode,
     "dostawca_ai": _ai_provider,
@@ -1468,6 +1471,17 @@ def merge_settings(current, data):
 
 
 # --- request handling --------------------------------------------------------
+# parent-only endpoints (need the parent's token); a route not listed here is open to anyone on the network
+PARENT_GET_PATHS = ("/api/settings", "/api/history", "/api/conversations", "/api/days", "/api/usage",
+                    "/api/export", "/api/photo")
+PARENT_POST_PATHS = ("/api/settings", "/api/clear_cache", "/api/unblock", "/api/logout",
+                     "/api/check_key", "/api/pause", "/api/add_minutes")
+# never served on plain http while https runs, even when plain http is allowed for tablets:
+# the PIN, the parent's token and the parent panel
+HTTPS_ONLY_PATHS = frozenset(PARENT_GET_PATHS + PARENT_POST_PATHS +
+                             ("/api/login", "/api/set_pin", "/ustawienia", "/ustawienia.html"))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Ksenia/" + VERSION
 
@@ -1553,8 +1567,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"voices": list_voices(), "domyslny": SETTINGS.get("glos_domyslny", "")})
         if u.path == "/api/models":
             return self._send(200, MODELS)
-        if u.path in ("/api/settings", "/api/history", "/api/conversations", "/api/days", "/api/usage",
-                      "/api/export", "/api/photo") and not self._parent(q):
+        if u.path in PARENT_GET_PATHS and not self._parent(q):
             return
         if u.path == "/api/settings":
             shown = {k: (MASK if k in SECRET_SETTINGS and v else v) for k, v in SETTINGS.items()}
@@ -1607,12 +1620,20 @@ class Handler(BaseHTTPRequestHandler):
         if not CERT:
             return {"https": False}
         return {"https": True, "secure_connection": bool(getattr(self.server, "secure", False)),
-                "https_url": self._https_url() + "/", "fingerprint": CERT.get("fingerprint"),
+                "https_url": self._https_url() + "/",
+                "tablet_http": bool(setting("http_dla_tabletu")),
+                "http_url": "http://%s:%d" % (self._host(), int_setting("port")), "fingerprint": CERT.get("fingerprint"),
                 "valid_until": CERT.get("ca_valid_until"), "addresses": CERT.get("ips"), "names": CERT.get("hosts")}
 
     def _plain_http_with_https(self):
-        """True for a request on the plain http port while https is running."""
-        return bool(CERT) and not getattr(self.server, "secure", False)
+        """True for a request on the plain http port while https is running – unless the parent allowed plain
+        http for tablets (tablets under Family Link cannot install the certificate; Chrome then treats the http
+        address as secure via chrome://flags). The parent's PIN, tokens and panel stay on https only."""
+        if not (bool(CERT) and not getattr(self.server, "secure", False)):
+            return False
+        if setting("http_dla_tabletu"):
+            return urlparse(self.path).path in HTTPS_ONLY_PATHS
+        return True
 
     def _refuse_api_over_http(self, u):
         """While https is running, the API (PIN login, tokens, conversations) is refused on plain http, where anyone
@@ -1730,8 +1751,7 @@ class Handler(BaseHTTPRequestHandler):
             save_settings(SETTINGS)
             return self._send(200, {"token": new_token()})
 
-        if u.path in ("/api/settings", "/api/clear_cache", "/api/unblock", "/api/logout",
-                      "/api/check_key", "/api/pause", "/api/add_minutes") and not self._parent(data=data):
+        if u.path in PARENT_POST_PATHS and not self._parent(data=data):
             return
 
         if u.path == "/api/pause":

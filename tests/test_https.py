@@ -215,6 +215,26 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         finally:
             ks.SETTINGS.pop("pin_rodzica", None)
 
+    def test_http_allowed_for_family_link_tablets(self):
+        ks.SETTINGS["pin_rodzica"] = "1234"
+        ks.SETTINGS["http_dla_tabletu"] = True
+        try:
+            code, body, location, _ = self._http("/")              # child's screen without redirect
+            self.assertEqual((code, location), (200, None))
+            self.assertIn(b"Ksenia", body)
+            self.assertEqual(self._http("/api/status")[0], 200)  # the child's API works over http
+            # the parent panel, PIN and parent data stay on https only
+            self.assertEqual(self._http("/ustawienia")[0], 302)
+            self.assertEqual(self._http_post("/api/login", {"pin": "1234"})[0], 403)
+            self.assertEqual(self._http("/api/settings")[0], 403)
+            self.assertEqual(self._http("/api/conversations")[0], 403)
+            info = json.loads(self._http("/api/certificate")[1])
+            self.assertTrue(info["tablet_http"])
+            self.assertEqual(info["http_url"], "http://127.0.0.1:%d" % ks.int_setting("port"))
+        finally:
+            ks.SETTINGS.pop("pin_rodzica", None)
+            ks.SETTINGS["http_dla_tabletu"] = False
+
     def test_https_login_works(self):
         ks.SETTINGS["pin_rodzica"] = "1234"
         try:

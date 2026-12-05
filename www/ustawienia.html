@@ -247,6 +247,8 @@
           <div><label for="port_https">Port https</label><input id="port_https" type="number" min="1024" max="65535"></div>
         </div>
         <div class="hint">Zmiana portów działa po ponownym uruchomieniu Ksenia.exe.</div>
+        <label class="chk"><input id="http_dla_tabletu" type="checkbox"> Tablet bez certyfikatu (np. z Family Link): pozwól na ekran dziecka przez zwykłe http</label>
+        <div class="hint">Na tablecie trzeba wtedy raz ustawić Chrome (instrukcja na stronie <b>/instaluj-certyfikat</b>, część „Tablet z Family Link”). Panel rodzica i PIN nadal działają tylko przez https.</div>
       </section>
 
       <div class="btns">
@@ -264,7 +266,7 @@ const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','anthropic_klucz','mo
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
 let loadedVoice = '';
-const CHECKS = ['zagadywanie', 'zywa_rozmowa'];
+const CHECKS = ['zagadywanie', 'zywa_rozmowa', 'http_dla_tabletu'];
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem('ksenia-token') || '';
 // opened from Ksenia's tray icon: token in the # part of the URL (no PIN typing on the parent's computer)
