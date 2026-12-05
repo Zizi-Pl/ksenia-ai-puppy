@@ -8,11 +8,11 @@ import sys
 import threading
 import time
 import webbrowser
+from typing import Any
 
 import pystray
 from PIL import Image, ImageDraw
 
-import ksenia_server as ks
 from constants import Format, Reason, Time
 from utils import format_time
 
@@ -24,6 +24,10 @@ ORANGE = (249, 115, 22, 255)
 WHITE = (255, 255, 255, 255)
 CREAM = (250, 240, 222, 255)
 TRANSPARENT = (0, 0, 0, 0)
+
+# The running server module. run() sets it, so the icon shares the state (tokens, CERT, TABLET) of the
+# server that started it instead of importing a second copy of it.
+ks: Any = None
 
 NAME = "Ksenia"  # icon name and notification title
 ICON_SIZE = 256
@@ -304,7 +308,10 @@ class Tray:
         self.icon.run(setup=self._start)
 
 
-def run(srv, srv_https):
+def run(app, srv, srv_https):
+    """app: the running server module (ksenia_server)."""
+    global ks
+    ks = app
     Tray(srv, srv_https).run()
 
 

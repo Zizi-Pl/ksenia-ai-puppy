@@ -15,7 +15,7 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolation  # noqa: E402,F401  (must precede ksenia_server)
+import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import ksenia_server as ks  # noqa: E402
 import utils  # noqa: E402

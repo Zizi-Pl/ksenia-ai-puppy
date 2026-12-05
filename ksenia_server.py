@@ -59,13 +59,22 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
     RES_DIR = APP_DIR
 
-DATA_DIR = os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
-CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
-CERT_DIR = os.path.join(DATA_DIR, "certyfikaty")
+# Locations inside the data folder. They stay None until init() picks the folder, so that importing
+# this module never creates or reads anything (the tests and the demo choose a temporary folder).
+DATA_DIR: str | None = None
+CACHE_DIR: str | None = None
+CERT_DIR: str | None = None
+SETTINGS_FILE: str | None = None
+DB_FILE: str | None = None
+PHOTOS_DIR: str | None = None
+LOG_FILE: str | None = None
 CERT: dict = {}  # certificate information while HTTPS is running (filled in by start_https)
-SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
-DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
-os.makedirs(CACHE_DIR, exist_ok=True)
+
+
+def _require_init():
+    if DATA_DIR is None:
+        raise RuntimeError("the data folder is not chosen yet – call init() first")
+
 
 # Claude models selectable in the panel (prices per million tokens: input / output, USD)
 MODELS = [
@@ -138,6 +147,7 @@ INITIAL_INSTRUCTIONS = (
 
 
 def initial_instructions():
+    _require_init()
     p = os.path.join(DATA_DIR, "instrukcje_startowe.txt")
     try:
         with open(p, encoding="utf-8-sig") as f:
@@ -166,11 +176,32 @@ def load_settings():
 
 
 def save_settings(data):
+    _require_init()
     with _lock, atomic_write(SETTINGS_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-SETTINGS = load_settings()
+SETTINGS: dict = {}  # filled in by init(); the same dict object for the whole run
+
+
+def init(data_dir=None):
+    """Chooses the data folder, creates it and loads the settings. Called once by main() (or a test).
+
+    Without an argument: KSENIA_DANE, else dane/ next to the program.
+    """
+    global DATA_DIR, CACHE_DIR, CERT_DIR, SETTINGS_FILE, DB_FILE, PHOTOS_DIR, LOG_FILE
+    DATA_DIR = data_dir or os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
+    CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
+    CERT_DIR = os.path.join(DATA_DIR, "certyfikaty")
+    SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
+    DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
+    PHOTOS_DIR = os.path.join(DATA_DIR, "zdjecia")
+    LOG_FILE = os.path.join(DATA_DIR, "ksenia.log")
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    _schema_ready.clear()
+    loaded = load_settings()
+    SETTINGS.clear()
+    SETTINGS.update(loaded)
 
 
 def setting(key):
@@ -195,6 +226,7 @@ DB_TIMEOUT_S = 10  # how long we wait while another thread holds the database
 @contextmanager
 def db():
     """Database connection: commits the changes and always closes the file (important on Windows)."""
+    _require_init()
     con = sqlite3.connect(DB_FILE, timeout=DB_TIMEOUT_S)
     try:
         if DB_FILE not in _schema_ready:
@@ -1093,7 +1125,6 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     }
 
 
-PHOTOS_DIR = os.path.join(DATA_DIR, "zdjecia")
 MAX_PHOTO = 4_000_000
 JPEG_HEADER = b"\xff\xd8\xff"
 
@@ -2132,9 +2163,6 @@ def start_https(https_port, directory=None):
     return srv
 
 
-LOG_FILE = os.path.join(DATA_DIR, "ksenia.log")
-
-
 def log_to_file():
     """Without a console window messages go to dane/ksenia.log (old log > 1 MB → ksenia.log.1)."""
     previous_log = LOG_FILE + ".1"
@@ -2226,6 +2254,8 @@ def message_box(text, title="Ksenia"):
 
 def main():
     """By default: tray icon, no console window. With --konsola: a window with messages."""
+    if DATA_DIR is None:
+        init()
     console = (
         "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
     )
@@ -2256,7 +2286,9 @@ def main():
             input("Naciśnij Enter, aby zamknąć…")
         return
     if use_tray:
-        tray_module.run(srv, srv_https)  # blocks until „Zakończ” in the icon menu
+        tray_module.run(
+            sys.modules[__name__], srv, srv_https
+        )  # blocks until „Zakończ” in the icon menu
         return
     print("  Zamknij to okno, aby wyłączyć serwer.")
     try:
@@ -2267,7 +2299,4 @@ def main():
 
 
 if __name__ == "__main__":
-    # the exe/script runs as module __main__; the tray does „import ksenia_server” – it must get THE SAME
-    # module (same certificates, tokens, tablet state), not a second, empty copy
-    sys.modules["ksenia_server"] = sys.modules[__name__]
     main()
