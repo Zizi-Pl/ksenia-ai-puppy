@@ -473,6 +473,10 @@ class TestSmallHelpers(unittest.TestCase):
         from utils import clamp
 
         self.assertEqual((clamp(5, 1, 3), clamp(0, 1, 3), clamp(2, 1, 3)), (3, 1, 2))
+        self.assertEqual(
+            (clamp(1.5, 0.5, 1.2), clamp(0.1, 0.5, 1.2), clamp(0.8, 0.5, 1.2)), (1.2, 0.5, 0.8)
+        )
+        self.assertIsInstance(clamp(2.0, 1.0, 3.0), float)
 
     def test_availability_to_dict_keeps_wire_keys(self):
         a = limits.Availability()

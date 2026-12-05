@@ -33,6 +33,6 @@ def format_time(format_, ts=None):
     return time.strftime(format_, time.localtime(ts))
 
 
-def clamp(value, low, high):
+def clamp[Number: (int, float)](value: Number, low: Number, high: Number) -> Number:
     """value limited to the range low..high."""
     return min(high, max(low, value))
