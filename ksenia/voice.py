@@ -164,24 +164,28 @@ class ElevenTts(TtsProvider):
         if not key:
             return []
         cache = self.cache
+        # The lock only guards time and voices; the slow HTTP call runs outside it,
+        # so expire() and cached reads never wait for ElevenLabs (a rare duplicate fetch is fine).
         with cache.lock:
-            if time.time() - cache.time > ELEVEN_LIST_TTL_S:
-                try:
-                    req = urllib.request.Request(
-                        ELEVEN_API + "/voices", headers=_eleven_headers(key)
-                    )
-                    data = json.loads(_http(req, timeout=ELEVEN_LIST_TIMEOUT_S))
-                    cache.voices = [
-                        {
-                            "id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
-                            "name": v["name"] + " (ElevenLabs)",
-                            "pitch": False,
-                        }
-                        for v in data.get("voices", [])
-                    ]
+            fresh = time.time() - cache.time <= ELEVEN_LIST_TTL_S
+        if not fresh:
+            try:
+                req = urllib.request.Request(ELEVEN_API + "/voices", headers=_eleven_headers(key))
+                data = json.loads(_http(req, timeout=ELEVEN_LIST_TIMEOUT_S))
+                voices = [
+                    {
+                        "id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
+                        "name": v["name"] + " (ElevenLabs)",
+                        "pitch": False,
+                    }
+                    for v in data.get("voices", [])
+                ]
+                with cache.lock:
+                    cache.voices = voices
                     cache.time = time.time()
-                except Exception as e:
-                    print("ElevenLabs – nie pobrano listy głosów:", e)
+            except Exception as e:
+                print("ElevenLabs – nie pobrano listy głosów:", e)
+        with cache.lock:
             return list(cache.voices)
 
     def synthesize(self, text, voice, pitch, rate):
