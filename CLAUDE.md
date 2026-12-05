@@ -86,3 +86,41 @@ Tests and `demo.py` work by replacing `claude.ask_claude` and the `voice.PROVIDE
 - `SYSTEM_PROMPT` carries the child-safety rules (no personal data, redirect hard topics to a parent). Replies are read aloud, so it forbids lists, emoji and symbols.
 - HTTPS is required on the tablet for microphone and camera; plain HTTP redirects pages to HTTPS, and `/api/*` is refused there with 403 while HTTPS runs, except the certificate endpoints (`/api/certificate`, `/api/certificate.crt`, `/ksenia-ca.crt`), the certificate pages and `/polacz`.
 - The runtime target is Windows (SQLite connections are always closed by `db()`, `SO_REUSEADDR` is off on `nt`, `winreg` is imported lazily). Keep the server importable on other platforms.
+
+## Working with the owner (not a developer, Windows only)
+
+The person asking for changes is usually a parent, not a programmer, and works on Windows. They describe what they want, not how. You are responsible for the engineering quality.
+
+- **Talk in Polish, in plain language.** No jargon without a one-line explanation. Say what changed for the child or the parent ("Ksenia now ..."), not which functions you touched. Keep summaries short.
+- **Ask first when it matters.** If a request is ambiguous, or the answer changes what you build, ask one short question. Ask before anything hard to undo: deleting data or branches, changing stored data formats, renaming Polish storage names (see Language rules), adding a dependency, changing child-safety rules in `SYSTEM_PROMPT`.
+- **Say what you could not test.** Tests cover the server logic only. The Windows build (`Ksenia.exe`), the tray icon, the tablet, HTTPS certificates, the microphone/camera and real voices are not testable here. List what still needs a human check, as concrete steps ("start Ksenia.exe, open the panel, ...").
+- **Never invent facts about the project.** If you do not know, read the code or say you do not know.
+
+## How to make a change well
+
+1. **Understand first.** Read the code the change touches and the tests around it. Follow "Changes that span several places" above; most features touch more than one file.
+2. **Plan briefly.** For anything beyond a small fix, write the plan in 3-6 lines before coding and wait for a go-ahead if it is large or risky.
+3. **Keep it small and scoped.** One change per branch and PR. No drive-by refactors, renames, formatting sweeps or "improvements" nobody asked for. If you see another problem, mention it at the end (or suggest an issue) instead of fixing it.
+4. **Match the existing style.** Follow the conventions in this file: module-call style (`module.name(...)`), routes via the route table, constants in `constants.py`, English code with Polish user-facing text. Prefer the simplest solution; no new framework, abstraction or dependency unless needed.
+5. **Tests are part of the change.** Add or update a test for every behaviour change or bug fix (a bug fix gets a test that fails without the fix). Use the existing stubs; never call real services.
+6. **Verify before you say "done".** Run `uv run dev.py fix`, then `uv run dev.py check` and `uv run dev.py test`. Report the real result. If something fails, fix it or say so; never skip, weaken or delete a test to get green, and never bypass the git hooks (`--no-verify`).
+7. **Keep docs in step.** User-visible behaviour, settings, costs or setup steps change the Polish `README.md`; code structure or conventions change this file. Only describe what exists in the code now.
+8. **Branch, commit, PR.** Work on a feature branch from an up-to-date `main`, with small commits (Polish messages), then open a PR with a short Polish description: what changed, why, how it was checked, what still needs a manual check. Never push to `main`, never force-push, never merge your own PR unless the owner explicitly asks.
+
+## Safety and data
+
+- Never commit or print secrets: API keys, the PIN, tokens, certificates or private keys, anything from `dane/`. Never put them in logs, URLs, test fixtures or examples. Check `git status` and the diff for stray files before committing.
+- Child safety comes first. Do not weaken the rules in `SYSTEM_PROMPT` or the limits (hours, daily cap, breaks) without asking, and keep all new text suitable for a 9-year-old.
+- Anything that sends data outside the home network (a new external service, analytics, telemetry) needs the owner's explicit approval.
+- Do not add real personal details about the child anywhere in the code, tests or docs.
+
+## Direction of the code
+
+New code should be easy to test and swap, and should not add hidden global state:
+
+- Put external services (Claude, TTS/STT providers) behind a small interface and call them through it, so tests can replace them. Do not scatter provider-specific `if` branches through the code.
+- Prefer passing what a function needs as arguments or objects over adding module-level mutable variables.
+- Keep `routes.py` and `handler.py` thin: parse the request, call a function in the right module, return the result. Logic belongs in the domain modules.
+- Validate data at the edges (request bodies, Claude's reply, settings) and fail with a clear Polish message.
+
+This is a direction for new work. Larger structural refactors are tracked as separate GitHub issues; do not start one unprompted, and update this file when a refactor lands.
