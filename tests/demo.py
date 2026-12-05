@@ -9,9 +9,10 @@ import os
 import sys
 import tempfile
 
-os.environ["KSENIA_DANE"] = tempfile.mkdtemp(prefix="ksenia_demo_")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ksenia_server as ks  # noqa: E402
+
+ks.init(tempfile.mkdtemp(prefix="ksenia_demo_"))
 
 REPLIES = itertools.cycle(
     [

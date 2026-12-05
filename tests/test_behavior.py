@@ -15,7 +15,7 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolation  # noqa: E402,F401  (must precede ksenia_server)
+import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import ksenia_server as ks  # noqa: E402
 import utils  # noqa: E402
@@ -369,6 +369,31 @@ class TestAppTexts(unittest.TestCase):
                 ks.record_bad_pin("ip")
                 durations.append(ks.pin_lock_remaining("ip"))
         self.assertEqual(durations, [0, 0, 0, 0, 60, 120, 240, 480, 900, 900])
+
+
+class TestReplyModel(unittest.TestCase):
+    def test_schema_keys_and_emotions(self):
+        schema = ks.REPLY_SCHEMA
+        self.assertEqual(
+            set(schema["required"]), {"tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"}
+        )
+        self.assertEqual(schema["properties"]["emocja"]["enum"], list(ks.EMOTIONS))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertNotIn("title", schema)
+
+    def test_valid_reply(self):
+        r = ks.parse_reply(ks.ksenia_reply(" Hau! ", "radosc", True, True))
+        self.assertEqual(
+            (r.tekst, r.emocja, r.kosteczka, r.czeka_na_odpowiedz), ("Hau!", "radosc", True, True)
+        )
+
+    def test_odd_reply_gets_safe_values(self):
+        r = ks.parse_reply({"tekst": "", "emocja": "zlosc", "kosteczka": None})
+        self.assertTrue(r.tekst.startswith("Hau!"))
+        self.assertEqual(r.emocja, "spokoj")
+        self.assertFalse(r.kosteczka)
+        self.assertFalse(r.czeka_na_odpowiedz)
+        self.assertEqual(ks.parse_reply(None).emocja, "spokoj")
 
 
 class TestUtils(unittest.TestCase):

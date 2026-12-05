@@ -34,7 +34,7 @@ The older direct commands (`uv run python -m unittest discover -s tests`, `uv ru
 
 Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
 
-**Importing `ksenia_server` has side effects**: it creates the data folder and writes `ustawienia.json`. Set `KSENIA_DANE` to a temp directory *before* the import (as the tests and `demo.py` do), otherwise `./dane` is created in the repo.
+**Importing `ksenia_server` has no side effects**: the data folder is chosen and created by `init(data_dir=None)` (called by `main()`; defaults to `KSENIA_DANE`, else `./dane`). Until then `DATA_DIR` and the paths derived from it are `None` and `db()` / `save_settings()` raise. Tests get a temporary folder from `tests/isolation.py` (`init(tmp)`), `demo.py` does the same; never call `init()` without an argument in a test.
 
 ## No real API keys during development or testing
 
@@ -54,7 +54,7 @@ The project is hosted on GitHub. When the work on a branch is finished, push it 
 - `constants.py` — shared constants grouped in plain classes (roles, modes, emotions, block reasons, state keys, voice providers, usage counters, date and WAV formats, MIME types). Many values are stored in the database or read by `www/`. Limits used in one place stay next to their code.
 - `utils.py` — small stdlib-only helpers (LAN address probe, atomic file write, time formatting), shared with `certificates.py`.
 - `certificates.py` — home CA with Name Constraints (LAN ranges and this computer's names only) plus the server certificate, reissued when the IP changes or expiry nears.
-- `tray.py` — Windows tray icon. It does `import ksenia_server` and must get the *same* module object as `__main__` (see the `sys.modules` alias at the bottom of the server), so state like tokens, `CERT` and `TABLET` is shared.
+- `tray.py` — Windows tray icon. It does not import the server: `main()` passes the running server module to `tray.run(app, srv, srv_https)`, which stores it in `tray.ks` (tests set `tray.ks = ks`), so state like tokens, `CERT` and `TABLET` is shared.
 - `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` + `ksenia.css` + `ksenia.js` (child screen: SVG dog, speech, camera, games), `ustawienia.html` + `ustawienia.css` + `ustawienia.js` (parent panel), PWA files. CSS and JS are separate files linted by Biome (`biome.json`, `package.json`); files are served flat by base name from `www/`. `instaluj-certyfikat.html` keeps its style and script inline on purpose: it is served on plain http before the tablet trusts the certificate, and other `www/` files are redirected to https. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
 
 ### Conversation flow
