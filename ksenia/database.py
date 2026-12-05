@@ -389,8 +389,7 @@ _current: Database | None = None
 def current() -> Database:
     """The Database for the data folder chosen by settings.init() (one object per file)."""
     global _current
-    paths.require_init()
-    path = paths.required(paths.DB_FILE)
+    path = paths.current().db_file
     if _current is None or _current.path != path:
         _current = Database(path)
     return _current

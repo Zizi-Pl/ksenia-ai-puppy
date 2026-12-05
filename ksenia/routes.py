@@ -254,7 +254,7 @@ def set_pin(h, data):
     if not auth.valid_pin(pin):
         return h._error(400, auth.BAD_PIN_FORMAT_MESSAGE)
     settings.SETTINGS["pin_rodzica"] = pin
-    settings.save_settings(settings.SETTINGS)
+    settings.current().save()
     h._send(200, {"token": auth.new_token()})
 
 
@@ -269,10 +269,7 @@ def logout(h, data):
 def get_settings(h, q):
     h._send(
         200,
-        {
-            k: (settings.MASK if k in settings.SECRET_SETTINGS and v else v)
-            for k, v in settings.SETTINGS.items()
-        },
+        settings.current().masked(),
     )
 
 
@@ -399,9 +396,7 @@ def save_settings_endpoint(h, data):
         new_settings = settings_form.merge_settings(settings.SETTINGS, data)
     except settings_form.SettingsError as e:
         return h._error(400, str(e))
-    settings.SETTINGS.clear()
-    settings.SETTINGS.update(new_settings)
-    settings.save_settings(settings.SETTINGS)
+    settings.current().replace(new_settings)
     voice._eleven_cache["time"] = 0
     h._ok()
 
@@ -409,9 +404,9 @@ def save_settings_endpoint(h, data):
 @post("/api/clear_cache", access=Access.PARENT)
 def clear_cache(h, data):
     n = 0
-    for f in os.listdir(paths.required(paths.CACHE_DIR)):
+    for f in os.listdir(paths.current().cache_dir):
         try:
-            os.remove(os.path.join(paths.required(paths.CACHE_DIR), f))
+            os.remove(os.path.join(paths.current().cache_dir, f))
             n += 1
         except OSError:
             pass

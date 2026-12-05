@@ -3,6 +3,7 @@
 Run:  python -m unittest discover -s tests -v
 """
 
+import dataclasses
 import json
 import os
 import sys
@@ -353,24 +354,22 @@ class TestServer(unittest.TestCase):
         self.assertIn("czytaj", claude.SYSTEM_PROMPT)
 
     def test_initial_instructions(self):
-        file_path, original = paths.SETTINGS_FILE, paths.SETTINGS_FILE
+        file_path = os.path.join(paths.current().data_dir, "ustawienia_test.json")
+        store = settings.Settings(dataclasses.replace(paths.current(), settings_file=file_path))
         try:
-            paths.SETTINGS_FILE = file_path = os.path.join(paths.DATA_DIR, "ustawienia_test.json")
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "", "pin_rodzica": "1234"}, f)
-            loaded = settings.load_settings()  # existing installation with empty instructions
+            loaded = store.read_or_create()  # existing installation with empty instructions
             self.assertEqual(loaded["dodatkowe_instrukcje"], settings.INITIAL_INSTRUCTIONS)
             self.assertTrue(loaded["instrukcje_startowe_wpisane"])
             loaded["dodatkowe_instrukcje"] = ""  # the parent cleared them on purpose
-            settings.save_settings(loaded)
-            self.assertEqual(settings.load_settings()["dodatkowe_instrukcje"], "")
+            store.save(loaded)
+            self.assertEqual(store.read_or_create()["dodatkowe_instrukcje"], "")
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "Własne"}, f)
-            self.assertEqual(
-                settings.load_settings()["dodatkowe_instrukcje"], "Własne"
-            )  # does not overwrite
+            self.assertEqual(store.read_or_create()["dodatkowe_instrukcje"], "Własne")  # does not overwrite
         finally:
-            paths.SETTINGS_FILE = original
+            os.remove(file_path)
 
     def test_bones(self):
         self.claude.reply["kosteczka"] = True
@@ -783,7 +782,9 @@ class TestServer(unittest.TestCase):
         entry = [message for message in json.loads(body) if message["rola"] == "dziecko"][0]
         self.assertEqual(entry["tryb"], "zdjecie")
         self.assertTrue(entry["zdjecie"].endswith(".jpg"))
-        self.assertTrue(os.path.isfile(os.path.join(paths.DATA_DIR, "zdjecia", entry["zdjecie"])))
+        self.assertTrue(
+            os.path.isfile(os.path.join(paths.current().data_dir, "zdjecia", entry["zdjecie"]))
+        )
         # image in the panel: token in the URL (an <img> tag sends no headers)
         code, jpg, headers = self.get("/api/photo?t=%s&file=%s" % (tok, entry["zdjecie"]))
         self.assertEqual((code, jpg, headers["Content-Type"]), (200, self.JPEG, "image/jpeg"))

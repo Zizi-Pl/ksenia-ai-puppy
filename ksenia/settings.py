@@ -79,8 +79,6 @@ NUMERIC_SETTINGS = (
     "przerwa_min",
 )
 
-_lock = threading.Lock()
-
 
 # --- settings --------------------------------------------------------------
 # Initial instructions from the parent – plain text the parent may freely change or clear in the panel.
@@ -92,56 +90,149 @@ INITIAL_INSTRUCTIONS = (
 )
 
 
+class Settings:
+    """The settings of one data folder: the values (keys stay Polish, as in ustawienia.json),
+    reading and saving the file, and typed accessors for the values used most.
+
+    `values` is the live dict; it is also what the module-level `SETTINGS` points to.
+    """
+
+    def __init__(self, paths_: paths.Paths, values: dict | None = None):
+        self.paths = paths_
+        self.values: dict = {} if values is None else values
+        self._lock = threading.Lock()
+
+    # --- access ---
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+    def setting(self, key):
+        """Value of a setting, or the default from DEFAULTS when it is empty (missing, "", 0, None)."""
+        return self.values.get(key) or DEFAULTS[key]
+
+    def int_setting(self, key):
+        """A setting as an integer; empty means 0 (e.g. “no limit”)."""
+        return int(self.values.get(key) or 0)
+
+    @property
+    def daily_limit(self) -> int:
+        return self.int_setting("limit_dzienny")
+
+    @property
+    def ai_provider(self) -> str:
+        return self.setting("dostawca_ai")
+
+    @property
+    def model(self) -> str:
+        return self.setting("model")
+
+    @property
+    def parent_pin(self) -> str:
+        return self.get("pin_rodzica") or ""
+
+    @property
+    def http_port(self) -> int:
+        return int(self.setting("port"))
+
+    @property
+    def https_enabled(self) -> bool:
+        return bool(self.get("https", True))
+
+    @property
+    def http_for_tablet(self) -> bool:
+        return bool(self.get("http_dla_tabletu"))
+
+    def masked(self) -> dict:
+        """A copy for the parent panel: secret values that are set are replaced by MASK."""
+        return {k: (MASK if k in SECRET_SETTINGS and v else v) for k, v in self.values.items()}
+
+    def replace(self, new_values: dict, save=True) -> None:
+        """Swaps in new values (the dict object stays the same) and by default saves them."""
+        self.values.clear()
+        self.values.update(new_values)
+        if save:
+            self.save()
+
+    # --- the file ---
+    def initial_instructions(self):
+        p = os.path.join(self.paths.data_dir, "instrukcje_startowe.txt")
+        try:
+            with open(p, encoding="utf-8-sig") as f:
+                return f.read().strip() or INITIAL_INSTRUCTIONS
+        except OSError:
+            return INITIAL_INSTRUCTIONS
+
+    def read_or_create(self) -> dict:
+        """The settings file merged over DEFAULTS. WRITES TO DISK: creates the file or completes it
+        (the initial instructions) when needed. Returns a new dict; it does not change `values`."""
+        file = self.paths.settings_file
+        data = dict(DEFAULTS)
+        if os.path.exists(file):
+            try:
+                with open(file, encoding="utf-8") as f:
+                    data.update(json.load(f))
+            except Exception as e:
+                print("Uwaga: nie udało się odczytać ustawień:", e)
+        # fill in the initial instructions once (the parent may later change or delete them)
+        if not data.get("instrukcje_startowe_wpisane"):
+            if not str(data.get("dodatkowe_instrukcje") or "").strip():
+                data["dodatkowe_instrukcje"] = self.initial_instructions()
+            data["instrukcje_startowe_wpisane"] = True
+            self.save(data)
+        elif not os.path.exists(file):
+            self.save(data)
+        return data
+
+    def save(self, data: dict | None = None) -> None:
+        """Writes `data` (default: the current values) to the settings file."""
+        with (
+            self._lock,
+            atomic_write(self.paths.settings_file, "w", encoding="utf-8") as f,
+        ):
+            json.dump(self.values if data is None else data, f, ensure_ascii=False, indent=2)
+
+
+SETTINGS: dict = {}  # the values of the current Settings; the same dict object for the whole run
+_current: Settings | None = None
+
+
+def current() -> Settings:
+    """The Settings built by init(); fails clearly if init() has not run yet."""
+    if _current is None:
+        raise RuntimeError("the data folder is not chosen yet – call init() first")
+    return _current
+
+
+# Thin wrappers over the current Settings, kept so existing call sites and tests keep working.
 def initial_instructions():
-    paths.require_init()
-    p = os.path.join(paths.required(paths.DATA_DIR), "instrukcje_startowe.txt")
-    try:
-        with open(p, encoding="utf-8-sig") as f:
-            return f.read().strip() or INITIAL_INSTRUCTIONS
-    except OSError:
-        return INITIAL_INSTRUCTIONS
+    return current().initial_instructions()
 
 
 def load_settings():
-    data = dict(DEFAULTS)
-    if os.path.exists(paths.required(paths.SETTINGS_FILE)):
-        try:
-            with open(paths.required(paths.SETTINGS_FILE), encoding="utf-8") as f:
-                data.update(json.load(f))
-        except Exception as e:
-            print("Uwaga: nie udało się odczytać ustawień:", e)
-    # fill in the initial instructions once (the parent may later change or delete them)
-    if not data.get("instrukcje_startowe_wpisane"):
-        if not str(data.get("dodatkowe_instrukcje") or "").strip():
-            data["dodatkowe_instrukcje"] = initial_instructions()
-        data["instrukcje_startowe_wpisane"] = True
-        save_settings(data)
-    elif not os.path.exists(paths.required(paths.SETTINGS_FILE)):
-        save_settings(data)
-    return data
+    return current().read_or_create()
 
 
 def save_settings(data):
-    paths.require_init()
-    with _lock, atomic_write(paths.required(paths.SETTINGS_FILE), "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-SETTINGS: dict = {}  # filled in by init(); the same dict object for the whole run
+    current().save(data)
 
 
 def setting(key):
     """Value of a setting, or the default from DEFAULTS when it is empty (missing, "", 0, None)."""
-    return SETTINGS.get(key) or DEFAULTS[key]
+    return current().setting(key)
 
 
 def int_setting(key):
     """A setting as an integer; empty means 0 (e.g. “no limit”)."""
-    return int(SETTINGS.get(key) or 0)
+    return current().int_setting(key)
 
 
 def http_port():
-    return int(setting("port"))
+    return current().http_port
+
+
+def is_initialized() -> bool:
+    """True once init() has completed (paths and settings both)."""
+    return _current is not None
 
 
 def init(data_dir=None):
@@ -149,9 +240,9 @@ def init(data_dir=None):
 
     Without an argument: KSENIA_DANE, else dane/ next to the program.
     """
-    paths.choose_data_dir(data_dir)
-    os.makedirs(paths.required(paths.CACHE_DIR), exist_ok=True)
+    global _current
+    folder = paths.init(data_dir)
+    os.makedirs(folder.cache_dir, exist_ok=True)
     database.reset()
-    loaded = load_settings()
-    SETTINGS.clear()
-    SETTINGS.update(loaded)
+    _current = Settings(folder, SETTINGS)
+    _current.replace(_current.read_or_create(), save=False)

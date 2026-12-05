@@ -256,16 +256,16 @@ def save_photo(b64, now=None):
         format_time(Format.FILENAME_TIME, when),
         hashlib.sha256(data).hexdigest()[:8],
     )
-    os.makedirs(os.path.join(paths.required(paths.PHOTOS_DIR), day), exist_ok=True)
-    with open(os.path.join(paths.required(paths.PHOTOS_DIR), day, name), "wb") as f:
+    os.makedirs(os.path.join(paths.current().photos_dir, day), exist_ok=True)
+    with open(os.path.join(paths.current().photos_dir, day, name), "wb") as f:
         f.write(data)
     return base64.b64encode(data).decode("ascii"), day + "/" + name
 
 
 def photo_path(relative):
     """Safe path to a photo in dane/zdjecia (without leaving the folder)."""
-    p = os.path.realpath(os.path.join(paths.required(paths.PHOTOS_DIR), str(relative or "")))
-    base = os.path.realpath(paths.required(paths.PHOTOS_DIR))
+    p = os.path.realpath(os.path.join(paths.current().photos_dir, str(relative or "")))
+    base = os.path.realpath(paths.current().photos_dir)
     if not p.startswith(base + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
         return None
     return p

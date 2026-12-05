@@ -95,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             403,
             "Zaloguj się PIN-em rodzica.",
             login=True,
-            set_pin=not settings.SETTINGS.get("pin_rodzica"),
+            set_pin=not settings.current().parent_pin,
         )
         return False
 
@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
             "https": True,
             "secure_connection": bool(getattr(self.server, "secure", False)),
             "https_url": self._https_url() + "/",
-            "tablet_http": bool(settings.SETTINGS.get("http_dla_tabletu")),
+            "tablet_http": settings.current().http_for_tablet,
             "http_url": "http://%s:%d" % (self._host(), settings.http_port()),
             "fingerprint": network.CERT.get("fingerprint"),
             "valid_until": network.CERT.get("ca_valid_until"),
@@ -138,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
         paths (parent routes, PIN login, the parent panel) count. `path` is the request path."""
         if not (network.CERT and not getattr(self.server, "secure", False)):
             return False
-        if settings.SETTINGS.get("http_dla_tabletu") and path is not None:
+        if settings.current().http_for_tablet and path is not None:
             return routes.https_only(path)
         return True
 
