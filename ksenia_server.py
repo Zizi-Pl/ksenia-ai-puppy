@@ -1637,6 +1637,14 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Za duże zapytanie")
         return json.loads(self.rfile.read(n) or b"{}")
 
+    def _limit(self, q, default):
+        """The "limit" URL parameter, or the default if absent. If it is not an integer, sends 400 and returns None."""
+        try:
+            return int(q.get("limit", [""])[0] or default)
+        except ValueError:
+            self._error(400, "Parametr limit musi być liczbą całkowitą.")
+            return None
+
     # --- parent access: PIN → session token (the PIN never travels in URLs or logs) ---
     def _token(self, q=None, data=None):
         t = self.headers.get("X-Token") or ""
@@ -1698,7 +1706,10 @@ class Handler(BaseHTTPRequestHandler):
             shown = {k: (MASK if k in SECRET_SETTINGS and v else v) for k, v in SETTINGS.items()}
             return self._send(200, shown)
         if u.path == "/api/history":
-            limit = _clamp(int(q.get("limit", [""])[0] or DEFAULT_HISTORY), 1, MAX_HISTORY)
+            limit = self._limit(q, DEFAULT_HISTORY)
+            if limit is None:
+                return
+            limit = _clamp(limit, 1, MAX_HISTORY)
             with db() as con:
                 rows = con.execute(
                     "SELECT czas, tekst, glos, z_pamieci FROM historia ORDER BY id DESC LIMIT ?",
@@ -1712,12 +1723,10 @@ class Handler(BaseHTTPRequestHandler):
                 ],
             )
         if u.path == "/api/conversations":
-            return self._send(
-                200,
-                parent_messages(
-                    q.get("day", [""])[0] or None, int(q.get("limit", [""])[0] or DEFAULT_MESSAGES)
-                ),
-            )
+            limit = self._limit(q, DEFAULT_MESSAGES)
+            if limit is None:
+                return
+            return self._send(200, parent_messages(q.get("day", [""])[0] or None, limit))
         if u.path == "/api/days":
             return self._send(200, chat_days())
         if u.path == "/api/usage":
