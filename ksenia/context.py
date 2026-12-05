@@ -41,11 +41,6 @@ class AppContext:
         os.makedirs(paths.cache_dir, exist_ok=True)
         return cls(paths, Settings.load(paths), Database(paths.db_file))
 
-    @property
-    def values(self) -> dict:
-        """The live settings dictionary (shortcut for `settings.values`)."""
-        return self.settings.values
-
     def provider(self, values: dict | None = None) -> ChatProvider:
         """The AI provider chosen in the settings (`values`: other settings, e.g. a form not saved yet)."""
         return providers.provider_for(self.settings.values if values is None else values)

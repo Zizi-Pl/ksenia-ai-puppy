@@ -120,19 +120,19 @@ def set_autostart(enable):
 
 
 # --- status texts for the menu ----------------------------------------------
-def _tablet_connected(ctx: AppContext):
-    seen = ctx.tablet.time
+def _tablet_connected(seen: float):
     return bool(seen) and time.time() - seen < TABLET_CONNECTED_S
 
 
-def _tablet_last_seen(ctx: AppContext):
-    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, ctx.tablet.time)
+def _tablet_last_seen(seen: float):
+    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, seen)
 
 
 def tablet_text(ctx: AppContext):
-    if not ctx.tablet.time:
+    _, seen = ctx.tablet.snapshot()
+    if not seen:
         return "📱 Tablet: jeszcze się nie łączył"
-    return "📱 " + ("Tablet: połączony" if _tablet_connected(ctx) else _tablet_last_seen(ctx))
+    return "📱 " + ("Tablet: połączony" if _tablet_connected(seen) else _tablet_last_seen(seen))
 
 
 def status_text(ctx: AppContext):
@@ -152,10 +152,11 @@ def messages_text(ctx: AppContext):
 def tooltip(ctx: AppContext):
     """Tooltip shown on hovering the icon: status, tablet, server address."""
     status = status_text(ctx).split(" ", 1)[1]
-    if _tablet_connected(ctx):
-        tablet = "Tablet: połączony (%s)" % ctx.tablet.ip
-    elif ctx.tablet.time:
-        tablet = _tablet_last_seen(ctx)
+    tablet_ip, seen = ctx.tablet.snapshot()
+    if _tablet_connected(seen):
+        tablet = "Tablet: połączony (%s)" % tablet_ip
+    elif seen:
+        tablet = _tablet_last_seen(seen)
     else:
         tablet = "Tablet: nie połączony"
     ip = network.lan_address()

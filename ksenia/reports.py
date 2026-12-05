@@ -110,7 +110,7 @@ def usage_report(ctx: AppContext):
         "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
         "kosteczki": conversation.bone_count(ctx),
         "availability": limits.check_availability(ctx),
-        "last_error": ctx.last_error if ctx.last_error["time"] else None,
+        "last_error": dict(ctx.last_error) if ctx.last_error["time"] else None,
         "previous": [
             {"miesiac": earlier_month, **v}
             for earlier_month, v in sorted(previous_months.items(), reverse=True)

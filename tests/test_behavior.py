@@ -284,7 +284,14 @@ class TestVoiceServices(unittest.TestCase):
     def test_eleven_ignores_pitch(self):
         clear_database(self.ctx)
         calls = []
-        with mock.patch.dict(voice.PROVIDERS, {"eleven": lambda *a: calls.append(a) or b"x"}):
+        with mock.patch.dict(
+            voice.PROVIDERS,
+            {
+                "eleven": lambda ctx, text, voice, pitch, rate: (
+                    calls.append((ctx, text, voice, pitch, rate)) or b"x"
+                )
+            },
+        ):
             text = "Wspólny cache %f" % time.time()
             self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.5, 0.7), (b"x", False))
             self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.0, 1.0), (b"x", True))

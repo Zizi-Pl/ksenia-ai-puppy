@@ -44,6 +44,11 @@ class TabletTracker:
         with self._lock:
             self._ip, self._time = ip, now or time.time()
 
+    def snapshot(self) -> tuple[str | None, float]:
+        """The last tablet's address and time (0 = never), read together under the lock."""
+        with self._lock:
+            return self._ip, self._time
+
     @property
     def ip(self) -> str | None:
         return self._ip
