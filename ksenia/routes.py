@@ -5,13 +5,14 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from constants import Format, Mime, Mode, Usage, Wav
+from constants import AiProvider, Format, Mime, Mode, Usage, Wav
 from ksenia import (
     auth,
     claude,
     conversation,
     database,
     limits,
+    local_model,
     network,
     pages,
     paths,
@@ -353,6 +354,13 @@ def unblock(h, data):
 
 @post("/api/check_key", access=Access.PARENT)
 def check_key(h, data):
+    if data.get("provider") == AiProvider.LM_STUDIO:
+        try:
+            url = local_model.local_url(data.get("url") or settings.setting("lmstudio_adres"))
+            model = str(data.get("model") or "").strip()[: local_model.MAX_URL_LENGTH]
+            return h._ok(message=local_model.check_local_model(url, model))
+        except (claude.ChatError, ValueError) as e:
+            return h._error(400, str(e))
     key = str(data.get("key") or "").strip()
     if not key or key == settings.MASK:
         key = settings.SETTINGS.get("anthropic_klucz") or ""

@@ -91,7 +91,22 @@
     <!-- SETTINGS -->
     <div id="tab-settings" style="display:none">
       <section>
-        <h2>🤖 Rozmowa z Claude (Anthropic)</h2>
+        <h2>🤖 Rozmowa z AI</h2>
+        <label for="dostawca_ai">Kto odpowiada dziecku</label>
+        <select id="dostawca_ai">
+          <option value="claude">Claude (Anthropic, przez internet) – najlepszy polski i bezpieczeństwo</option>
+          <option value="lmstudio">Model lokalny w LM Studio na tym komputerze – bez internetu i bez kosztów</option>
+        </select>
+        <div id="localBox" style="display:none">
+          <label for="lmstudio_adres">Adres serwera LM Studio</label>
+          <input id="lmstudio_adres" placeholder="http://localhost:1234/v1">
+          <label for="lmstudio_model">Model w LM Studio (puste = aktualnie załadowany)</label>
+          <input id="lmstudio_model" placeholder="np. gemma-3-12b-it">
+          <div class="btns" style="margin-top:8px"><button id="checkLocal" class="alt" type="button">🔌 Sprawdź LM Studio</button></div>
+          <div id="localMsg" class="hint"></div>
+          <div class="hint">W LM Studio załaduj model i włącz serwer (Developer → Start Server). Lokalne modele słabiej mówią po polsku i słabiej pilnują zasad dla dzieci – sprawdź rozmowy w panelu. Zdjęcia działają tylko z modelem, który rozumie obrazy.</div>
+        </div>
+        <div id="claudeBox">
         <label for="anthropic_klucz">Klucz API Anthropic</label>
         <input id="anthropic_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
         <div class="btns" style="margin-top:8px">
@@ -102,6 +117,7 @@
         <div class="hint">Z console.anthropic.com → API Keys (zaczyna się od <b>sk-ant-</b>). Klucz zostaje tylko na tym komputerze. Pole pokazuje kropki – zostaw je, jeśli nie zmieniasz klucza.</div>
         <label for="model">Model</label>
         <select id="model"></select>
+        </div>
         <label for="dodatkowe_instrukcje">Dodatkowe instrukcje dla Kseni</label>
         <textarea id="dodatkowe_instrukcje" rows="4" placeholder="np. Ćwiczymy tabliczkę do 7. Dziecko lubi konie i kosmos."></textarea>
         <div class="hint">Nie wpisuj tu nazwiska, adresu ani szkoły – instrukcje trafiają do Claude przy każdej wiadomości.</div>

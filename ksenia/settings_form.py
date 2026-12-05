@@ -1,7 +1,7 @@
 """Validating and merging settings saved from the parent panel."""
 
-from constants import Stt
-from ksenia import auth, claude, limits, settings, voice
+from constants import AiProvider, Stt
+from ksenia import auth, claude, limits, local_model, settings, voice
 
 MAX_VOICE_ID = 300
 
@@ -68,6 +68,23 @@ def _stt_mode(name, v):
     return v
 
 
+def _ai_provider(name, v):
+    if v not in AiProvider.ALL:
+        raise SettingsError("Nieznany dostawca AI.")
+    return v
+
+
+def _local_url(name, v):
+    try:
+        return local_model.local_url(v)
+    except ValueError as e:
+        raise SettingsError(str(e))
+
+
+def _local_model_name(name, v):
+    return str(v).strip()[: local_model.MAX_URL_LENGTH]
+
+
 # setting key → function (key, value) that checks and tidies a value from the panel
 SETTING_VALIDATORS = {
     **dict.fromkeys(settings.API_KEY_SETTINGS, _clean_key),
@@ -78,6 +95,9 @@ SETTING_VALIDATORS = {
     **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https"), _yes_no),
     "azure_glosy": _azure_voice_list,
     "stt": _stt_mode,
+    "dostawca_ai": _ai_provider,
+    "lmstudio_adres": _local_url,
+    "lmstudio_model": _local_model_name,
 }
 
 

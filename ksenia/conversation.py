@@ -4,8 +4,8 @@ import hashlib
 import os
 import time
 
-from constants import Format, Mime, Mode, Role, StateKey, Time, Usage
-from ksenia import VERSION, claude, database, limits, paths, settings
+from constants import AiProvider, Format, Mime, Mode, Role, StateKey, Time, Usage
+from ksenia import VERSION, claude, database, limits, local_model, paths, settings
 from utils import format_time
 
 
@@ -78,11 +78,16 @@ def _time_of(stamp):
     return stamp[11:16]
 
 
+def uses_local_model():
+    return settings.SETTINGS.get("dostawca_ai") == AiProvider.LM_STUDIO
+
+
 def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
+    local = uses_local_model()
     key = settings.SETTINGS.get("anthropic_klucz") or ""
-    if not key:
+    if not key and not local:
         raise claude.ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
     mode = mode if mode in claude.MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[: claude.MAX_CHILD_TEXT]
@@ -143,7 +148,15 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
-    claude_result = claude.ask_claude(claude.system_prompt(), messages, model, key)
+    if local:
+        configured = str(settings.SETTINGS.get("lmstudio_model") or "")
+        claude_result = local_model.ask_local(
+            claude.system_prompt(), messages, configured, settings.setting("lmstudio_adres")
+        )
+        used = claude_result[4] if len(claude_result) > 4 else configured
+        model = local_model.LOCAL_MODEL_PREFIX + (used or local_model.UNKNOWN_MODEL)
+    else:
+        claude_result = claude.ask_claude(claude.system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
     cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
     parsed = claude.parse_reply(data)
@@ -172,10 +185,14 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
             ),
         )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
-    database.add_usage(Usage.CLAUDE_IN, tokens_in, now)
-    database.add_usage(Usage.CLAUDE_OUT, tokens_out, now)
-    database.add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
-    database.add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
+    if local:
+        database.add_usage(Usage.LOCAL_IN, tokens_in, now)
+        database.add_usage(Usage.LOCAL_OUT, tokens_out, now)
+    else:
+        database.add_usage(Usage.CLAUDE_IN, tokens_in, now)
+        database.add_usage(Usage.CLAUDE_OUT, tokens_out, now)
+        database.add_usage(Usage.CLAUDE_CACHE_READ, cache["read"], now)
+        database.add_usage(Usage.CLAUDE_CACHE_WRITE, cache["write"], now)
     bones = bone_count()
     if bone:
         bones += 1
@@ -252,7 +269,7 @@ def tablet_status():
     s.update(
         {
             "version": VERSION,
-            "chat": bool(settings.SETTINGS.get("anthropic_klucz")),
+            "chat": bool(settings.SETTINGS.get("anthropic_klucz")) or uses_local_model(),
             "cloud_voices": bool(
                 settings.SETTINGS["azure_klucz"] or settings.SETTINGS["elevenlabs_klucz"]
             ),

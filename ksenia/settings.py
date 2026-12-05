@@ -4,7 +4,7 @@ import json
 import os
 import threading
 
-from constants import Model, Stt
+from constants import AiProvider, Model, Stt
 from ksenia import database, paths
 from utils import atomic_write
 
@@ -36,6 +36,10 @@ DEFAULTS = {
     # chatting with Claude
     "anthropic_klucz": "",
     "model": Model.HAIKU,
+    # who answers: Claude (internet) or a local model in LM Studio on this computer
+    "dostawca_ai": AiProvider.CLAUDE,
+    "lmstudio_adres": "http://localhost:1234/v1",
+    "lmstudio_model": "",  # empty = the model currently loaded in LM Studio
     "dodatkowe_instrukcje": "",  # empty = INITIAL_INSTRUCTIONS on first run
     "kontekst_wiadomosci": 10,  # how many recent messages of the conversation go to Claude
     "nowa_rozmowa_po_min": 30,  # after a gap this long a new conversation starts

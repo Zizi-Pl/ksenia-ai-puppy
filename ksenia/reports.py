@@ -1,7 +1,7 @@
 """Parent panel data: conversations by day, usage and cost report."""
 
 from constants import Format, Role, Time, Usage
-from ksenia import conversation, database, limits, settings, voice
+from ksenia import conversation, database, limits, local_model, settings, voice
 from utils import format_time
 
 # --- parent panel: conversations, usage, export ------------------------------
@@ -76,6 +76,8 @@ CACHE_READ_MULTIPLIER = 0.1
 
 
 def model_price(model, default):
+    if str(model or "").startswith(local_model.LOCAL_MODEL_PREFIX):
+        return [0.0, 0.0]  # a local model in LM Studio costs nothing
     return next((m["price"] for m in settings.MODELS if m["id"] == model), default)
 
 
@@ -122,6 +124,8 @@ def usage_report():
         "claude_cost_usd": round(cost, 6),
         "claude_cache_odczyt": u.get(Usage.CLAUDE_CACHE_READ, 0),
         "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
+        "local_in": u.get(Usage.LOCAL_IN, 0),
+        "local_out": u.get(Usage.LOCAL_OUT, 0),
         "messages_today": limits.messages_today(),
         "limit_dzienny": settings.int_setting("limit_dzienny"),
         "kosteczki": conversation.bone_count(),

@@ -1,4 +1,4 @@
-const F = ['anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
+const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
            'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
@@ -208,6 +208,7 @@ async function loadSettings() {
     models.forEach(m => ms.add(new Option(m.name, m.id)));
     if (settings.model && !models.some(m => m.id === settings.model)) ms.add(new Option(settings.model, settings.model));
     F.forEach(k => $(k).value = Array.isArray(settings[k]) ? settings[k].join(', ') : (settings[k] ?? ''));
+    showProvider();
     CHECKS.forEach(k => $(k).checked = !!settings[k]);
     const voiceList = await api('/api/voices');
     const sel = $('glos_domyslny'); sel.length = 1;
@@ -246,6 +247,20 @@ document.querySelectorAll('input.secret').forEach(el => {
   el.addEventListener('focus', () => { if (/^•+$/.test(el.value)) { el.dataset.mask = el.value; el.value = ''; } });
   el.addEventListener('blur', () => { if (!el.value && el.dataset.mask) el.value = el.dataset.mask; });
 });
+function showProvider() {
+  const local = $('dostawca_ai').value === 'lmstudio';
+  $('localBox').style.display = local ? '' : 'none';
+  $('claudeBox').style.display = local ? 'none' : '';
+}
+$('dostawca_ai').addEventListener('change', showProvider);
+$('checkLocal').onclick = async () => {
+  const lm = $('localMsg'); lm.style.color = ''; lm.textContent = 'Sprawdzam…';
+  try {
+    const d = await api('/api/check_key', { provider: 'lmstudio', url: $('lmstudio_adres').value.trim(),
+                                            model: $('lmstudio_model').value.trim() });
+    lm.style.color = '#166534'; lm.textContent = '✅ ' + d.message;
+  } catch (e) { lm.style.color = '#be123c'; lm.textContent = '❌ ' + (e.message || 'Nie udało się sprawdzić.'); }
+};
 $('showKey').onclick = () => $('anthropic_klucz').classList.toggle('show');
 $('checkKey').onclick = async () => {
   const km = $('keyMsg'); km.style.color = ''; km.textContent = 'Sprawdzam…';
