@@ -114,13 +114,17 @@ The person asking for changes is usually a parent, not a programmer, and works o
 - Anything that sends data outside the home network (a new external service, analytics, telemetry) needs the owner's explicit approval.
 - Do not add real personal details about the child anywhere in the code, tests or docs.
 
-## Direction of the code
+## Direction of the code (object-oriented refactor, issues #47-#54)
 
-New code should be easy to test and swap, and should not add hidden global state:
+The code is being refactored in ordered steps (design notes in the issues; step order: #47 -> #48 -> #49 -> #50 -> #51 -> #53, with #52 after #47 and #54 independent). Until a step lands, the "Architecture" section above is the truth; once it lands, that step updates the Architecture section. New code must fit the target and must not undo it:
 
-- Put external services (Claude, TTS/STT providers) behind a small interface and call them through it, so tests can replace them. Do not scatter provider-specific `if` branches through the code.
-- Prefer passing what a function needs as arguments or objects over adding module-level mutable variables.
-- Keep `routes.py` and `handler.py` thin: parse the request, call a function in the right module, return the result. Logic belongs in the domain modules.
-- Validate data at the edges (request bodies, Claude's reply, settings) and fail with a clear Polish message.
+- **Providers (#47, #52):** do not add `if local / if openai / if provider == ...` branches or new tuple-returning `ask_*` functions. Until #47 lands, keep the existing shape and keep provider-specific code in one place so it is easy to move behind a `ChatProvider` (chat) or a TTS provider object (voice). Do not add new special cases for one TTS provider inside `synthesize()` / `list_voices()`.
+- **No new module-level mutable state (#51):** do not add new globals for per-server state (tokens, counters, caches, trackers, certificate info). Until `AppContext` exists, put such state in a small object or class with its own tests, not in a bare module variable.
+- **Settings and paths (#50):** keep reading settings and paths through the existing `settings` / `paths` functions (they become wrappers); do not read `settings.SETTINGS` or `paths.DATA_DIR` directly in new code, and do not add new global dicts. Once `Settings` / `Paths` exist, use them and add new settings as typed fields.
+- **Database (#49):** put SQL in `database.py` only, as a named function, and return named fields, not tuples indexed by number. Do not add raw SQL to `conversation`, `limits`, `reports` or routes. Keep Polish table/column names and always close connections.
+- **Conversation (#48):** do not grow `conversation.chat()`; add logic as a small named function it calls.
+- **Routes and handler (#53):** keep `routes.py` / `handler.py` thin (parse the request, call a function in the domain module, return the result); put validation and business logic in the domain modules, not in route functions.
+- **Small things (#54):** return typed results (dataclass or the `KseniaReply` model) instead of ad-hoc dicts and tuples in new code.
+- **Both old and new during the transition:** keep calling other modules as `module.name(...)`, and keep old function names working while a step is in progress; do not delete a compatibility wrapper unless the step's issue says so.
 
-This is a direction for new work. Larger structural refactors are tracked as separate GitHub issues; do not start one unprompted, and update this file when a refactor lands.
+Do not start a refactor step unprompted, do not mix a step with a feature, and when a step lands, update this section and the Architecture section in the same PR.
