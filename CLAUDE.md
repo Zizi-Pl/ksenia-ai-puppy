@@ -23,8 +23,9 @@ uv run dev.py test tests.test_server.TestServer.test_pages   # single test
 uv run dev.py test -k chat                    # tests matching a substring
 uv run dev.py demo                            # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
 uv run dev.py run --konsola                   # real server, ports 8765 (http) / 8443 (https)
-uv run dev.py check                           # ruff check + ruff format --check + mypy
-uv run dev.py fix                             # ruff --fix + ruff format
+uv run dev.py check                           # ruff check + ruff format --check + mypy + Biome (JavaScript lint; needs Node, skipped with a warning without it)
+uv run dev.py fix                             # ruff --fix + ruff format + Biome safe fixes
+uv run dev.py lint-js                         # only the JavaScript linter
 uv run dev.py hooks                           # install the git hooks
 uv run dev.py build                           # test, PyInstaller -> Ksenia/Ksenia.exe (same as uv run build.py / build.bat)
 ```
@@ -33,7 +34,7 @@ The older direct commands (`uv run python -m unittest discover -s tests`, `uv ru
 
 Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
 
-**Importing `ksenia_server` has side effects**: it creates the data folder and writes `ustawienia.json`. Set `KSENIA_DANE` to a temp directory *before* the import (as the tests and `demo.py` do), otherwise `./dane` is created in the repo.
+**Importing `ksenia_server` has no side effects**: the data folder is chosen and created by `init(data_dir=None)` (called by `main()`; defaults to `KSENIA_DANE`, else `./dane`). Until then `DATA_DIR` and the paths derived from it are `None` and `db()` / `save_settings()` raise. Tests get a temporary folder from `tests/isolation.py` (`init(tmp)`), `demo.py` does the same; never call `init()` without an argument in a test.
 
 ## No real API keys during development or testing
 
@@ -53,8 +54,8 @@ The project is hosted on GitHub. When the work on a branch is finished, push it 
 - `constants.py` — shared constants grouped in plain classes (roles, modes, emotions, block reasons, state keys, voice providers, usage counters, date and WAV formats, MIME types). Many values are stored in the database or read by `www/`. Limits used in one place stay next to their code.
 - `utils.py` — small stdlib-only helpers (LAN address probe, atomic file write, time formatting), shared with `certificates.py`.
 - `certificates.py` — home CA with Name Constraints (LAN ranges and this computer's names only) plus the server certificate, reissued when the IP changes or expiry nears.
-- `tray.py` — Windows tray icon. It does `import ksenia_server` and must get the *same* module object as `__main__` (see the `sys.modules` alias at the bottom of the server), so state like tokens, `CERT` and `TABLET` is shared.
-- `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` (child screen: SVG dog, speech, camera, games), `ustawienia.html` (parent panel), PWA files. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
+- `tray.py` — Windows tray icon. It does not import the server: `main()` passes the running server module to `tray.run(app, srv, srv_https)`, which stores it in `tray.ks` (tests set `tray.ks = ks`), so state like tokens, `CERT` and `TABLET` is shared.
+- `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` + `ksenia.css` + `ksenia.js` (child screen: SVG dog, speech, camera, games), `ustawienia.html` + `ustawienia.css` + `ustawienia.js` (parent panel), PWA files. CSS and JS are separate files linted by Biome (`biome.json`, `package.json`); files are served flat by base name from `www/`. `instaluj-certyfikat.html` keeps its style and script inline on purpose: it is served on plain http before the tablet trusts the certificate, and other `www/` files are redirected to https. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
 
 ### Conversation flow
 
@@ -72,7 +73,7 @@ Tests and `demo.py` work by replacing the module-level `ask_claude` and `PROVIDE
 - **New emotion**: `Emotion` (including `Emotion.ALL`) in `constants.py`, `SYSTEM_PROMPT`, the mood mapping and CSS in `www/ksenia.html`, and the icon (`EMO`) in `www/ustawienia.html`.
 - **New model**: `Model` in `constants.py`, `MODELS` (prices drive the usage-cost report; README has a cost table too). `ask_claude` selects the refusal-fallback beta call by model-ID prefix (`MODELS_WITH_FALLBACK`).
 - **New Python dependency or data file**: also check the PyInstaller flags in `build.py` (and `pyproject.toml` + `uv.lock`) (`--add-data`, `--hidden-import`).
-- **Changing the cached PWA shell**: bump `CACHE` in `www/sw.js`.
+- **Changing the cached PWA shell** (including adding a CSS/JS file the main page loads): update `SHELL` and bump `CACHE` in `www/sw.js`.
 
 ## Constraints
 
