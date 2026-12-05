@@ -154,7 +154,17 @@
         <select id="dostawca_ai">
           <option value="claude">Claude (Anthropic, przez internet) – najlepszy polski i bezpieczeństwo</option>
           <option value="lmstudio">Model lokalny w LM Studio na tym komputerze – bez internetu i bez kosztów</option>
+          <option value="openai">OpenAI (ChatGPT, przez internet) – własny klucz OpenAI</option>
         </select>
+        <div id="openaiBox" style="display:none">
+          <label for="openai_klucz">Klucz API OpenAI</label>
+          <input id="openai_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+          <label for="openai_model">Model OpenAI</label>
+          <input id="openai_model" placeholder="np. gpt-4o-mini">
+          <div class="btns" style="margin-top:8px"><button id="checkOpenai" class="alt" type="button">🔑 Sprawdź klucz i model</button></div>
+          <div id="openaiMsg" class="hint"></div>
+          <div class="hint">Klucz z platform.openai.com → API keys. Koszt rozmów widać na koncie OpenAI (panel Kseni liczy tylko tokeny). Zdjęcia działają z modelami, które rozumieją obrazy.</div>
+        </div>
         <div id="localBox" style="display:none">
           <label for="lmstudio_adres">Adres serwera LM Studio</label>
           <input id="lmstudio_adres" placeholder="http://localhost:1234/v1">
@@ -261,7 +271,7 @@
 <div id="big"><img alt=""></div>
 
 <script>
-const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
+const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','openai_klucz','openai_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
            'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
@@ -509,10 +519,19 @@ document.querySelectorAll('input.secret').forEach(el => {
   el.addEventListener('blur', () => { if (!el.value && el.dataset.mask) el.value = el.dataset.mask; });
 });
 function showProvider() {
-  const local = $('dostawca_ai').value === 'lmstudio';
-  $('localBox').style.display = local ? '' : 'none';
-  $('claudeBox').style.display = local ? 'none' : '';
+  const p = $('dostawca_ai').value;
+  $('localBox').style.display = p === 'lmstudio' ? '' : 'none';
+  $('openaiBox').style.display = p === 'openai' ? '' : 'none';
+  $('claudeBox').style.display = p === 'claude' ? '' : 'none';
 }
+$('checkOpenai').onclick = async () => {
+  const om = $('openaiMsg'); om.style.color = ''; om.textContent = 'Sprawdzam…';
+  try {
+    const d = await api('/api/check_key', { provider: 'openai', key: $('openai_klucz').value.trim(),
+                                            model: $('openai_model').value.trim() });
+    om.style.color = '#166534'; om.textContent = '✅ ' + d.message;
+  } catch (e) { om.style.color = '#be123c'; om.textContent = '❌ ' + (e.message || 'Nie udało się sprawdzić.'); }
+};
 $('dostawca_ai').addEventListener('change', showProvider);
 $('checkLocal').onclick = async () => {
   const lm = $('localMsg'); lm.style.color = ''; lm.textContent = 'Sprawdzam…';

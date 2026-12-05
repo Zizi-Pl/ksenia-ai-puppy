@@ -20,6 +20,7 @@ ORIGINAL_CLAUDE = ks.ask_claude
 class FakeLmStudio(BaseHTTPRequestHandler):
     """Answers like LM Studio's OpenAI-compatible server and remembers the last request."""
     requests = []
+    auth = []
     content = json.dumps({"tekst": "Liście żółkną, bo drzewo przestaje robić chlorofil.", "emocja": "zamyslenie",
                           "kosteczka": False, "czeka_na_odpowiedz": True})
     models = ["gemma-3-12b-it"]
@@ -43,6 +44,12 @@ class FakeLmStudio(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         FakeLmStudio.requests.append(json.loads(self.rfile.read(n)))
+        FakeLmStudio.auth.append(self.headers.get("Authorization"))
+        if self.headers.get("Authorization") == "Bearer sk-zly":
+            self.send_response(401)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._send({"choices": [{"message": {"content": self.content}}],
                     "usage": {"prompt_tokens": 900, "completion_tokens": 60}})
 
@@ -128,6 +135,45 @@ class TestLmStudio(unittest.TestCase):
         self.assertIn("gemma-3-12b-it", ks.check_local_model(self.url, ""))
         with self.assertRaises(ks.ChatError):
             ks.check_local_model(self.url, "nie-ma-takiego")
+
+    def test_openai_provider(self):
+        original_url = ks.OPENAI_URL
+        ks.OPENAI_URL = self.url                              # the fake server pretends to be OpenAI
+        ks.SETTINGS.update({"dostawca_ai": AiProvider.OPENAI, "openai_klucz": "sk-test-openai",
+                            "openai_model": "gpt-4o-mini"})
+        FakeLmStudio.auth.clear()
+        try:
+            self.assertTrue(ks.tablet_status()["chat"])
+            d = ks.chat("Dlaczego zimą jest ślisko?", "pytanie")
+            self.assertTrue(d["ok"])
+            sent = FakeLmStudio.requests[-1]
+            self.assertEqual(FakeLmStudio.auth[-1], "Bearer sk-test-openai")
+            self.assertEqual(sent["model"], "gpt-4o-mini")
+            self.assertIn("max_completion_tokens", sent)
+            self.assertNotIn("temperature", sent)
+            self.assertEqual(sent["messages"][-1]["content"], "[Pytanie do AI] Dlaczego zimą jest ślisko?")
+            u = ks.monthly_usage()
+            self.assertEqual((u.get(Usage.OPENAI_IN), u.get(Usage.OPENAI_OUT)), (900, 60))
+            self.assertIsNone(u.get(Usage.CLAUDE_IN))
+            with ks.db() as con:
+                model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
+            self.assertEqual(model, "openai:gpt-4o-mini")
+            self.assertIn("gemma-3-12b-it", ks.check_openai("sk-test-openai", "gemma-3-12b-it"))
+            with self.assertRaises(ks.ChatError):
+                ks.check_openai("sk-test-openai", "gpt-nie-ma")
+            ks.SETTINGS["openai_klucz"] = "sk-zly"
+            with self.assertRaises(ks.ChatError) as e:
+                ks.chat("Cześć")
+            self.assertIn("Zły klucz OpenAI", str(e.exception))
+            ks.SETTINGS["openai_klucz"] = ""
+            self.assertFalse(ks.tablet_status()["chat"])
+        finally:
+            ks.OPENAI_URL = original_url
+
+    def test_openai_key_is_secret(self):
+        ks.SETTINGS["openai_klucz"] = "sk-sekret"
+        self.assertIn("openai_klucz", ks.SECRET_SETTINGS)
+        self.assertNotIn("sk-sekret", json.dumps(ks.tablet_status()))
 
     def test_settings_validation(self):
         new = ks.merge_settings(ks.SETTINGS, {"dostawca_ai": "claude", "lmstudio_adres": "http://192.168.1.5:1234/v1/"})

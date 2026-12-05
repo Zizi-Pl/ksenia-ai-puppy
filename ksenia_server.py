@@ -83,6 +83,8 @@ DEFAULTS = {
     "dostawca_ai": AiProvider.CLAUDE,
     "lmstudio_adres": "http://localhost:1234/v1",
     "lmstudio_model": "",            # empty = the model currently loaded in LM Studio
+    "openai_klucz": "",
+    "openai_model": "gpt-4o-mini",
     "dodatkowe_instrukcje": "",      # empty = INITIAL_INSTRUCTIONS on first run
     "kontekst_wiadomosci": 10,       # how many recent messages of the conversation go to Claude
     "nowa_rozmowa_po_min": 30,       # after a gap this long a new conversation starts
@@ -97,8 +99,8 @@ DEFAULTS = {
     "stt": Stt.BROWSER,              # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
     "zywa_rozmowa": True,            # after Ksenia asks a question the microphone listens for the answer by itself
 }
-SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
-API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz")
+SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz", "openai_klucz")
+API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz", "openai_klucz")
 MASK_CHAR = "•"
 MASK = MASK_CHAR * 8
 NUMERIC_SETTINGS = ("port", "port_https", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
@@ -772,21 +774,34 @@ def _local_messages(system, messages):
     return result
 
 
-def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S):
+OPENAI_URL = "https://api.openai.com/v1"
+OPENAI_TIMEOUT_S = 60
+
+
+def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S, key=None, service="LM Studio"):
+    """A request to an OpenAI-compatible API (LM Studio or OpenAI). Returns the decoded JSON."""
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                 method="POST" if body is not None else "GET",
-                                 headers={"Content-Type": "application/json"})
+                                 method="POST" if body is not None else "GET", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:200]
-        raise ChatError("LM Studio zwróciło błąd %s: %s" % (e.code, detail))
+        if key and e.code == 401:
+            raise ChatError("Zły klucz %s. Sprawdź go w ustawieniach rodzica." % service)
+        if key and e.code == 429:
+            raise ChatError("Za dużo pytań naraz albo skończyły się środki na koncie %s." % service)
+        raise ChatError("%s zwróciło błąd %s: %s" % (service, e.code, detail))
     except (urllib.error.URLError, OSError) as e:
+        if key:
+            raise ChatError("Brak połączenia z internetem albo z usługą %s." % service)
         raise ChatError("Nie mogę połączyć się z LM Studio (%s). Uruchom LM Studio, załaduj model i włącz serwer "
                         "(zakładka Developer → Start Server)." % getattr(e, "reason", e))
     except ValueError:
-        raise ChatError("LM Studio odpowiedziało czymś, co nie jest JSON-em.")
+        raise ChatError("%s odpowiedziało czymś, co nie jest JSON-em." % service)
 
 
 def ask_local(system, messages, model, base_url):
@@ -794,20 +809,43 @@ def ask_local(system, messages, model, base_url):
 
     Tests replace this function – LM Studio is not needed.
     """
+    return _ask_openai_compatible(system, messages, model, base_url, key=None, service="LM Studio")
+
+
+def ask_openai(system, messages, model, key):
+    """Asks OpenAI's API. Returns (reply_dict, tokens_in, tokens_out) like ask_claude.
+
+    Tests replace this function – no real key is needed.
+    """
+    if not key:
+        raise ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
+    return _ask_openai_compatible(system, messages, model, OPENAI_URL, key=key, service="OpenAI")
+
+
+def _ask_openai_compatible(system, messages, model, base_url, key, service):
     body = {
         "messages": _local_messages(system, messages),
-        "max_tokens": MAX_REPLY_TOKENS,
-        "temperature": 0.7,
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "odpowiedz_kseni", "strict": True, "schema": REPLY_SCHEMA}},
     }
+    if key:
+        # OpenAI: newer models take max_completion_tokens and only the default temperature
+        body["max_completion_tokens"] = MAX_REPLY_TOKENS
+    else:
+        body["max_tokens"] = MAX_REPLY_TOKENS
+        body["temperature"] = 0.7
     if model:
         body["model"] = model
-    data = _local_request(base_url.rstrip("/") + "/chat/completions", body)
+    data = _local_request(base_url.rstrip("/") + "/chat/completions", body, key=key, service=service,
+                          timeout=OPENAI_TIMEOUT_S if key else LOCAL_TIMEOUT_S)
     try:
-        text = data["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError):
-        raise ChatError("LM Studio nie zwróciło odpowiedzi.")
+        message = data["choices"][0]["message"]
+        text = message.get("content") or ""
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise ChatError("%s nie zwróciło odpowiedzi." % service)
+    if message.get("refusal"):
+        return ksenia_reply("Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
+                            awaits_reply=True), 0, 0
     text = _THINK_BLOCK.sub("", text).strip()         # reasoning models write their thinking first
     usage = data.get("usage") or {}
     try:
@@ -817,6 +855,19 @@ def ask_local(system, messages, model, base_url):
     except ValueError:
         reply = ksenia_reply(text)
     return reply, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0
+
+
+def check_openai(key, model):
+    """Checks the OpenAI key and that the model is available (free – the model list only)."""
+    if not key:
+        raise ChatError("Brak klucza OpenAI.")
+    data = _local_request(OPENAI_URL + "/models", timeout=KEY_CHECK_TIMEOUT_S, key=key, service="OpenAI")
+    names = {m.get("id") for m in data.get("data") or []}
+    if model and model not in names:
+        raise ChatError("Klucz OpenAI działa, ale model %s nie jest dostępny." % model)
+    if not model:
+        return "Klucz OpenAI działa. Wpisz jeszcze nazwę modelu."
+    return "Klucz OpenAI działa, model %s jest dostępny. (Środki sprawdzisz na platform.openai.com.)" % model
 
 
 def check_local_model(base_url, model):
@@ -922,12 +973,30 @@ def uses_local_model():
     return SETTINGS.get("dostawca_ai") == AiProvider.LM_STUDIO
 
 
+def uses_openai():
+    return SETTINGS.get("dostawca_ai") == AiProvider.OPENAI
+
+
+def chat_configured():
+    """Whether the chosen AI can answer (Claude/OpenAI need a key, LM Studio does not)."""
+    if uses_local_model():
+        return True
+    if uses_openai():
+        return bool(SETTINGS.get("openai_klucz"))
+    return bool(SETTINGS.get("anthropic_klucz"))
+
+
+OPENAI_MODEL_PREFIX = "openai:"   # value of wiadomosci.model for OpenAI replies
+
+
 def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
-    local = uses_local_model()
+    local, openai = uses_local_model(), uses_openai()
     key = SETTINGS.get("anthropic_klucz") or ""
-    if not key and not local:
+    if openai and not SETTINGS.get("openai_klucz"):
+        raise ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
+    if not key and not local and not openai:
         raise ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
     mode = mode if mode in MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[:MAX_CHILD_TEXT]
@@ -978,6 +1047,10 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         local_model = str(SETTINGS.get("lmstudio_model") or "")
         claude_result = ask_local(system_prompt(), messages, local_model, setting("lmstudio_adres"))
         model = LOCAL_MODEL_PREFIX + (local_model or "?")
+    elif openai:
+        openai_model = setting("openai_model")
+        claude_result = ask_openai(system_prompt(), messages, openai_model, SETTINGS.get("openai_klucz"))
+        model = OPENAI_MODEL_PREFIX + openai_model
     else:
         claude_result = ask_claude(system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
@@ -996,6 +1069,9 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     if local:
         add_usage(Usage.LOCAL_IN, tokens_in, now)
         add_usage(Usage.LOCAL_OUT, tokens_out, now)
+    elif openai:
+        add_usage(Usage.OPENAI_IN, tokens_in, now)
+        add_usage(Usage.OPENAI_OUT, tokens_out, now)
     else:
         add_usage(Usage.CLAUDE_IN, tokens_in, now)
         add_usage(Usage.CLAUDE_OUT, tokens_out, now)
@@ -1065,7 +1141,7 @@ def tablet_status():
     s = check_availability()
     s.update({
         "version": VERSION,
-        "chat": bool(SETTINGS.get("anthropic_klucz")) or uses_local_model(),
+        "chat": chat_configured(),
         "cloud_voices": bool(SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]),
         "pin": bool(SETTINGS.get("pin_rodzica")),
         "zagadywanie": bool(SETTINGS.get("zagadywanie")),
@@ -1179,8 +1255,9 @@ CACHE_READ_MULTIPLIER = 0.1
 
 
 def model_price(model, default):
-    if str(model or "").startswith(LOCAL_MODEL_PREFIX):
-        return [0.0, 0.0]                          # a local model in LM Studio costs nothing
+    if str(model or "").startswith((LOCAL_MODEL_PREFIX, OPENAI_MODEL_PREFIX)):
+        # LM Studio costs nothing; OpenAI is billed on platform.openai.com (not part of the Claude cost)
+        return [0.0, 0.0]
     return next((m["price"] for m in MODELS if m["id"] == model), default)
 
 
@@ -1215,6 +1292,7 @@ def usage_report():
         "claude_cache_odczyt": u.get(Usage.CLAUDE_CACHE_READ, 0),
         "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
         "local_in": u.get(Usage.LOCAL_IN, 0), "local_out": u.get(Usage.LOCAL_OUT, 0),
+        "openai_in": u.get(Usage.OPENAI_IN, 0), "openai_out": u.get(Usage.OPENAI_OUT, 0),
         "messages_today": messages_today(), "limit_dzienny": int_setting("limit_dzienny"),
         "kosteczki": bone_count(),
         "availability": check_availability(),
@@ -1449,6 +1527,7 @@ SETTING_VALIDATORS = {
     "dostawca_ai": _ai_provider,
     "lmstudio_adres": _local_url,
     "lmstudio_model": _local_model_name,
+    "openai_model": _local_model_name,
 }
 
 
@@ -1773,6 +1852,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(400, "Podaj liczbę minut (co najmniej 1).")
             return self._ok(availability=add_minutes(minutes))
 
+        if u.path == "/api/check_key" and data.get("provider") == AiProvider.OPENAI:
+            key = str(data.get("key") or "").strip()
+            if not key or MASK_CHAR in key:
+                key = SETTINGS.get("openai_klucz") or ""
+            try:
+                return self._ok(message=check_openai(key, str(data.get("model") or setting("openai_model")).strip()))
+            except ChatError as e:
+                return self._error(400, str(e))
+
         if u.path == "/api/check_key" and data.get("provider") == AiProvider.LM_STUDIO:
             try:
                 url = _local_url("lmstudio_adres", data.get("url") or setting("lmstudio_adres"))
@@ -1987,6 +2075,8 @@ def start_servers():
     print("=" * 64)
     if uses_local_model():
         print("  Rozmowa: lokalny model w LM Studio (%s)." % setting("lmstudio_adres"))
+    elif uses_openai():
+        print("  Rozmowa: OpenAI (%s)." % setting("openai_model"))
     elif not SETTINGS.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]):

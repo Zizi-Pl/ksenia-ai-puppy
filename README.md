@@ -170,6 +170,15 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 
 Klucz jest zapisany tylko w `dane/ustawienia.json` na komputerze. Tablet nigdy go nie dostaje.
 
+## Inny model AI: LM Studio albo OpenAI
+
+W panelu rodzica (Ustawienia → **Kto odpowiada dziecku**) zamiast Claude można wybrać:
+
+- **Model lokalny w LM Studio** – działa na komputerze, bez internetu i bez kosztów. W LM Studio załaduj model (np. Gemma, Qwen) i włącz serwer (Developer → Start Server), a w panelu podaj adres (domyślnie `http://localhost:1234/v1`) i nazwę modelu (puste = załadowany). Jeśli LM Studio działa na innym komputerze niż Ksenia, włącz w nim „Serve on Local Network” i podaj adres tamtego komputera.
+- **OpenAI** – klucz z platform.openai.com → API keys i nazwa modelu (np. `gpt-4o-mini`). Koszt rozmów widać na koncie OpenAI; panel Kseni liczy tylko tokeny.
+
+Każdy model dostaje te same instrukcje co Claude (rola Kseni, zasady bezpieczeństwa, gry, instrukcje rodzica). Mniejsze modele lokalne słabiej mówią po polsku i słabiej trzymają się zasad – na początku warto przeglądać rozmowy w panelu. Zdjęcia działają tylko z modelami, które rozumieją obrazy.
+
 ## Klucz Azure (polskie głosy Zofia, Agnieszka, Marek)
 
 1. Załóż konto na portal.azure.com.
