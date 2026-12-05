@@ -38,7 +38,7 @@ SERVER_KEY_FILE, SERVER_CERT_FILE = "serwer.key", "serwer.crt"
 
 
 def _now():
-    return datetime.datetime.now(datetime.timezone.utc)
+    return datetime.datetime.now(datetime.UTC)
 
 
 def ip_addresses():
