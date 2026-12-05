@@ -1,10 +1,15 @@
 """Parent access: PIN format, and per app the in-memory session tokens and PIN lockout."""
 
+import hmac
 import secrets
 import threading
 import time
+from typing import TYPE_CHECKING
 
 from constants import Time
+
+if TYPE_CHECKING:  # type only: the context sits above this module
+    from ksenia.context import AppContext
 
 # --- parent panel: PIN login ------------------------------------------------
 TOKEN_TTL_S = 12 * Time.SECONDS_PER_HOUR
@@ -17,6 +22,15 @@ PIN_MAX_LOCK_S = 15 * Time.SECONDS_PER_MINUTE
 
 def valid_pin(pin):
     return pin.isdigit() and PIN_MIN_DIGITS <= len(pin) <= PIN_MAX_DIGITS
+
+
+class LoginError(Exception):
+    """A refused login or first PIN. `status` is the HTTP code, `extra` fields for the response body."""
+
+    def __init__(self, status, message, **extra):
+        super().__init__(message)
+        self.status = status
+        self.extra = extra
 
 
 class Auth:
@@ -64,3 +78,29 @@ class Auth:
     def record_good_pin(self, ip):
         with self._lock:
             self._pin_attempts.pop(ip, None)
+
+
+def login(ctx: "AppContext", ip, pin):
+    """Checks the PIN typed from `ip` and returns a new session token. Raises LoginError."""
+    wait_s = ctx.auth.pin_lock_remaining(ip)
+    if wait_s:
+        raise LoginError(429, "Za dużo błędnych prób. Spróbuj za %d s." % wait_s)
+    if not ctx.settings.get("pin_rodzica"):
+        raise LoginError(403, "Najpierw ustaw PIN rodzica.", set_pin=True)
+    if not hmac.compare_digest(str(pin or ""), str(ctx.settings.values["pin_rodzica"])):
+        ctx.auth.record_bad_pin(ip)
+        raise LoginError(403, "Zły PIN rodzica.")
+    ctx.auth.record_good_pin(ip)
+    return ctx.auth.new_token()
+
+
+def set_first_pin(ctx: "AppContext", pin):
+    """Sets the parent PIN on first run, while there is none, and returns a session token. Raises LoginError."""
+    if ctx.settings.get("pin_rodzica"):
+        raise LoginError(403, "PIN jest już ustawiony. Zmienisz go po zalogowaniu.")
+    pin = str(pin or "")
+    if not valid_pin(pin):
+        raise LoginError(400, BAD_PIN_FORMAT_MESSAGE)
+    ctx.settings.values["pin_rodzica"] = pin
+    ctx.settings.save()
+    return ctx.auth.new_token()

@@ -49,6 +49,25 @@ def _report_break(result, until):
     )
 
 
+TOMORROW = "tomorrow"  # /api/pause: break until tomorrow instead of a number of minutes
+
+
+def parse_pause_minutes(value):
+    """Minutes of the parent's break from a request (None = until tomorrow). Raises ValueError/TypeError
+    when it is not a number."""
+    if value in (None, "", TOMORROW):
+        return None
+    return voice._clamp(int(value), 1, MAX_PARENT_PAUSE_MIN)
+
+
+def parse_added_minutes(value):
+    """Minutes to add to the play time from a request. Raises ValueError/TypeError if not at least 1."""
+    minutes = int(value)
+    if minutes < 1:
+        raise ValueError(minutes)
+    return minutes
+
+
 def pause(ctx: "AppContext", minutes=None, now=None):
     """The parent starts a break: for the given number of minutes or (None) until tomorrow's start hour."""
     now = now or time.time()

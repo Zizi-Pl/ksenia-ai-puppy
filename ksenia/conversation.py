@@ -236,6 +236,26 @@ MAX_PHOTO = 4_000_000
 JPEG_HEADER = b"\xff\xd8\xff"
 
 
+def chat_from_request(ctx: AppContext, data):
+    """The /api/chat request body → one chat turn: saves the photo (unless she may not chat now) and
+    picks the mode."""
+    b64 = photo_file = None
+    if data.get("zdjecie"):
+        if not limits.check_availability(ctx)["available"]:
+            b64 = None  # she will not chat anyway – do not save the photo
+        else:
+            b64, photo_file = save_photo(ctx, data["zdjecie"])
+    mode = Mode.PHOTO if photo_file else str(data.get("tryb") or Mode.CHAT)
+    return chat(
+        ctx,
+        str(data.get("tekst") or ""),
+        mode,
+        photo_b64=b64,
+        photo_file=photo_file,
+        new=bool(data.get("new")),
+    )
+
+
 def save_photo(ctx: AppContext, b64, now=None):
     """Checks and saves a JPEG photo from the tablet. Returns (clean_base64, relative_path)."""
     import base64

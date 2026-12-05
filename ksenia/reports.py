@@ -28,6 +28,15 @@ def chat_days(ctx: AppContext):
     ]
 
 
+def history_entries(ctx: AppContext, limit):
+    """The recently read-aloud texts, newest first (the limit is clamped to 1..MAX_HISTORY)."""
+    entries = ctx.database.history(voice._clamp(limit, 1, MAX_HISTORY))
+    return [
+        {"czas": e.time, "tekst": e.text, "glos": e.voice, "z_pamieci": e.from_cache}
+        for e in entries
+    ]
+
+
 def parent_messages(
     ctx: AppContext, day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None
 ):

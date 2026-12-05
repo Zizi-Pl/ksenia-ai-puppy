@@ -254,6 +254,39 @@ def list_voices(ctx: "AppContext"):
     return voices
 
 
+def speak(ctx: "AppContext", text, voice, pitch=NEUTRAL_VOICE, rate=NEUTRAL_VOICE):
+    """The /api/tts request: pitch and rate are clamped, the result is logged in the history.
+    Returns (mp3, from_cache)."""
+    pitch = _clamp(float(pitch), VOICE_MIN, VOICE_MAX)
+    rate = _clamp(float(rate), VOICE_MIN, VOICE_MAX)
+    audio, from_cache = synthesize(ctx, text, voice, pitch, rate)
+    ctx.database.save_history(text, voice, from_cache)
+    return audio, from_cache
+
+
+def transcribe(ctx: "AppContext", wav):
+    """Azure speech recognition of a recording, counted in the usage report."""
+    text = azure_stt(ctx, wav)
+    ctx.database.usage_add(Usage.STT_AZURE_S, round(wav_duration(wav)))
+    return text
+
+
+def is_wav(data):
+    return data[:4] == b"RIFF" and data[8:12] == b"WAVE"
+
+
+def clear_cache(ctx: "AppContext"):
+    """Deletes the cached recordings. Returns how many were removed."""
+    n = 0
+    for f in os.listdir(ctx.paths.cache_dir):
+        try:
+            os.remove(os.path.join(ctx.paths.cache_dir, f))
+            n += 1
+        except OSError:
+            pass
+    return n
+
+
 def synthesize(ctx: "AppContext", text, voice, pitch, rate):
     """Returns (mp3, from_cache)."""
     if Provider.SEPARATOR not in voice:
