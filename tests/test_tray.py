@@ -6,10 +6,12 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolation  # noqa: E402,F401  (must precede ksenia_server)
+import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import ksenia_server as ks  # noqa: E402
 import tray  # noqa: E402
+
+tray.ks = ks
 from constants import Reason  # noqa: E402
 
 
