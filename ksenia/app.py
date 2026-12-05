@@ -186,7 +186,7 @@ def message_box(text, title="Ksenia"):
 
 def main():
     """By default: tray icon, no console window. With --konsola: a window with messages."""
-    if not paths.is_initialized():
+    if not settings.is_initialized():
         settings.init()
     console = (
         "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)

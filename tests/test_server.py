@@ -359,15 +359,15 @@ class TestServer(unittest.TestCase):
         try:
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "", "pin_rodzica": "1234"}, f)
-            loaded = store.read()  # existing installation with empty instructions
+            loaded = store.read_or_create()  # existing installation with empty instructions
             self.assertEqual(loaded["dodatkowe_instrukcje"], settings.INITIAL_INSTRUCTIONS)
             self.assertTrue(loaded["instrukcje_startowe_wpisane"])
             loaded["dodatkowe_instrukcje"] = ""  # the parent cleared them on purpose
             store.save(loaded)
-            self.assertEqual(store.read()["dodatkowe_instrukcje"], "")
+            self.assertEqual(store.read_or_create()["dodatkowe_instrukcje"], "")
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "Własne"}, f)
-            self.assertEqual(store.read()["dodatkowe_instrukcje"], "Własne")  # does not overwrite
+            self.assertEqual(store.read_or_create()["dodatkowe_instrukcje"], "Własne")  # does not overwrite
         finally:
             os.remove(file_path)
 

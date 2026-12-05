@@ -112,7 +112,7 @@ class TestSettingsClass(unittest.TestCase):
             with open(file, "w", encoding="utf-8") as f:
                 json.dump(old, f)
             store = settings.Settings(paths.Paths.for_data_dir(work))
-            loaded = store.read()
+            loaded = store.read_or_create()
             for k, v in old.items():
                 self.assertEqual(loaded[k], v)
             self.assertEqual(loaded["port"], settings.DEFAULTS["port"])  # defaults fill the gaps

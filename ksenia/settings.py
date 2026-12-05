@@ -162,9 +162,9 @@ class Settings:
         except OSError:
             return INITIAL_INSTRUCTIONS
 
-    def read(self) -> dict:
-        """The settings file merged over DEFAULTS (creates or completes the file when needed).
-        Returns a new dict; it does not change `values`."""
+    def read_or_create(self) -> dict:
+        """The settings file merged over DEFAULTS. WRITES TO DISK: creates the file or completes it
+        (the initial instructions) when needed. Returns a new dict; it does not change `values`."""
         file = self.paths.settings_file
         data = dict(DEFAULTS)
         if os.path.exists(file):
@@ -209,7 +209,7 @@ def initial_instructions():
 
 
 def load_settings():
-    return current().read()
+    return current().read_or_create()
 
 
 def save_settings(data):
@@ -218,16 +218,21 @@ def save_settings(data):
 
 def setting(key):
     """Value of a setting, or the default from DEFAULTS when it is empty (missing, "", 0, None)."""
-    return SETTINGS.get(key) or DEFAULTS[key]
+    return current().setting(key)
 
 
 def int_setting(key):
     """A setting as an integer; empty means 0 (e.g. “no limit”)."""
-    return int(SETTINGS.get(key) or 0)
+    return current().int_setting(key)
 
 
 def http_port():
-    return int(setting("port"))
+    return current().http_port
+
+
+def is_initialized() -> bool:
+    """True once init() has completed (paths and settings both)."""
+    return _current is not None
 
 
 def init(data_dir=None):
@@ -240,4 +245,4 @@ def init(data_dir=None):
     os.makedirs(folder.cache_dir, exist_ok=True)
     database.reset()
     _current = Settings(folder, SETTINGS)
-    _current.replace(_current.read(), save=False)
+    _current.replace(_current.read_or_create(), save=False)
