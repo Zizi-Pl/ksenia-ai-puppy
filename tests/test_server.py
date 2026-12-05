@@ -11,6 +11,8 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from socketserver import StreamRequestHandler
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402,F401  (must precede ksenia_server)
@@ -381,6 +383,33 @@ class TestServer(unittest.TestCase):
         code, d = self.post_json("/api/presence", {})
         self.assertEqual(code, 200)
         self.assertTrue(d["available"])
+
+    def test_tablet_is_remembered(self):
+        """Any of the tablet's requests marks it as seen (for the tray icon)."""
+        tablet_ip = "192.168.1.50"
+
+        def setup_as_tablet(handler):
+            # the test client connects over loopback, which is never counted as the tablet
+            handler.client_address = (tablet_ip, handler.client_address[1])
+            StreamRequestHandler.setup(handler)
+
+        requests = (
+            ("/api/presence", {}),
+            ("/api/chat", {"tekst": "Cześć"}),
+            ("/api/tts", {"tekst": "Hau", "glos": "azure:pl-PL-ZofiaNeural"}),
+        )
+        for path, data in requests:
+            with (
+                self.subTest(path=path),
+                mock.patch.dict(ks.TABLET, {"ip": None, "time": 0}),
+                mock.patch.object(ks.Handler, "setup", setup_as_tablet),
+                mock.patch.object(ks, "lan_address", return_value="192.168.1.10"),
+            ):
+                before = time.time()
+                code, body, _ = self.post(path, data)
+                self.assertEqual(code, 200, body)
+                self.assertEqual(ks.TABLET["ip"], tablet_ip)
+                self.assertGreaterEqual(ks.TABLET["time"], before)
 
     # --- settings ---
     def test_settings_pin_and_masks(self):
