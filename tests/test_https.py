@@ -14,14 +14,16 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from http.server import ThreadingHTTPServer  # noqa: E402
+
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 from cryptography import x509  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 
 import certificates  # noqa: E402
-import ksenia_server as ks  # noqa: E402
+from ksenia import app, handler, network, settings  # noqa: E402
 
-ks.Handler.log_message = lambda *a: None
+handler.Handler.log_message = lambda *a: None
 
 
 class TestCertificates(unittest.TestCase):
@@ -156,8 +158,8 @@ class TestHttpAndHttpsServers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.mkdtemp(prefix="ksenia_cert_")
-        cls.https = ks.start_https(0, directory=cls.directory)
-        cls.http = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Handler)
+        cls.https = app.start_https(0, directory=cls.directory)
+        cls.http = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
         for s in (cls.https, cls.http):
             threading.Thread(target=s.serve_forever, daemon=True).start()
         cls.https_port_number = cls.https.server_address[1]
@@ -168,7 +170,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         for s in (cls.https, cls.http):
             s.shutdown()
             s.server_close()
-        ks.CERT.clear()  # do not affect other tests
+        network.CERT.clear()  # do not affect other tests
         shutil.rmtree(cls.directory, ignore_errors=True)
 
     def _http(self, path):
@@ -234,7 +236,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         return result
 
     def test_http_refuses_api(self):
-        ks.SETTINGS["pin_rodzica"] = "1234"
+        settings.SETTINGS["pin_rodzica"] = "1234"
         try:
             code, body = self._http_post(
                 "/api/login", {"pin": "1234"}
@@ -249,10 +251,10 @@ class TestHttpAndHttpsServers(unittest.TestCase):
                 self.assertEqual((code, location), (403, None), path)
             self.assertEqual(self._http_post("/api/chat", {"tekst": "cześć"})[0], 403)
         finally:
-            ks.SETTINGS.pop("pin_rodzica", None)
+            settings.SETTINGS.pop("pin_rodzica", None)
 
     def test_https_login_works(self):
-        ks.SETTINGS["pin_rodzica"] = "1234"
+        settings.SETTINGS["pin_rodzica"] = "1234"
         try:
             ctx = ssl.create_default_context(cafile=os.path.join(self.directory, "ca.crt"))
             c = http.client.HTTPSConnection(
@@ -269,7 +271,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
             r.read()
             c.close()
         finally:
-            ks.SETTINGS.pop("pin_rodzica", None)
+            settings.SETTINGS.pop("pin_rodzica", None)
 
     def test_fallback_https_port(self):
         import socket
@@ -278,9 +280,9 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         busy.bind(("0.0.0.0", 0))
         busy.listen(1)
         port = busy.getsockname()[1]
-        saved = dict(ks.CERT)
+        saved = dict(network.CERT)
         try:
-            srv = ks.start_https(
+            srv = app.start_https(
                 port, directory=self.directory
             )  # port taken → server on a fallback one
             try:
@@ -290,8 +292,8 @@ class TestHttpAndHttpsServers(unittest.TestCase):
                 srv.server_close()
         finally:
             busy.close()
-            ks.CERT.clear()
-            ks.CERT.update(saved)
+            network.CERT.clear()
+            network.CERT.update(saved)
 
     def test_certificate_info(self):
         import json

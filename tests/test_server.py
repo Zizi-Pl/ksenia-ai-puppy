@@ -15,12 +15,26 @@ from socketserver import StreamRequestHandler
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from http.server import ThreadingHTTPServer  # noqa: E402
+
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
-import ksenia_server as ks  # noqa: E402
+from constants import Reason  # noqa: E402
+from ksenia import (  # noqa: E402
+    auth,
+    claude,
+    conversation,
+    database,
+    handler,
+    limits,
+    network,
+    paths,
+    settings,
+    voice,
+)
 
-ks.Handler.log_message = lambda *a: None  # keep the test log quiet
-ORIGINAL_CLAUDE = ks.ask_claude
+handler.Handler.log_message = lambda *a: None  # keep the test log quiet
+ORIGINAL_CLAUDE = claude.ask_claude
 
 
 class StubClaude:
@@ -50,7 +64,7 @@ class StubClaude:
 class TestServer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Handler)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
         cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.tts_calls = []
@@ -59,18 +73,18 @@ class TestServer(unittest.TestCase):
             cls.tts_calls.append(text)
             return b"ID3-udawane-mp3-" + text.encode("utf-8")
 
-        ks.PROVIDERS["azure"] = tts
+        voice.PROVIDERS["azure"] = tts
 
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
-        ks.ask_claude = ORIGINAL_CLAUDE
+        claude.ask_claude = ORIGINAL_CLAUDE
 
     def setUp(self):
-        ks.SETTINGS.clear()
-        ks.SETTINGS.update(dict(ks.DEFAULTS))
-        ks.SETTINGS.update(
+        settings.SETTINGS.clear()
+        settings.SETTINGS.update(dict(settings.DEFAULTS))
+        settings.SETTINGS.update(
             {
                 "anthropic_klucz": "sk-test",
                 "azure_klucz": "az-test",
@@ -78,11 +92,11 @@ class TestServer(unittest.TestCase):
                 "godzina_do": "00:00",
             }
         )  # round the clock
-        with ks.db() as con:
+        with database.db() as con:
             for t in ("wiadomosci", "sesje", "zuzycie", "stan", "historia"):
                 con.execute("DELETE FROM " + t)
         self.claude = StubClaude()
-        ks.ask_claude = self.claude
+        claude.ask_claude = self.claude
         self.tts_calls.clear()
 
     # helpers
@@ -95,7 +109,7 @@ class TestServer(unittest.TestCase):
             return e.code, e.read(), e.headers
 
     def log_in(self, pin="1234"):
-        ks.SETTINGS["pin_rodzica"] = pin
+        settings.SETTINGS["pin_rodzica"] = pin
         code, d = self.post_json("/api/login", {"pin": pin})
         self.assertEqual(code, 200, d)
         return d["token"]
@@ -156,7 +170,7 @@ class TestServer(unittest.TestCase):
         """Each Reason must have its own status text, not fall through to the daily limit."""
         _, body, _ = self.get("/ustawienia.js")
         page = body.decode("utf-8")
-        for reason in (ks.Reason.PAUSE, ks.Reason.BREAK, ks.Reason.HOURS):
+        for reason in (Reason.PAUSE, Reason.BREAK, Reason.HOURS):
             self.assertIn("s.reason === '%s'" % reason, page)
         self.assertIn("wstrzymana do", page)
 
@@ -193,7 +207,9 @@ class TestServer(unittest.TestCase):
         self.assertEqual(headers["X-From-Cache"], "1")
         self.assertEqual(audio, audio2)
         self.assertEqual(self.tts_calls, ["Hau hau"])
-        self.assertEqual(ks.monthly_usage().get("tts_azure"), 7)  # cached audio is not counted
+        self.assertEqual(
+            database.monthly_usage().get("tts_azure"), 7
+        )  # cached audio is not counted
 
     # --- chat ---
     def test_basic_chat(self):
@@ -206,7 +222,7 @@ class TestServer(unittest.TestCase):
         self.assertEqual(call["key"], "sk-test")
         self.assertIn("Ksenią", call["system"])
         self.assertEqual(call["messages"], [{"role": "user", "content": "Co to jest AI?"}])
-        u = ks.monthly_usage()
+        u = database.monthly_usage()
         self.assertEqual((u["claude_we"], u["claude_wy"]), (120, 30))
 
     def test_context_and_sessions(self):
@@ -219,36 +235,36 @@ class TestServer(unittest.TestCase):
         self.post_json("/api/new_conversation", {})
         self.post_json("/api/chat", {"tekst": "Trzecie"})
         self.assertEqual(len(self.claude.calls[2]["messages"]), 1)
-        with ks.db() as con:
+        with database.db() as con:
             self.assertEqual(
                 con.execute("SELECT COUNT(DISTINCT sesja_id) FROM wiadomosci").fetchone()[0], 2
             )
 
     def test_context_limited_to_n(self):
-        ks.SETTINGS["kontekst_wiadomosci"] = 4
+        settings.SETTINGS["kontekst_wiadomosci"] = 4
         for i in range(8):
             self.post_json("/api/chat", {"tekst": "Pytanie %d" % i})
         last = self.claude.calls[-1]["messages"]
         self.assertLessEqual(len(last), 13)  # at most 3×N messages + the current one
         self.assertGreaterEqual(len(last), 4)
-        ks.SETTINGS["kontekst_wiadomosci"] = 4
+        settings.SETTINGS["kontekst_wiadomosci"] = 4
         self.post_json("/api/chat", {"tekst": "Pytanie 8"})
         last = self.claude.calls[-1]["messages"]
         self.assertEqual(last[-1]["content"], "Pytanie 8")
 
     def test_context_start_jumps_instead_of_sliding(self):
         # with N=10 the context grows to 30, then jumps to the last 10 and grows again
-        starts = [ks.context_start(count, 10) for count in range(1, 80)]
+        starts = [conversation.context_start(count, 10) for count in range(1, 80)]
         self.assertEqual(starts[:30], [0] * 30)
         for count in range(1, 80):
-            s = ks.context_start(count, 10)
+            s = conversation.context_start(count, 10)
             self.assertGreaterEqual(count - s, 10 if count >= 10 else count)
             self.assertLessEqual(count - s, 30)
         # the start changes rarely (every 20 messages), so the conversation prefix hits the cache
         self.assertLessEqual(len(set(starts)), 4)
 
     def test_context_stable_prefix(self):
-        ks.SETTINGS["kontekst_wiadomosci"] = 4  # at most 12 messages in the context
+        settings.SETTINGS["kontekst_wiadomosci"] = 4  # at most 12 messages in the context
         for i in range(8):
             self.post_json("/api/chat", {"tekst": "Pytanie %d" % i})
         calls = self.claude.calls
@@ -282,12 +298,12 @@ class TestServer(unittest.TestCase):
 
     def test_new_session_after_gap(self):
         t = time.time()
-        ks.chat("Raz", now=t)
-        ks.chat("Dwa", now=t + 31 * 60)
+        conversation.chat("Raz", now=t)
+        conversation.chat("Dwa", now=t + 31 * 60)
         self.assertEqual(len(self.claude.calls[1]["messages"]), 1)
 
     def test_extra_parent_instructions(self):
-        ks.SETTINGS["dodatkowe_instrukcje"] = "Dziecko lubi dinozaury."
+        settings.SETTINGS["dodatkowe_instrukcje"] = "Dziecko lubi dinozaury."
         self.post_json("/api/chat", {"tekst": "Cześć"})
         self.assertIn("Dziecko lubi dinozaury.", self.claude.calls[0]["system"])
 
@@ -306,27 +322,27 @@ class TestServer(unittest.TestCase):
         ):
             self.post_json("/api/chat", {"tryb": mode})
             self.assertIn(name, self.claude.calls[-1]["messages"][-1]["content"])
-        self.assertIn("czytaj", ks.SYSTEM_PROMPT)
+        self.assertIn("czytaj", claude.SYSTEM_PROMPT)
 
     def test_initial_instructions(self):
-        file_path, original = ks.SETTINGS_FILE, ks.SETTINGS_FILE
+        file_path, original = paths.SETTINGS_FILE, paths.SETTINGS_FILE
         try:
-            ks.SETTINGS_FILE = file_path = os.path.join(ks.DATA_DIR, "ustawienia_test.json")
+            paths.SETTINGS_FILE = file_path = os.path.join(paths.DATA_DIR, "ustawienia_test.json")
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "", "pin_rodzica": "1234"}, f)
-            settings = ks.load_settings()  # existing installation with empty instructions
-            self.assertEqual(settings["dodatkowe_instrukcje"], ks.INITIAL_INSTRUCTIONS)
-            self.assertTrue(settings["instrukcje_startowe_wpisane"])
-            settings["dodatkowe_instrukcje"] = ""  # the parent cleared them on purpose
-            ks.save_settings(settings)
-            self.assertEqual(ks.load_settings()["dodatkowe_instrukcje"], "")
+            loaded = settings.load_settings()  # existing installation with empty instructions
+            self.assertEqual(loaded["dodatkowe_instrukcje"], settings.INITIAL_INSTRUCTIONS)
+            self.assertTrue(loaded["instrukcje_startowe_wpisane"])
+            loaded["dodatkowe_instrukcje"] = ""  # the parent cleared them on purpose
+            settings.save_settings(loaded)
+            self.assertEqual(settings.load_settings()["dodatkowe_instrukcje"], "")
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump({"dodatkowe_instrukcje": "Własne"}, f)
             self.assertEqual(
-                ks.load_settings()["dodatkowe_instrukcje"], "Własne"
+                settings.load_settings()["dodatkowe_instrukcje"], "Własne"
             )  # does not overwrite
         finally:
-            ks.SETTINGS_FILE = original
+            paths.SETTINGS_FILE = original
 
     def test_bones(self):
         self.claude.reply["kosteczka"] = True
@@ -342,19 +358,19 @@ class TestServer(unittest.TestCase):
         self.assertEqual(d["emocja"], "spokoj")
 
     def test_missing_key(self):
-        ks.SETTINGS["anthropic_klucz"] = ""
+        settings.SETTINGS["anthropic_klucz"] = ""
         code, d = self.post_json("/api/chat", {"tekst": "x"})
         self.assertEqual(code, 502)
         self.assertIn("klucza Anthropic", d["error"])
 
     def test_claude_error_keeps_question(self):
         def broken(*a):
-            raise ks.ChatError("Brak połączenia")
+            raise claude.ChatError("Brak połączenia")
 
-        ks.ask_claude = broken
+        claude.ask_claude = broken
         code, d = self.post_json("/api/chat", {"tekst": "Pierwsze pytanie"})
         self.assertEqual(code, 502)
-        ks.ask_claude = self.claude
+        claude.ask_claude = self.claude
         self.post_json("/api/chat", {"tekst": "Drugie pytanie"})
         messages = self.claude.calls[0]["messages"]
         self.assertEqual(len(messages), 1)
@@ -363,29 +379,29 @@ class TestServer(unittest.TestCase):
 
     # --- limits ---
     def test_hours(self):
-        ks.SETTINGS.update({"godzina_od": "07:00", "godzina_do": "20:00"})
+        settings.SETTINGS.update({"godzina_od": "07:00", "godzina_do": "20:00"})
         night = time.mktime(time.strptime("2026-12-04 22:30", "%Y-%m-%d %H:%M"))
-        d = ks.chat("Hej", now=night)
+        d = conversation.chat("Hej", now=night)
         self.assertFalse(d["ok"])
         self.assertEqual(d["availability"]["reason"], "godziny")
         self.assertIn("07:00", d["tekst"])
         self.assertEqual(self.claude.calls, [])
         day = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
-        self.assertTrue(ks.chat("Hej", now=day)["ok"])
+        self.assertTrue(conversation.chat("Hej", now=day)["ok"])
 
     def test_pause_until_tomorrow_ends_at_the_start_hour(self):
         now = time.mktime((2026, 6, 10, 15, 30, 0, 0, 0, -1))
         for start, expected in (("00:00", "00:00"), ("09:15", "09:15"), ("", "07:00")):
             with self.subTest(start=start):
-                ks.SETTINGS["godzina_od"] = start
-                until = ks.pause(now=now)
+                settings.SETTINGS["godzina_od"] = start
+                until = limits.pause(now=now)
                 self.assertEqual(
                     time.strftime("%Y-%m-%d %H:%M", time.localtime(until)),
                     "2026-06-11 " + expected,
                 )
 
     def test_daily_limit(self):
-        ks.SETTINGS["limit_dzienny"] = 2
+        settings.SETTINGS["limit_dzienny"] = 2
         self.assertTrue(self.post_json("/api/chat", {"tekst": "1"})[1]["ok"])
         self.assertTrue(self.post_json("/api/chat", {"tekst": "2"})[1]["ok"])
         code, d = self.post_json("/api/chat", {"tekst": "3"})
@@ -394,25 +410,25 @@ class TestServer(unittest.TestCase):
         self.assertEqual(len(self.claude.calls), 2)
 
     def test_play_time_and_break(self):
-        ks.SETTINGS.update({"zabawa_max_min": 30, "przerwa_min": 30})
+        settings.SETTINGS.update({"zabawa_max_min": 30, "przerwa_min": 30})
         t = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
         for minute in range(0, 30, 5):  # 25 minutes of play – still allowed
-            self.assertTrue(ks.check_availability(t + minute * 60, activity=True)["available"])
-        s = ks.check_availability(t + 30 * 60, activity=True)
+            self.assertTrue(limits.check_availability(t + minute * 60, activity=True)["available"])
+        s = limits.check_availability(t + 30 * 60, activity=True)
         self.assertFalse(s["available"])
         self.assertEqual(s["reason"], "przerwa")
         self.assertEqual(s["back_at"], "11:00")
-        self.assertFalse(ks.check_availability(t + 45 * 60)["available"])
-        self.assertTrue(ks.check_availability(t + 61 * 60, activity=True)["available"])
+        self.assertFalse(limits.check_availability(t + 45 * 60)["available"])
+        self.assertTrue(limits.check_availability(t + 61 * 60, activity=True)["available"])
 
     def test_natural_break_resets_play(self):
-        ks.SETTINGS.update({"zabawa_max_min": 30, "przerwa_min": 30})
+        settings.SETTINGS.update({"zabawa_max_min": 30, "przerwa_min": 30})
         t = time.time()
-        ks.check_availability(t, activity=True)
-        ks.check_availability(t + 20 * 60, activity=True)
+        limits.check_availability(t, activity=True)
+        limits.check_availability(t + 20 * 60, activity=True)
         # 40 minutes unused, then another 20 minutes – no forced break
-        self.assertTrue(ks.check_availability(t + 60 * 60, activity=True)["available"])
-        self.assertTrue(ks.check_availability(t + 80 * 60, activity=True)["available"])
+        self.assertTrue(limits.check_availability(t + 60 * 60, activity=True)["available"])
+        self.assertTrue(limits.check_availability(t + 80 * 60, activity=True)["available"])
 
     def test_presence(self):
         code, d = self.post_json("/api/presence", {})
@@ -436,15 +452,15 @@ class TestServer(unittest.TestCase):
         for path, data in requests:
             with (
                 self.subTest(path=path),
-                mock.patch.dict(ks.TABLET, {"ip": None, "time": 0}),
-                mock.patch.object(ks.Handler, "setup", setup_as_tablet),
-                mock.patch.object(ks, "lan_address", return_value="192.168.1.10"),
+                mock.patch.dict(limits.TABLET, {"ip": None, "time": 0}),
+                mock.patch.object(handler.Handler, "setup", setup_as_tablet),
+                mock.patch.object(network, "lan_address", return_value="192.168.1.10"),
             ):
                 before = time.time()
                 code, body, _ = self.post(path, data)
                 self.assertEqual(code, 200, body)
-                self.assertEqual(ks.TABLET["ip"], tablet_ip)
-                self.assertGreaterEqual(ks.TABLET["time"], before)
+                self.assertEqual(limits.TABLET["ip"], tablet_ip)
+                self.assertGreaterEqual(limits.TABLET["time"], before)
 
     # --- settings ---
     def test_settings_pin_and_masks(self):
@@ -453,14 +469,14 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.get("/api/settings", "zly-token")[0], 403)
         code, body, _ = self.get("/api/settings", tok)
         d = json.loads(body)
-        self.assertEqual(d["anthropic_klucz"], ks.MASK)
-        self.assertEqual(d["pin_rodzica"], ks.MASK)
+        self.assertEqual(d["anthropic_klucz"], settings.MASK)
+        self.assertEqual(d["pin_rodzica"], settings.MASK)
         self.assertNotIn(b"sk-test", body)
         code, d = self.post_json(
             "/api/settings",
             {
-                "anthropic_klucz": ks.MASK,
-                "pin_rodzica": ks.MASK,
+                "anthropic_klucz": settings.MASK,
+                "pin_rodzica": settings.MASK,
                 "limit_dzienny": "25",
                 "godzina_od": "08:30",
                 "model": "claude-sonnet-5-5",
@@ -468,10 +484,10 @@ class TestServer(unittest.TestCase):
             tok,
         )
         self.assertEqual(code, 200, d)
-        self.assertEqual(ks.SETTINGS["anthropic_klucz"], "sk-test")
-        self.assertEqual(ks.SETTINGS["pin_rodzica"], "1234")
-        self.assertEqual(ks.SETTINGS["limit_dzienny"], 25)
-        self.assertEqual(ks.SETTINGS["model"], "claude-sonnet-5-5")
+        self.assertEqual(settings.SETTINGS["anthropic_klucz"], "sk-test")
+        self.assertEqual(settings.SETTINGS["pin_rodzica"], "1234")
+        self.assertEqual(settings.SETTINGS["limit_dzienny"], 25)
+        self.assertEqual(settings.SETTINGS["model"], "claude-sonnet-5-5")
         self.assertEqual(self.post_json("/api/settings", {"godzina_do": "dwudziesta"}, tok)[0], 400)
         self.assertEqual(self.post_json("/api/settings", {"pin_rodzica": "12"}, tok)[0], 400)
         self.assertEqual(self.post_json("/api/settings", {"limit_dzienny": "5"})[0], 403)
@@ -494,7 +510,7 @@ class TestServer(unittest.TestCase):
             (s["glos"], s["wysokosc"], s["szybkosc"]), ("cloud:azure:pl-PL-ZofiaNeural", 1.6, 0.9)
         )
         self.assertEqual(self.post_json("/api/settings", {"glos_wysokosc": 9}, tok)[0], 200)
-        self.assertEqual(ks.SETTINGS["glos_wysokosc"], 2.0)  # clamped to the range
+        self.assertEqual(settings.SETTINGS["glos_wysokosc"], 2.0)  # clamped to the range
         self.assertEqual(self.post_json("/api/settings", {"glos_szybkosc": "szybko"}, tok)[0], 400)
         self.assertEqual(
             self.post_json("/api/settings", {"glos_tabletu": "x"})[0], 403
@@ -506,40 +522,40 @@ class TestServer(unittest.TestCase):
         code, d = self.post_json("/api/settings", {"anthropic_klucz": "1234"}, tok)
         self.assertEqual(code, 400)
         self.assertIn("sk-ant-", d["error"])
-        self.assertEqual(ks.SETTINGS["anthropic_klucz"], "sk-test")
+        self.assertEqual(settings.SETTINGS["anthropic_klucz"], "sk-test")
         # spaces and newlines picked up when copying disappear
         code, d = self.post_json(
             "/api/settings", {"anthropic_klucz": "  sk-ant-api03-abc\n def "}, tok
         )
         self.assertEqual(code, 200, d)
-        self.assertEqual(ks.SETTINGS["anthropic_klucz"], "sk-ant-api03-abcdef")
+        self.assertEqual(settings.SETTINGS["anthropic_klucz"], "sk-ant-api03-abcdef")
         # dots from the masked field do not replace the key
         self.post_json("/api/settings", {"anthropic_klucz": "•••••"}, tok)
-        self.assertEqual(ks.SETTINGS["anthropic_klucz"], "sk-ant-api03-abcdef")
+        self.assertEqual(settings.SETTINGS["anthropic_klucz"], "sk-ant-api03-abcdef")
         # key pasted after the mask dots – only the key itself is saved
         code, d = self.post_json(
-            "/api/settings", {"anthropic_klucz": ks.MASK + "sk-ant-api03-nowy"}, tok
+            "/api/settings", {"anthropic_klucz": settings.MASK + "sk-ant-api03-nowy"}, tok
         )
         self.assertEqual(code, 200, d)
-        self.assertEqual(ks.SETTINGS["anthropic_klucz"], "sk-ant-api03-nowy")
+        self.assertEqual(settings.SETTINGS["anthropic_klucz"], "sk-ant-api03-nowy")
 
     def test_check_key(self):
         tok = self.log_in()
         self.assertEqual(self.post_json("/api/check_key", {"key": "x"})[0], 403)
         code, d = self.post_json("/api/check_key", {"key": "zly"}, tok)
         self.assertEqual(code, 400)
-        original = ks.check_anthropic_key
-        ks.check_anthropic_key = lambda k, m: "OK %s %s" % (k, m)
+        original = claude.check_anthropic_key
+        claude.check_anthropic_key = lambda k, m: "OK %s %s" % (k, m)
         try:
             code, d = self.post_json(
-                "/api/check_key", {"key": ks.MASK, "model": "claude-haiku-5-5"}, tok
+                "/api/check_key", {"key": settings.MASK, "model": "claude-haiku-5-5"}, tok
             )
             self.assertEqual(d["message"], "OK sk-test claude-haiku-5-5")  # mask = the saved key
         finally:
-            ks.check_anthropic_key = original
+            claude.check_anthropic_key = original
 
     def test_first_pin(self):
-        ks.SETTINGS["pin_rodzica"] = ""
+        settings.SETTINGS["pin_rodzica"] = ""
         code, d = self.post_json("/api/login", {"pin": ""})
         self.assertTrue(d.get("set_pin"))
         self.assertEqual(self.post_json("/api/set_pin", {"pin": "abc"})[0], 400)
@@ -549,16 +565,16 @@ class TestServer(unittest.TestCase):
         self.assertEqual(
             self.post_json("/api/set_pin", {"pin": "1111"})[0], 403
         )  # not allowed a second time
-        self.assertEqual(ks.SETTINGS["pin_rodzica"], "2468")
+        self.assertEqual(settings.SETTINGS["pin_rodzica"], "2468")
 
     def test_lock_after_bad_pins(self):
-        ks.SETTINGS["pin_rodzica"] = "1234"
-        ks._pin_attempts.clear()
+        settings.SETTINGS["pin_rodzica"] = "1234"
+        auth._pin_attempts.clear()
         for _ in range(5):
             self.assertEqual(self.post_json("/api/login", {"pin": "0000"})[0], 403)
         code, d = self.post_json("/api/login", {"pin": "1234"})  # even the right PIN has to wait
         self.assertEqual(code, 429)
-        ks._pin_attempts.clear()
+        auth._pin_attempts.clear()
         self.assertEqual(self.post_json("/api/login", {"pin": "1234"})[0], 200)
 
     def test_logout(self):
@@ -592,24 +608,24 @@ class TestServer(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def test_stt_azure(self):
-        original = ks.azure_stt
+        original = voice.azure_stt
         recordings = []
-        ks.azure_stt = lambda wav: recordings.append(wav) or "Ile to siedem razy osiem?"
+        voice.azure_stt = lambda wav: recordings.append(wav) or "Ile to siedem razy osiem?"
         try:
             code, d = self._post_wav(self._wav(2))
             self.assertEqual(code, 200, d)
             self.assertEqual(d["tekst"], "Ile to siedem razy osiem?")
             self.assertEqual(len(recordings), 1)
-            self.assertEqual(ks.monthly_usage().get("stt_azure_s"), 2)
+            self.assertEqual(database.monthly_usage().get("stt_azure_s"), 2)
             code, d = self._post_wav(b"to nie jest wav, tylko tekst udajacy nagranie" * 3)
             self.assertEqual(code, 400)
             code, d = self._post_wav(b"")
             self.assertEqual(code, 400)
         finally:
-            ks.azure_stt = original
+            voice.azure_stt = original
 
     def test_stt_without_key(self):
-        ks.SETTINGS["azure_klucz"] = ""
+        settings.SETTINGS["azure_klucz"] = ""
         code, d = self._post_wav(self._wav(1))
         self.assertEqual(code, 502)
         self.assertIn("Azure", d["error"])
@@ -625,8 +641,8 @@ class TestServer(unittest.TestCase):
         self.assertEqual(
             self.post_json("/api/settings", {"stt": "azure", "zywa_rozmowa": False}, tok)[0], 200
         )
-        self.assertEqual(ks.SETTINGS["stt"], "azure")
-        self.assertFalse(ks.SETTINGS["zywa_rozmowa"])
+        self.assertEqual(settings.SETTINGS["stt"], "azure")
+        self.assertFalse(settings.SETTINGS["zywa_rozmowa"])
 
     # --- photos ---
     JPEG = b"\xff\xd8\xff\xe0" + b"udawany-jpeg" * 50 + b"\xff\xd9"
@@ -648,7 +664,7 @@ class TestServer(unittest.TestCase):
         entry = [message for message in json.loads(body) if message["rola"] == "dziecko"][0]
         self.assertEqual(entry["tryb"], "zdjecie")
         self.assertTrue(entry["zdjecie"].endswith(".jpg"))
-        self.assertTrue(os.path.isfile(os.path.join(ks.DATA_DIR, "zdjecia", entry["zdjecie"])))
+        self.assertTrue(os.path.isfile(os.path.join(paths.DATA_DIR, "zdjecia", entry["zdjecie"])))
         # image in the panel: token in the URL (an <img> tag sends no headers)
         code, jpg, headers = self.get("/api/photo?t=%s&file=%s" % (tok, entry["zdjecie"]))
         self.assertEqual((code, jpg, headers["Content-Type"]), (200, self.JPEG, "image/jpeg"))
@@ -690,7 +706,7 @@ class TestServer(unittest.TestCase):
             "../ustawienia.json",
             "..\\ksenia.db",
             "C:/Windows/win.ini",
-            "../../ksenia_server.py",
+            "../../start.py",
         ):
             self.assertEqual(
                 self.get("/api/photo?file=" + urllib.request.quote(bad_path), tok)[0], 404, bad_path
@@ -718,7 +734,7 @@ class TestServer(unittest.TestCase):
     def test_days_and_day_messages(self):
         tok = self.log_in()
         yesterday = time.time() - 86400
-        ks.chat("Wczorajsze", now=yesterday)
+        conversation.chat("Wczorajsze", now=yesterday)
         self.post_json("/api/chat", {"tekst": "Dzisiejsze"})
         code, body, _ = self.get("/api/days", tok)
         days = json.loads(body)
@@ -757,8 +773,10 @@ class TestServer(unittest.TestCase):
 
     def test_unblock_break(self):
         tok = self.log_in()
-        ks.set_state("zabawa", {"start": None, "ostatnio": None, "przerwa_do": time.time() + 600})
-        self.assertFalse(ks.check_availability()["available"])
+        database.set_state(
+            "zabawa", {"start": None, "ostatnio": None, "przerwa_do": time.time() + 600}
+        )
+        self.assertFalse(limits.check_availability()["available"])
         self.assertEqual(self.post_json("/api/unblock", {})[0], 403)
         code, d = self.post_json("/api/unblock", {}, tok)
         self.assertTrue(d["availability"]["available"])

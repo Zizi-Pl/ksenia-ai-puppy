@@ -70,7 +70,7 @@ def main():
     ]
     if sys.platform == "win32":
         cmd += ["--hidden-import", "pystray._win32"]
-    run(*cmd, "ksenia_server.py")
+    run(*cmd, "start.py")
 
     out = os.path.join(ROOT, "Ksenia")
     os.makedirs(out, exist_ok=True)

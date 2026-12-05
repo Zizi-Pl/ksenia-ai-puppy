@@ -44,4 +44,4 @@ ignore = [
 python_version = "3.13"
 ignore_missing_imports = true
 check_untyped_defs = false
-files = ["ksenia_server.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py"]
+files = ["ksenia", "start.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py"]

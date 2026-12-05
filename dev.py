@@ -43,7 +43,7 @@ def biome(*args):
 # are appended to the last one.
 TASKS = {
     "test": [["-m", "unittest", "discover", "-s", "tests"]],
-    "run": [["ksenia_server.py"]],
+    "run": [["start.py"]],
     "demo": [["tests/demo.py"]],
     "check": [
         ["-m", "ruff", "check", "."],
