@@ -1,7 +1,8 @@
 """Generated pages: conversation export, tablet address and QR code, connection page."""
 
 from constants import Format, Mime, Mode, Role
-from ksenia import claude, conversation, network, reports, settings
+from ksenia import claude, conversation, network, reports
+from ksenia.context import AppContext
 from utils import format_time
 
 
@@ -41,13 +42,13 @@ CERT_INSTALL_PATH = "/instaluj-certyfikat"
 CONNECT_PATH = "/polacz"
 
 
-def export_html(date_from=None, date_to=None):
+def export_html(ctx: AppContext, date_from=None, date_to=None):
     """A single HTML file with conversations and photos (photos embedded), to open in a browser."""
     import base64
     from html import escape as h
 
     messages = reports.parent_messages(
-        limit=reports.MAX_MESSAGES, date_from=date_from, date_to=date_to
+        ctx, limit=reports.MAX_MESSAGES, date_from=date_from, date_to=date_to
     )
     parts = [
         _html_head("Ksenia – rozmowy", EXPORT_STYLE),
@@ -88,7 +89,7 @@ def export_html(date_from=None, date_to=None):
             h(text),
         )
         if message["zdjecie"]:
-            p = conversation.photo_path(message["zdjecie"])
+            p = conversation.photo_path(ctx, message["zdjecie"])
             if p:
                 with open(p, "rb") as f:
                     block += "<img alt='zdjęcie' src='data:%s;base64,%s'>" % (
@@ -102,13 +103,13 @@ def export_html(date_from=None, date_to=None):
     return "".join(parts)
 
 
-def ksenia_urls():
+def ksenia_urls(ctx: AppContext):
     """Addresses for the tablet: (Ksenia page, certificate page)."""
     ip = network.lan_address()
-    port = settings.http_port()
-    if network.CERT.get("port"):
+    port = ctx.settings.http_port
+    if ctx.connection.https_port:
         return (
-            "https://%s:%d/" % (ip, network.CERT["port"]),
+            "https://%s:%d/" % (ip, ctx.connection.https_port),
             "http://%s:%d%s" % (ip, port, CERT_INSTALL_PATH),
         )
     return "http://%s:%d/" % (ip, port), None
@@ -130,17 +131,17 @@ def qr_svg(text):
     return svg[svg.find("<svg") :]
 
 
-def connect_html():
+def connect_html(ctx: AppContext):
     """Page with QR codes: the tablet scans one with its camera and opens Ksenia (or the certificate page) at once."""
     from html import escape as h
 
-    ksenia, cert = ksenia_urls()
+    ksenia, cert = ksenia_urls(ctx)
     warning = ""
     if not cert:
         warning = (
             "<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
             "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
-            % (" – " + h(network.HTTPS_ERROR["text"]) if network.HTTPS_ERROR["text"] else "")
+            % (" – " + h(ctx.connection.https_error) if ctx.connection.https_error else "")
         )
     cards = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
     cards.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))

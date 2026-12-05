@@ -14,14 +14,12 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from http.server import ThreadingHTTPServer  # noqa: E402
-
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 from cryptography import x509  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 
 import certificates  # noqa: E402
-from ksenia import app, handler, network, settings  # noqa: E402
+from ksenia import app, handler  # noqa: E402
 
 handler.Handler.log_message = lambda *a: None
 
@@ -158,8 +156,9 @@ class TestHttpAndHttpsServers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.mkdtemp(prefix="ksenia_cert_")
-        cls.https = app.start_https(0, directory=cls.directory)
-        cls.http = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
+        cls.ctx = isolation.new_context()
+        cls.https = app.start_https(cls.ctx, 0, directory=cls.directory)
+        cls.http = app.HttpServer(("127.0.0.1", 0), handler.Handler, cls.ctx)
         for s in (cls.https, cls.http):
             threading.Thread(target=s.serve_forever, daemon=True).start()
         cls.https_port_number = cls.https.server_address[1]
@@ -170,7 +169,6 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         for s in (cls.https, cls.http):
             s.shutdown()
             s.server_close()
-        network.CERT.clear()  # do not affect other tests
         shutil.rmtree(cls.directory, ignore_errors=True)
 
     def _http(self, path):
@@ -228,8 +226,8 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         self.assertEqual(code, 200)
 
     def test_http_allowed_for_family_link_tablets(self):
-        settings.SETTINGS["pin_rodzica"] = "1234"
-        settings.SETTINGS["http_dla_tabletu"] = True
+        self.ctx.settings.values["pin_rodzica"] = "1234"
+        self.ctx.settings.values["http_dla_tabletu"] = True
         try:
             code, body, location, _ = self._http("/")  # child's screen without redirect
             self.assertEqual((code, location), (200, None))
@@ -242,10 +240,10 @@ class TestHttpAndHttpsServers(unittest.TestCase):
             self.assertEqual(self._http("/api/conversations")[0], 403)
             info = json.loads(self._http("/api/certificate")[1])
             self.assertTrue(info["tablet_http"])
-            self.assertEqual(info["http_url"], "http://127.0.0.1:%d" % settings.http_port())
+            self.assertEqual(info["http_url"], "http://127.0.0.1:%d" % self.ctx.settings.http_port)
         finally:
-            settings.SETTINGS.pop("pin_rodzica", None)
-            settings.SETTINGS["http_dla_tabletu"] = False
+            self.ctx.settings.values.pop("pin_rodzica", None)
+            self.ctx.settings.values["http_dla_tabletu"] = False
 
     def _http_post(self, path, body):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -256,7 +254,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         return result
 
     def test_http_refuses_api(self):
-        settings.SETTINGS["pin_rodzica"] = "1234"
+        self.ctx.settings.values["pin_rodzica"] = "1234"
         try:
             code, body = self._http_post(
                 "/api/login", {"pin": "1234"}
@@ -271,10 +269,10 @@ class TestHttpAndHttpsServers(unittest.TestCase):
                 self.assertEqual((code, location), (403, None), path)
             self.assertEqual(self._http_post("/api/chat", {"tekst": "cześć"})[0], 403)
         finally:
-            settings.SETTINGS.pop("pin_rodzica", None)
+            self.ctx.settings.values.pop("pin_rodzica", None)
 
     def test_https_login_works(self):
-        settings.SETTINGS["pin_rodzica"] = "1234"
+        self.ctx.settings.values["pin_rodzica"] = "1234"
         try:
             ctx = ssl.create_default_context(cafile=os.path.join(self.directory, "ca.crt"))
             c = http.client.HTTPSConnection(
@@ -291,7 +289,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
             r.read()
             c.close()
         finally:
-            settings.SETTINGS.pop("pin_rodzica", None)
+            self.ctx.settings.values.pop("pin_rodzica", None)
 
     def test_fallback_https_port(self):
         import socket
@@ -300,10 +298,11 @@ class TestHttpAndHttpsServers(unittest.TestCase):
         busy.bind(("0.0.0.0", 0))
         busy.listen(1)
         port = busy.getsockname()[1]
-        saved = dict(network.CERT)
+        saved = dict(self.ctx.connection.cert)
+        saved_port = saved.get("port")
         try:
             srv = app.start_https(
-                port, directory=self.directory
+                self.ctx, port, directory=self.directory
             )  # port taken → server on a fallback one
             try:
                 self.assertNotEqual(srv.server_address[1], port)
@@ -312,8 +311,7 @@ class TestHttpAndHttpsServers(unittest.TestCase):
                 srv.server_close()
         finally:
             busy.close()
-            network.CERT.clear()
-            network.CERT.update(saved)
+            self.ctx.connection.set_cert(saved, saved_port)
 
     def test_certificate_info(self):
         import json

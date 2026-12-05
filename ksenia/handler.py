@@ -3,12 +3,12 @@
 import json
 import os
 import sys
-import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 from constants import Format, Mime
-from ksenia import VERSION, auth, limits, network, paths, routes, settings
+from ksenia import VERSION, network, paths, routes
+from ksenia.context import AppContext
 from utils import format_time
 
 CONTENT_TYPES = {
@@ -28,6 +28,11 @@ class Handler(BaseHTTPRequestHandler):
     """HTTP plumbing: helpers, access checks and dispatch through the route table (routes.py)."""
 
     server_version = "Ksenia/" + VERSION
+
+    @property
+    def ctx(self) -> AppContext:
+        """The app this server belongs to (every server sets `ctx`, see app.HttpServer)."""
+        return self.server.ctx  # type: ignore[attr-defined]
 
     def log_message(self, fmt, *args):  # quieter log – API only, without URL parameters (tokens)
         if args and isinstance(args[0], str) and routes.API_PREFIX in args[0]:
@@ -89,20 +94,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _parent(self, q=None, data=None):
         """True if the request has a valid parent token. Otherwise sends 403 and returns False."""
-        if auth.token_valid(self._token(q, data)):
+        if self.ctx.auth.token_valid(self._token(q, data)):
             return True
         self._error(
             403,
             "Zaloguj się PIN-em rodzica.",
             login=True,
-            set_pin=not settings.current().parent_pin,
+            set_pin=not self.ctx.settings.parent_pin,
         )
         return False
 
     def _remember_tablet(self):
         ip = self.client_address[0]
         if not ip.startswith(network.LOOPBACK_PREFIX) and ip != network.lan_address():
-            limits.TABLET.update(ip=ip, time=time.time())
+            self.ctx.tablet.seen(ip)
 
     def _host(self):
         host = (self.headers.get("Host") or "").strip()
@@ -111,34 +116,35 @@ class Handler(BaseHTTPRequestHandler):
         return host.rsplit(":", 1)[0] if host else network.lan_address()
 
     def _https_url(self):
-        port = network.CERT.get("port")
+        port = self.ctx.connection.https_port
         return "https://%s%s" % (
             self._host(),
             "" if port in (None, network.DEFAULT_HTTPS_PORT) else ":%d" % port,
         )
 
     def _cert_info(self):
-        if not network.CERT:
+        connection = self.ctx.connection
+        if not connection.https_running:
             return {"https": False}
         return {
             "https": True,
             "secure_connection": bool(getattr(self.server, "secure", False)),
             "https_url": self._https_url() + "/",
-            "tablet_http": settings.current().http_for_tablet,
-            "http_url": "http://%s:%d" % (self._host(), settings.http_port()),
-            "fingerprint": network.CERT.get("fingerprint"),
-            "valid_until": network.CERT.get("ca_valid_until"),
-            "addresses": network.CERT.get("ips"),
-            "names": network.CERT.get("hosts"),
+            "tablet_http": self.ctx.settings.http_for_tablet,
+            "http_url": "http://%s:%d" % (self._host(), self.ctx.settings.http_port),
+            "fingerprint": connection.cert.get("fingerprint"),
+            "valid_until": connection.cert.get("ca_valid_until"),
+            "addresses": connection.cert.get("ips"),
+            "names": connection.cert.get("hosts"),
         }
 
     def _plain_http_with_https(self, path=None):
         """True for a request on the plain http port while https is running. Unless the parent allowed plain
         http for tablets (Family Link tablets cannot install the certificate): then only the https-only
         paths (parent routes, PIN login, the parent panel) count. `path` is the request path."""
-        if not (network.CERT and not getattr(self.server, "secure", False)):
+        if not (self.ctx.connection.https_running and not getattr(self.server, "secure", False)):
             return False
-        if settings.current().http_for_tablet and path is not None:
+        if self.ctx.settings.http_for_tablet and path is not None:
             return routes.https_only(path)
         return True
 

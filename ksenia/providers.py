@@ -67,9 +67,8 @@ def _value(values, key):
     return values.get(key) or settings.DEFAULTS[key]
 
 
-def provider_for(values=None) -> ChatProvider:
-    """The provider chosen in the settings (`values`: a settings dictionary, default the current settings)."""
-    values = settings.SETTINGS if values is None else values
+def provider_for(values) -> ChatProvider:
+    """The provider chosen in `values`, a settings dictionary (AppContext.provider passes the live one)."""
     choice = values.get("dostawca_ai")
     if choice == AiProvider.LM_STUDIO:
         return openai_compat.LMStudioProvider(

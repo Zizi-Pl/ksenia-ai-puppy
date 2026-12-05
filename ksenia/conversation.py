@@ -6,12 +6,13 @@ import time
 from typing import Any, NamedTuple
 
 from constants import Format, Mime, Mode, Role, StateKey, Time
-from ksenia import VERSION, claude, database, limits, paths, providers, settings
+from ksenia import VERSION, claude, database, limits, settings
+from ksenia.context import AppContext
 from utils import format_time
 
 
-def current_session(tx, now, new=False):
-    idle_limit = int(settings.setting("nowa_rozmowa_po_min")) * Time.SECONDS_PER_MINUTE
+def current_session(ctx: AppContext, tx, now, new=False):
+    idle_limit = int(ctx.settings.setting("nowa_rozmowa_po_min")) * Time.SECONDS_PER_MINUTE
     return tx.current_session(now, idle_limit, new)
 
 
@@ -30,9 +31,9 @@ def context_start(count, n):
     return ((count - n) // step) * step
 
 
-def build_context(tx, session_id):
+def build_context(ctx: AppContext, tx, session_id):
     """Session messages for Claude (from a stable start, see context_start), photos as a description."""
-    n = max(claude.MIN_CONTEXT, int(settings.setting("kontekst_wiadomosci")))
+    n = max(claude.MIN_CONTEXT, int(ctx.settings.setting("kontekst_wiadomosci")))
     rows = tx.session_messages(session_id)
     rows = rows[context_start(len(rows), n) :]
     result: list[dict[str, Any]] = []
@@ -52,8 +53,8 @@ def build_context(tx, session_id):
     return result
 
 
-def bone_count():
-    return database.get_state(StateKey.BONES, 0)
+def bone_count(ctx: AppContext):
+    return ctx.database.get_state(StateKey.BONES, 0)
 
 
 def _date_of(stamp):
@@ -66,9 +67,9 @@ def _time_of(stamp):
     return stamp[11:16]
 
 
-def chat_configured():
+def chat_configured(ctx: AppContext):
     """Whether the chosen AI can answer (Claude/OpenAI need a key, LM Studio does not)."""
-    return providers.provider_for().is_configured()
+    return ctx.provider().is_configured()
 
 
 class Message(NamedTuple):
@@ -79,9 +80,9 @@ class Message(NamedTuple):
     text: str
 
 
-def check_allowed(now):
+def check_allowed(ctx: AppContext, now):
     """None when chatting is allowed now, else the reply dictionary for the tablet."""
-    availability = limits.check_availability(now, activity=True)
+    availability = limits.check_availability(ctx, now, activity=True)
     if availability["available"]:
         return None
     return {
@@ -156,9 +157,9 @@ def store_question(tx, session, message, photo_file, now):
     tx.touch_session(session, now)
 
 
-def store_reply(session, day, mode, parsed, result, model):
+def store_reply(ctx: AppContext, session, day, mode, parsed, result, model):
     """Saves Ksenia's answer with its token counts."""
-    with database.current().transaction() as tx:
+    with ctx.database.transaction() as tx:
         tx.add_message(
             database.NewMessage(
                 session_id=session,
@@ -178,46 +179,48 @@ def store_reply(session, day, mode, parsed, result, model):
         tx.touch_session(session, time.time())
 
 
-def record_usage(provider, result, now):
+def record_usage(ctx: AppContext, provider, result, now):
     """Adds the call's tokens to the usage counters the provider uses."""
     keys = provider.usage_keys
-    database.add_usage(keys.tokens_in, result.tokens_in, now)
-    database.add_usage(keys.tokens_out, result.tokens_out, now)
+    ctx.database.usage_add(keys.tokens_in, result.tokens_in, now)
+    ctx.database.usage_add(keys.tokens_out, result.tokens_out, now)
     if keys.cache_read:
-        database.add_usage(keys.cache_read, result.cache_read, now)
+        ctx.database.usage_add(keys.cache_read, result.cache_read, now)
     if keys.cache_write:
-        database.add_usage(keys.cache_write, result.cache_write, now)
+        ctx.database.usage_add(keys.cache_write, result.cache_write, now)
 
 
-def award_bone(bone):
+def award_bone(ctx: AppContext, bone):
     """Counts a new bone when Ksenia gave one. Returns the total."""
     if bone:
-        return database.current().increment_state(StateKey.BONES)  # atomic
-    return bone_count()
+        return ctx.database.increment_state(StateKey.BONES)  # atomic
+    return bone_count(ctx)
 
 
-def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
+def chat(
+    ctx: AppContext, text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None
+):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
-    provider = providers.provider_for()
+    provider = ctx.provider()
     if not provider.is_configured():
         raise claude.ChatError(provider.missing_message)
-    unavailable = check_allowed(now)
+    unavailable = check_allowed(ctx, now)
     if unavailable:
         return unavailable
     message = prepare_message(text, mode, photo_b64)
 
     day = _date_of(format_time(Format.DATE_TIME, now))
-    with database.current().transaction() as tx:
-        session = current_session(tx, now, new)
-        messages = merge_user_message(build_context(tx, session), message, photo_b64)
+    with ctx.database.transaction() as tx:
+        session = current_session(ctx, tx, now, new)
+        messages = merge_user_message(build_context(ctx, tx, session), message, photo_b64)
         store_question(tx, session, message, photo_file, now)
 
-    result = provider.ask(claude.system_prompt(), messages)
+    result = provider.ask(claude.system_prompt(ctx.settings.get("dodatkowe_instrukcje")), messages)
     parsed = claude.parse_reply(result.reply)
-    store_reply(session, day, message.mode, parsed, result, provider.model_label(result.model))
-    record_usage(provider, result, now)
-    bones = award_bone(parsed.kosteczka)
+    store_reply(ctx, session, day, message.mode, parsed, result, provider.model_label(result.model))
+    record_usage(ctx, provider, result, now)
+    bones = award_bone(ctx, parsed.kosteczka)
     return {
         "ok": True,
         **claude.ksenia_reply(
@@ -225,7 +228,7 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         ),
         "kosteczki": bones,
         "sesja": session,
-        "availability": limits.check_availability(),
+        "availability": limits.check_availability(ctx),
     }
 
 
@@ -233,7 +236,7 @@ MAX_PHOTO = 4_000_000
 JPEG_HEADER = b"\xff\xd8\xff"
 
 
-def save_photo(b64, now=None):
+def save_photo(ctx: AppContext, b64, now=None):
     """Checks and saves a JPEG photo from the tablet. Returns (clean_base64, relative_path)."""
     import base64
     import binascii
@@ -256,56 +259,49 @@ def save_photo(b64, now=None):
         format_time(Format.FILENAME_TIME, when),
         hashlib.sha256(data).hexdigest()[:8],
     )
-    os.makedirs(os.path.join(paths.current().photos_dir, day), exist_ok=True)
-    with open(os.path.join(paths.current().photos_dir, day, name), "wb") as f:
+    os.makedirs(os.path.join(ctx.paths.photos_dir, day), exist_ok=True)
+    with open(os.path.join(ctx.paths.photos_dir, day, name), "wb") as f:
         f.write(data)
     return base64.b64encode(data).decode("ascii"), day + "/" + name
 
 
-def photo_path(relative):
+def photo_path(ctx: AppContext, relative):
     """Safe path to a photo in dane/zdjecia (without leaving the folder)."""
-    p = os.path.realpath(os.path.join(paths.current().photos_dir, str(relative or "")))
-    base = os.path.realpath(paths.current().photos_dir)
+    p = os.path.realpath(os.path.join(ctx.paths.photos_dir, str(relative or "")))
+    base = os.path.realpath(ctx.paths.photos_dir)
     if not p.startswith(base + os.sep) or not p.lower().endswith(".jpg") or not os.path.isfile(p):
         return None
     return p
 
 
-LAST_ERROR = {
-    "time": None,
-    "text": "",
-}  # for the parent: the real reason behind „coś mi nie wyszło”
-
-
-def record_error(text):
-    LAST_ERROR.update(time=format_time(Format.DATE_TIME), text=text)
+def record_error(ctx: AppContext, text):
+    ctx.last_error.update(time=format_time(Format.DATE_TIME), text=text)
     print("%s  Błąd rozmowy: %s" % (format_time(Format.HOUR_MINUTE_SECOND), text))
 
 
-def end_sessions():
-    database.current().close_sessions()
+def end_sessions(ctx: AppContext):
+    ctx.database.close_sessions()
 
 
-def tablet_status():
-    s = limits.check_availability()
+def tablet_status(ctx: AppContext):
+    values = ctx.settings.values
+    s = limits.check_availability(ctx)
     s.update(
         {
             "version": VERSION,
-            "chat": chat_configured(),
-            "cloud_voices": bool(
-                settings.SETTINGS["azure_klucz"] or settings.SETTINGS["elevenlabs_klucz"]
-            ),
-            "pin": bool(settings.SETTINGS.get("pin_rodzica")),
-            "zagadywanie": bool(settings.SETTINGS.get("zagadywanie")),
-            "stt": settings.setting("stt"),
-            "stt_azure": bool(settings.SETTINGS["azure_klucz"]),
-            "zywa_rozmowa": bool(settings.SETTINGS.get("zywa_rozmowa")),
-            "glos": settings.SETTINGS.get("glos_tabletu") or "",
-            "wysokosc": settings.SETTINGS.get("glos_wysokosc", settings.DEFAULTS["glos_wysokosc"]),
-            "szybkosc": settings.SETTINGS.get("glos_szybkosc", settings.DEFAULTS["glos_szybkosc"]),
-            "kosteczki": bone_count(),
-            "messages_today": limits.messages_today(),
-            "limit_dzienny": settings.int_setting("limit_dzienny"),
+            "chat": chat_configured(ctx),
+            "cloud_voices": bool(values["azure_klucz"] or values["elevenlabs_klucz"]),
+            "pin": bool(values.get("pin_rodzica")),
+            "zagadywanie": bool(values.get("zagadywanie")),
+            "stt": ctx.settings.setting("stt"),
+            "stt_azure": bool(values["azure_klucz"]),
+            "zywa_rozmowa": bool(values.get("zywa_rozmowa")),
+            "glos": values.get("glos_tabletu") or "",
+            "wysokosc": values.get("glos_wysokosc", settings.DEFAULTS["glos_wysokosc"]),
+            "szybkosc": values.get("glos_szybkosc", settings.DEFAULTS["glos_szybkosc"]),
+            "kosteczki": bone_count(ctx),
+            "messages_today": limits.messages_today(ctx),
+            "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
         }
     )
     return s

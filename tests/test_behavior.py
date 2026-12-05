@@ -15,21 +15,17 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from http.server import ThreadingHTTPServer  # noqa: E402
-
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import utils  # noqa: E402
 from ksenia import (  # noqa: E402
-    auth,
+    app,
     claude,
     conversation,
-    database,
     handler,
     limits,
     network,
     pages,
-    paths,
     reports,
     settings,
     voice,
@@ -39,17 +35,17 @@ from ksenia.claude import ChatResult  # noqa: E402
 handler.Handler.log_message = lambda *a: None
 
 
-def use_test_settings(**changes):
-    settings.SETTINGS.clear()
-    settings.SETTINGS.update(dict(settings.DEFAULTS))
-    settings.SETTINGS.update(
+def use_test_settings(ctx, **changes):
+    ctx.settings.values.clear()
+    ctx.settings.values.update(dict(settings.DEFAULTS))
+    ctx.settings.values.update(
         {"anthropic_klucz": "sk-test", "godzina_od": "00:00", "godzina_do": "00:00"}
     )
-    settings.SETTINGS.update(changes)
+    ctx.settings.values.update(changes)
 
 
-def clear_database():
-    with database.db() as con:
+def clear_database(ctx):
+    with ctx.database.connect() as con:
         for t in ("wiadomosci", "sesje", "zuzycie", "stan", "historia"):
             con.execute("DELETE FROM " + t)
 
@@ -57,7 +53,8 @@ def clear_database():
 class TestSavingSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
+        cls.ctx = isolation.new_context()
+        cls.srv = app.HttpServer(("127.0.0.1", 0), handler.Handler, cls.ctx)
         cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -67,8 +64,8 @@ class TestSavingSettings(unittest.TestCase):
         cls.srv.server_close()
 
     def setUp(self):
-        use_test_settings(pin_rodzica="1234", azure_klucz="az-stary")
-        self.token = auth.new_token()
+        use_test_settings(self.ctx, pin_rodzica="1234", azure_klucz="az-stary")
+        self.token = self.ctx.auth.new_token()
 
     def save(self, data):
         req = urllib.request.Request(
@@ -105,7 +102,7 @@ class TestSavingSettings(unittest.TestCase):
             }
         )
         self.assertEqual((code, d), (200, {"ok": True}))
-        saved = settings.SETTINGS
+        saved = self.ctx.settings.values
         self.assertEqual(saved["azure_glosy"], ["a", "b"])
         self.assertEqual(
             (
@@ -124,14 +121,14 @@ class TestSavingSettings(unittest.TestCase):
         self.assertEqual((saved["glos_wysokosc"], saved["glos_szybkosc"]), (0.5, 1.23))
         self.assertEqual((saved["azure_klucz"], saved["elevenlabs_klucz"]), ("abc", "xyz"))
         self.assertNotIn("nieznane", saved)
-        with open(paths.current().settings_file, encoding="utf-8") as f:
+        with open(self.ctx.paths.settings_file, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["azure_klucz"], "abc")
-        self.assertFalse(os.path.exists(paths.current().settings_file + ".tmp"))
+        self.assertFalse(os.path.exists(self.ctx.paths.settings_file + ".tmp"))
 
     def test_voice_list_and_mask(self):
         self.save({"azure_glosy": ["x ", "", 5 * "y"], "azure_klucz": settings.MASK})
-        self.assertEqual(settings.SETTINGS["azure_glosy"], ["x", "yyyyy"])
-        self.assertEqual(settings.SETTINGS["azure_klucz"], "az-stary")
+        self.assertEqual(self.ctx.settings.values["azure_glosy"], ["x", "yyyyy"])
+        self.assertEqual(self.ctx.settings.values["azure_klucz"], "az-stary")
 
     def test_error_messages(self):
         for data, message in (
@@ -149,7 +146,7 @@ class TestSavingSettings(unittest.TestCase):
             self.assertEqual(self.save(data), (400, {"error": message}), data)
 
     def test_error_order_and_no_partial_save(self):
-        before = dict(settings.SETTINGS)
+        before = dict(self.ctx.settings.values)
         # the PIN is checked first, then the fields in DEFAULTS order
         self.assertEqual(
             self.save({"port": "x", "pin_rodzica": "1"})[1]["error"], "PIN to od 4 do 8 cyfr."
@@ -162,12 +159,13 @@ class TestSavingSettings(unittest.TestCase):
             self.save({"stt": "x", "godzina_od": "x", "model": "m"})[1]["error"],
             "Godzinę wpisz jako GG:MM, np. 07:00.",
         )
-        self.assertEqual(settings.SETTINGS, before)
+        self.assertEqual(self.ctx.settings.values, before)
 
 
 class TestVoiceServices(unittest.TestCase):
     def setUp(self):
-        use_test_settings(azure_klucz="az", elevenlabs_klucz="el")
+        self.ctx = isolation.new_context()
+        use_test_settings(self.ctx, azure_klucz="az", elevenlabs_klucz="el")
         self.requests_made = []
         self.reply = b"mp3"
 
@@ -177,7 +175,9 @@ class TestVoiceServices(unittest.TestCase):
 
     def test_azure_tts(self):
         with mock.patch.object(voice, "_http", self._http):
-            self.assertEqual(voice.azure_tts("a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3")
+            self.assertEqual(
+                voice.azure_tts(self.ctx, "a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3"
+            )
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url, "https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1"
@@ -200,7 +200,7 @@ class TestVoiceServices(unittest.TestCase):
 
     def test_eleven_tts(self):
         with mock.patch.object(voice, "_http", self._http):
-            voice.eleven_tts("Hau", "glos1", 1.0, 1.0)
+            voice.eleven_tts(self.ctx, "Hau", "glos1", 1.0, 1.0)
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url,
@@ -218,12 +218,12 @@ class TestVoiceServices(unittest.TestCase):
     def test_azure_stt(self):
         self.reply = b'{"RecognitionStatus": "Success", "DisplayText": " Hej "}'
         with mock.patch.object(voice, "_http", self._http):
-            self.assertEqual(voice.azure_stt(b"wav"), "Hej")
+            self.assertEqual(voice.azure_stt(self.ctx, b"wav"), "Hej")
             self.reply = b'{"RecognitionStatus": "NoMatch"}'
-            self.assertEqual(voice.azure_stt(b"wav"), "")
+            self.assertEqual(voice.azure_stt(self.ctx, b"wav"), "")
             self.reply = b""
             with self.assertRaisesRegex(voice.VoiceError, r"Azure nie rozpoznał mowy \(None\)\."):
-                voice.azure_stt(b"wav")
+                voice.azure_stt(self.ctx, b"wav")
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url,
@@ -241,12 +241,18 @@ class TestVoiceServices(unittest.TestCase):
         )
 
     def test_missing_keys(self):
-        settings.SETTINGS.update(azure_klucz="", elevenlabs_klucz="")
+        self.ctx.settings.values.update(azure_klucz="", elevenlabs_klucz="")
         for call, message in (
-            (lambda: voice.azure_tts("a", "g", 1, 1), "Brak klucza Azure w ustawieniach."),
-            (lambda: voice.eleven_tts("a", "g", 1, 1), "Brak klucza ElevenLabs w ustawieniach."),
             (
-                lambda: voice.azure_stt(b""),
+                lambda: voice.azure_tts(self.ctx, "a", "g", 1, 1),
+                "Brak klucza Azure w ustawieniach.",
+            ),
+            (
+                lambda: voice.eleven_tts(self.ctx, "a", "g", 1, 1),
+                "Brak klucza ElevenLabs w ustawieniach.",
+            ),
+            (
+                lambda: voice.azure_stt(self.ctx, b""),
                 "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.",
             ),
         ):
@@ -255,44 +261,45 @@ class TestVoiceServices(unittest.TestCase):
             self.assertEqual(str(caught.exception), message)
 
     def test_voice_list(self):
-        settings.SETTINGS["azure_glosy"] = ["pl-PL-ZofiaNeural"]
+        self.ctx.settings.values["azure_glosy"] = ["pl-PL-ZofiaNeural"]
         self.reply = b'{"voices": [{"voice_id": "v1", "name": "Ala"}]}'
-        voice._eleven_cache["time"] = 0
+        self.ctx.voice_cache.expire()
         try:
             with mock.patch.object(voice, "_http", self._http):
                 self.assertEqual(
-                    voice.list_voices(),
+                    voice.list_voices(self.ctx),
                     [
                         {"id": "azure:pl-PL-ZofiaNeural", "name": "Zofia (Azure)", "pitch": True},
                         {"id": "eleven:v1", "name": "Ala (ElevenLabs)", "pitch": False},
                     ],
                 )
-                voice.list_voices()
+                voice.list_voices(self.ctx)
         finally:
-            voice._eleven_cache.update(time=0, voices=[])
+            self.ctx.voice_cache.expire()
         self.assertEqual(len(self.requests_made), 1)  # the second list comes from the cache
         req, timeout = self.requests_made[0]
         self.assertEqual((req.full_url, timeout), ("https://api.elevenlabs.io/v1/voices", 15))
         self.assertEqual(dict(req.header_items()), {"Xi-api-key": "el"})
 
     def test_eleven_ignores_pitch(self):
-        clear_database()
+        clear_database(self.ctx)
         calls = []
         with mock.patch.dict(voice.PROVIDERS, {"eleven": lambda *a: calls.append(a) or b"x"}):
             text = "Wspólny cache %f" % time.time()
-            self.assertEqual(voice.synthesize(text, "eleven:v", 1.5, 0.7), (b"x", False))
-            self.assertEqual(voice.synthesize(text, "eleven:v", 1.0, 1.0), (b"x", True))
-        self.assertEqual(calls, [(text, "v", 1.0, 1.0)])
-        self.assertEqual(database.monthly_usage()["tts_eleven"], len(text))
+            self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.5, 0.7), (b"x", False))
+            self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.0, 1.0), (b"x", True))
+        self.assertEqual(calls, [(self.ctx, text, "v", 1.0, 1.0)])
+        self.assertEqual(self.ctx.database.usage_of_month()["tts_eleven"], len(text))
         self.assertEqual(
-            [f for f in os.listdir(paths.current().cache_dir) if f.endswith(".tmp")], []
+            [f for f in os.listdir(self.ctx.paths.cache_dir) if f.endswith(".tmp")], []
         )
 
 
 class TestAppTexts(unittest.TestCase):
     def setUp(self):
-        use_test_settings()
-        clear_database()
+        self.ctx = isolation.new_context()
+        use_test_settings(self.ctx)
+        clear_database(self.ctx)
         self.messages = []
         original = claude.ask_claude
         self.addCleanup(setattr, claude, "ask_claude", original)
@@ -301,7 +308,7 @@ class TestAppTexts(unittest.TestCase):
         )
 
     def test_notes_and_default_reply(self):
-        d = conversation.chat("", "zagaduje")
+        d = conversation.chat(self.ctx, "", "zagaduje")
         self.assertEqual(
             self.messages[0][-1]["content"],
             "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
@@ -325,26 +332,28 @@ class TestAppTexts(unittest.TestCase):
             (d["tekst"], d["emocja"], d["kosteczka"], d["czeka_na_odpowiedz"]),
             ("Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?", "spokoj", False, False),
         )
-        conversation.chat("", "zagadka", new=True)
+        conversation.chat(self.ctx, "", "zagadka", new=True)
         self.assertEqual(
             self.messages[1][-1]["content"], "[Notatka] Dziecko wybrało grę: Zagadka. Zacznij ją."
         )
-        html = pages.export_html()
+        html = pages.export_html(self.ctx)
         self.assertIn("<div class='m n'><div class='t'>Aplikacja · ", html)
         self.assertIn(" · Ksenia zagaduje</div>Dziecko od dłuższej chwili", html)
         self.assertIn("<div class='m k'><div class='t'>Ksenia · ", html)
         self.assertNotIn("[Notatka]", html)
         self.assertEqual(
-            [message["rola"] for message in reports.parent_messages()],
+            [message["rola"] for message in reports.parent_messages(self.ctx)],
             ["notatka", "ksenia", "notatka", "ksenia"],
         )
-        self.assertEqual(reports.chat_days()[0]["messages"], 2)
-        self.assertEqual(limits.messages_today(), 2)
+        self.assertEqual(reports.chat_days(self.ctx)[0]["messages"], 2)
+        self.assertEqual(limits.messages_today(self.ctx), 2)
 
     def test_reply_when_unavailable(self):
         t = time.time()
-        database.set_state("zabawa", {"start": None, "ostatnio": None, "przerwa_do": t + 600})
-        d = conversation.chat("Hej")
+        self.ctx.database.set_state(
+            "zabawa", {"start": None, "ostatnio": None, "przerwa_do": t + 600}
+        )
+        d = conversation.chat(self.ctx, "Hej")
         back = time.strftime("%H:%M", time.localtime(t + 600))
         message = "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back
         self.assertEqual(
@@ -364,10 +373,10 @@ class TestAppTexts(unittest.TestCase):
         )
 
     def test_break_after_play_and_resume(self):
-        settings.SETTINGS.update(zabawa_max_min=1, przerwa_min=10)
+        self.ctx.settings.values.update(zabawa_max_min=1, przerwa_min=10)
         t = time.time()
-        limits.check_availability(t, activity=True)
-        s = limits.check_availability(t + 61, activity=True)
+        limits.check_availability(self.ctx, t, activity=True)
+        s = limits.check_availability(self.ctx, t + 61, activity=True)
         back = time.strftime("%H:%M", time.localtime(t + 661))
         self.assertEqual(
             (s["reason"], s["message"]),
@@ -376,19 +385,20 @@ class TestAppTexts(unittest.TestCase):
                 "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back,
             ),
         )
-        limits.resume()
+        limits.resume(self.ctx)
         self.assertEqual(
-            database.get_state("zabawa"), {"start": None, "ostatnio": None, "przerwa_do": None}
+            self.ctx.database.get_state("zabawa"),
+            {"start": None, "ostatnio": None, "przerwa_do": None},
         )
 
     def test_pin_lock_durations(self):
-        auth._pin_attempts.clear()
-        self.addCleanup(auth._pin_attempts.clear)
+        self.ctx.auth._pin_attempts.clear()
+        self.addCleanup(self.ctx.auth._pin_attempts.clear)
         with mock.patch.object(time, "time", return_value=1000.0):
             durations = []
             for _ in range(10):
-                auth.record_bad_pin("ip")
-                durations.append(auth.pin_lock_remaining("ip"))
+                self.ctx.auth.record_bad_pin("ip")
+                durations.append(self.ctx.auth.pin_lock_remaining("ip"))
         self.assertEqual(durations, [0, 0, 0, 0, 60, 120, 240, 480, 900, 900])
 
 

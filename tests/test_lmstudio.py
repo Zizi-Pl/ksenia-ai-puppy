@@ -14,10 +14,9 @@ import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 import utils  # noqa: E402
 from constants import AiProvider, Format, Usage  # noqa: E402
-from ksenia import claude, conversation, database, openai_compat, reports, settings, settings_form  # noqa: E402
+from ksenia import claude, conversation, openai_compat, reports, settings, settings_form  # noqa: E402
 
 ORIGINAL_CLAUDE = claude.ask_claude
-SETTINGS_BEFORE = None
 
 
 class FakeLmStudio(BaseHTTPRequestHandler):
@@ -75,8 +74,7 @@ class FakeLmStudio(BaseHTTPRequestHandler):
 class TestLmStudio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        global SETTINGS_BEFORE
-        SETTINGS_BEFORE = dict(settings.SETTINGS)
+        cls.ctx = isolation.new_context()
         cls.fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeLmStudio)
         cls.url = "http://127.0.0.1:%d/v1" % cls.fake.server_address[1]
         threading.Thread(target=cls.fake.serve_forever, daemon=True).start()
@@ -86,13 +84,11 @@ class TestLmStudio(unittest.TestCase):
         cls.fake.shutdown()
         cls.fake.server_close()
         claude.ask_claude = ORIGINAL_CLAUDE
-        settings.SETTINGS.clear()
-        settings.SETTINGS.update(SETTINGS_BEFORE)
 
     def setUp(self):
-        settings.SETTINGS.clear()
-        settings.SETTINGS.update(dict(settings.DEFAULTS))
-        settings.SETTINGS.update(
+        self.ctx.settings.values.clear()
+        self.ctx.settings.values.update(dict(settings.DEFAULTS))
+        self.ctx.settings.values.update(
             {
                 "dostawca_ai": AiProvider.LM_STUDIO,
                 "lmstudio_adres": self.url,
@@ -102,7 +98,7 @@ class TestLmStudio(unittest.TestCase):
                 "godzina_do": "00:00",
             }
         )
-        with database.db() as con:
+        with self.ctx.database.connect() as con:
             for t in ("wiadomosci", "sesje", "zuzycie", "stan"):
                 con.execute("DELETE FROM " + t)
         FakeLmStudio.requests.clear()
@@ -121,7 +117,7 @@ class TestLmStudio(unittest.TestCase):
         claude.ask_claude = no_claude
 
     def test_chat_goes_to_lm_studio_without_anthropic_key(self):
-        d = conversation.chat("Dlaczego liście żółkną?", "pytanie")
+        d = conversation.chat(self.ctx, "Dlaczego liście żółkną?", "pytanie")
         self.assertTrue(d["ok"])
         self.assertIn("chlorofil", d["tekst"])
         sent = FakeLmStudio.requests[0]
@@ -138,21 +134,25 @@ class TestLmStudio(unittest.TestCase):
         self.assertEqual(sent["response_format"]["type"], "json_schema")
         self.assertEqual(sent["response_format"]["json_schema"]["schema"], claude.REPLY_SCHEMA)
         # local tokens are counted separately and cost nothing
-        u = database.monthly_usage(utils.format_time(Format.MONTH))
+        u = self.ctx.database.usage_of_month(utils.format_time(Format.MONTH))
         self.assertEqual((u.get(Usage.LOCAL_IN), u.get(Usage.LOCAL_OUT)), (900, 60))
         self.assertIsNone(u.get(Usage.CLAUDE_IN))
-        report = reports.usage_report()
+        report = reports.usage_report(self.ctx)
         self.assertEqual(report["claude_cost_usd"], 0)
         self.assertEqual((report["local_in"], report["local_out"]), (900, 60))
-        with database.db() as con:
+        with self.ctx.database.connect() as con:
             model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
         self.assertEqual(model, "lmstudio:gemma-3-12b-it")
-        self.assertTrue(conversation.tablet_status()["chat"])
+        self.assertTrue(conversation.tablet_status(self.ctx)["chat"])
 
     def test_photo_is_sent_as_data_url(self):
         jpg = b"\xff\xd8\xff\xe0" + b"x" * 50
         conversation.chat(
-            "Co to jest?", "zdjecie", photo_b64=base64.b64encode(jpg).decode(), photo_file="a.jpg"
+            self.ctx,
+            "Co to jest?",
+            "zdjecie",
+            photo_b64=base64.b64encode(jpg).decode(),
+            photo_file="a.jpg",
         )
         content = FakeLmStudio.requests[0]["messages"][-1]["content"]
         self.assertEqual(content[0]["type"], "image_url")
@@ -164,14 +164,14 @@ class TestLmStudio(unittest.TestCase):
             '<think>hmm</think>{"tekst": "Hau!", "emocja": "radosc", "kosteczka": false, '
             '"czeka_na_odpowiedz": false}'
         )
-        self.assertEqual(conversation.chat("Cześć")["tekst"], "Hau!")
+        self.assertEqual(conversation.chat(self.ctx, "Cześć")["tekst"], "Hau!")
         FakeLmStudio.content = "Zwykły tekst bez JSON-a."
-        self.assertEqual(conversation.chat("Cześć")["tekst"], "Zwykły tekst bez JSON-a.")
+        self.assertEqual(conversation.chat(self.ctx, "Cześć")["tekst"], "Zwykły tekst bez JSON-a.")
 
     def test_lm_studio_not_running(self):
-        settings.SETTINGS["lmstudio_adres"] = "http://127.0.0.1:9/v1"  # nothing listens here
+        self.ctx.settings.values["lmstudio_adres"] = "http://127.0.0.1:9/v1"  # nothing listens here
         with self.assertRaises(claude.ChatError) as e:
-            conversation.chat("Cześć")
+            conversation.chat(self.ctx, "Cześć")
         self.assertIn("LM Studio", str(e.exception))
 
     def test_check_local_model(self):
@@ -182,7 +182,7 @@ class TestLmStudio(unittest.TestCase):
     def test_openai_provider(self):
         original_url = openai_compat.OPENAI_URL
         openai_compat.OPENAI_URL = self.url  # the fake server pretends to be OpenAI
-        settings.SETTINGS.update(
+        self.ctx.settings.values.update(
             {
                 "dostawca_ai": AiProvider.OPENAI,
                 "openai_klucz": "sk-test-openai",
@@ -191,8 +191,8 @@ class TestLmStudio(unittest.TestCase):
         )
         FakeLmStudio.auth.clear()
         try:
-            self.assertTrue(conversation.tablet_status()["chat"])
-            d = conversation.chat("Dlaczego zimą jest ślisko?", "pytanie")
+            self.assertTrue(conversation.tablet_status(self.ctx)["chat"])
+            d = conversation.chat(self.ctx, "Dlaczego zimą jest ślisko?", "pytanie")
             self.assertTrue(d["ok"])
             sent = FakeLmStudio.requests[-1]
             self.assertEqual(FakeLmStudio.auth[-1], "Bearer sk-test-openai")
@@ -202,10 +202,10 @@ class TestLmStudio(unittest.TestCase):
             self.assertEqual(
                 sent["messages"][-1]["content"], "[Pytanie do AI] Dlaczego zimą jest ślisko?"
             )
-            u = database.monthly_usage()
+            u = self.ctx.database.usage_of_month()
             self.assertEqual((u.get(Usage.OPENAI_IN), u.get(Usage.OPENAI_OUT)), (900, 60))
             self.assertIsNone(u.get(Usage.CLAUDE_IN))
-            with database.db() as con:
+            with self.ctx.database.connect() as con:
                 model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[
                     0
                 ]
@@ -215,31 +215,31 @@ class TestLmStudio(unittest.TestCase):
             )
             with self.assertRaises(claude.ChatError):
                 openai_compat.check_openai("sk-test-openai", "gpt-nie-ma")
-            settings.SETTINGS["openai_klucz"] = "sk-zly"
+            self.ctx.settings.values["openai_klucz"] = "sk-zly"
             with self.assertRaises(claude.ChatError) as e:
-                conversation.chat("Cześć")
+                conversation.chat(self.ctx, "Cześć")
             self.assertIn("Zły klucz OpenAI", str(e.exception))
-            settings.SETTINGS["openai_klucz"] = ""
-            self.assertFalse(conversation.tablet_status()["chat"])
+            self.ctx.settings.values["openai_klucz"] = ""
+            self.assertFalse(conversation.tablet_status(self.ctx)["chat"])
         finally:
             openai_compat.OPENAI_URL = original_url
 
     def test_openai_key_is_secret(self):
-        settings.SETTINGS["openai_klucz"] = "sk-sekret"
+        self.ctx.settings.values["openai_klucz"] = "sk-sekret"
         self.assertIn("openai_klucz", settings.SECRET_SETTINGS)
-        self.assertNotIn("sk-sekret", json.dumps(conversation.tablet_status()))
+        self.assertNotIn("sk-sekret", json.dumps(conversation.tablet_status(self.ctx)))
 
     def test_settings_validation(self):
         new = settings_form.merge_settings(
-            settings.SETTINGS,
+            self.ctx.settings.values,
             {"dostawca_ai": "claude", "lmstudio_adres": "http://192.168.1.5:1234/v1/"},
         )
         self.assertEqual(new["lmstudio_adres"], "http://192.168.1.5:1234/v1")
         with self.assertRaises(settings_form.SettingsError):
-            settings_form.merge_settings(settings.SETTINGS, {"dostawca_ai": "chatgpt"})
+            settings_form.merge_settings(self.ctx.settings.values, {"dostawca_ai": "chatgpt"})
         with self.assertRaises(settings_form.SettingsError):
             settings_form.merge_settings(
-                settings.SETTINGS, {"lmstudio_adres": "file:///C:/Windows"}
+                self.ctx.settings.values, {"lmstudio_adres": "file:///C:/Windows"}
             )
 
     def test_unbalanced_thinking_never_reaches_the_child(self):
@@ -249,7 +249,7 @@ class TestLmStudio(unittest.TestCase):
             '"kosteczka": false, "czeka_na_odpowiedz": false}',
         ):
             FakeLmStudio.content = raw
-            text = conversation.chat("Cześć")["tekst"]
+            text = conversation.chat(self.ctx, "Cześć")["tekst"]
             self.assertNotIn("think", text.lower())
             self.assertNotIn("child asked", text)
             self.assertNotIn("reasoning", text)
@@ -259,16 +259,16 @@ class TestLmStudio(unittest.TestCase):
             '```json\n{"tekst": "Hau!", "emocja": "radosc", "kosteczka": false, '
             '"czeka_na_odpowiedz": false}\n```'
         )
-        self.assertEqual(conversation.chat("Cześć")["tekst"], "Hau!")
+        self.assertEqual(conversation.chat(self.ctx, "Cześć")["tekst"], "Hau!")
         FakeLmStudio.content = '{"tekst": "Liście żół'
-        self.assertEqual(conversation.chat("Cześć")["tekst"], openai_compat.FALLBACK_TEXT)
+        self.assertEqual(conversation.chat(self.ctx, "Cześć")["tekst"], openai_compat.FALLBACK_TEXT)
 
     def test_truncated_reply_gives_polish_error(self):
         FakeLmStudio.content = '{"tekst": "Liście żół'
         FakeLmStudio.finish_reason = "length"
         try:
             with self.assertRaises(claude.ChatError) as e:
-                conversation.chat("Cześć")
+                conversation.chat(self.ctx, "Cześć")
         finally:
             FakeLmStudio.finish_reason = "stop"
         self.assertIn("za długa", str(e.exception))
@@ -284,10 +284,12 @@ class TestLmStudio(unittest.TestCase):
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), Broken)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        settings.SETTINGS["lmstudio_adres"] = "http://127.0.0.1:%d/v1" % srv.server_address[1]
+        self.ctx.settings.values["lmstudio_adres"] = (
+            "http://127.0.0.1:%d/v1" % srv.server_address[1]
+        )
         try:
             with self.assertRaises(claude.ChatError) as e:
-                conversation.chat("Cześć")
+                conversation.chat(self.ctx, "Cześć")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -297,10 +299,10 @@ class TestLmStudio(unittest.TestCase):
     def test_bad_address_and_odd_responses(self):
         with self.assertRaises(settings_form.SettingsError):
             settings_form.merge_settings(
-                settings.SETTINGS, {"lmstudio_adres": "http://localhost:12a4/v1"}
+                self.ctx.settings.values, {"lmstudio_adres": "http://localhost:12a4/v1"}
             )
         with self.assertRaises(settings_form.SettingsError):
-            settings_form.merge_settings(settings.SETTINGS, {"lmstudio_adres": "http://"})
+            settings_form.merge_settings(self.ctx.settings.values, {"lmstudio_adres": "http://"})
         FakeLmStudio.models = []
         try:
             with self.assertRaises(claude.ChatError):
@@ -314,10 +316,10 @@ class TestLmStudio(unittest.TestCase):
                 openai_compat.check_local_model(self.url, "")
 
     def test_empty_model_records_the_model_that_answered(self):
-        settings.SETTINGS["lmstudio_model"] = ""
-        conversation.chat("Cześć")
+        self.ctx.settings.values["lmstudio_model"] = ""
+        conversation.chat(self.ctx, "Cześć")
         self.assertNotIn("model", FakeLmStudio.requests[0])
-        with database.db() as con:
+        with self.ctx.database.connect() as con:
             model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
         self.assertEqual(model, "lmstudio:gemma-3-12b-it")
         self.assertIn("Nie wybrano modelu", openai_compat.check_local_model(self.url, ""))

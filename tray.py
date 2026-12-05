@@ -8,12 +8,14 @@ import sys
 import threading
 import time
 import webbrowser
+from functools import partial
 
 import pystray
 from PIL import Image, ImageDraw
 
 from constants import Format, Reason, Time
-from ksenia import auth, limits, network, pages, paths, settings
+from ksenia import limits, network, pages, paths
+from ksenia.context import AppContext
 from utils import format_time
 
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -118,88 +120,89 @@ def set_autostart(enable):
 
 
 # --- status texts for the menu ----------------------------------------------
-def _tablet_connected():
-    seen = limits.TABLET["time"]
+def _tablet_connected(ctx: AppContext):
+    seen = ctx.tablet.time
     return bool(seen) and time.time() - seen < TABLET_CONNECTED_S
 
 
-def _tablet_last_seen():
-    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, limits.TABLET["time"])
+def _tablet_last_seen(ctx: AppContext):
+    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, ctx.tablet.time)
 
 
-def tablet_text():
-    if not limits.TABLET["time"]:
+def tablet_text(ctx: AppContext):
+    if not ctx.tablet.time:
         return "📱 Tablet: jeszcze się nie łączył"
-    return "📱 " + ("Tablet: połączony" if _tablet_connected() else _tablet_last_seen())
+    return "📱 " + ("Tablet: połączony" if _tablet_connected(ctx) else _tablet_last_seen(ctx))
 
 
-def status_text():
-    s = limits.check_availability()
+def status_text(ctx: AppContext):
+    s = limits.check_availability(ctx)
     if s["available"]:
         return "🟢 Ksenia dostępna"
     text = UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna {back_at}")
     return text.format(back_at=s.get("back_at") or "").strip()
 
 
-def messages_text():
-    limit = settings.int_setting("limit_dzienny")
-    n = limits.messages_today()
+def messages_text(ctx: AppContext):
+    limit = ctx.settings.int_setting("limit_dzienny")
+    n = limits.messages_today(ctx)
     return "💬 Wiadomości dziś: %d%s" % (n, " / %d" % limit if limit else "")
 
 
-def tooltip():
+def tooltip(ctx: AppContext):
     """Tooltip shown on hovering the icon: status, tablet, server address."""
-    status = status_text().split(" ", 1)[1]
-    if _tablet_connected():
-        tablet = "Tablet: połączony (%s)" % limits.TABLET["ip"]
-    elif limits.TABLET["time"]:
-        tablet = _tablet_last_seen()
+    status = status_text(ctx).split(" ", 1)[1]
+    if _tablet_connected(ctx):
+        tablet = "Tablet: połączony (%s)" % ctx.tablet.ip
+    elif ctx.tablet.time:
+        tablet = _tablet_last_seen(ctx)
     else:
         tablet = "Tablet: nie połączony"
     ip = network.lan_address()
-    if network.CERT.get("port"):
+    if ctx.connection.https_port:
         server = "Serwer: %s:%d (https), :%d (http)" % (
             ip,
-            network.CERT["port"],
-            settings.http_port(),
+            ctx.connection.https_port,
+            ctx.settings.http_port,
         )
     else:
-        server = "Serwer: %s:%d (bez https!)" % (ip, settings.http_port())
+        server = "Serwer: %s:%d (bez https!)" % (ip, ctx.settings.http_port)
     return ("Ksenia – %s\n%s\n%s" % (status, tablet, server))[:MAX_TOOLTIP]
 
 
 # --- menu actions -----------------------------------------------------------
-def _local_url(path=""):
-    if network.CERT.get("port"):
-        return "https://localhost:%d/%s" % (network.CERT["port"], path)
-    return "http://localhost:%d/%s" % (settings.http_port(), path)
+def _local_url(ctx: AppContext, path=""):
+    if ctx.connection.https_port:
+        return "https://localhost:%d/%s" % (ctx.connection.https_port, path)
+    return "http://localhost:%d/%s" % (ctx.settings.http_port, path)
 
 
-def open_ksenia(*_):
-    webbrowser.open(_local_url())
+def open_ksenia(ctx: AppContext, *_):
+    webbrowser.open(_local_url(ctx))
 
 
-def open_panel(*_):
+def open_panel(ctx: AppContext, *_):
     # from the parent's computer the panel opens at once – without typing the PIN (token in the # part of the URL,
     # which reaches neither the server nor the log)
-    webbrowser.open(_local_url("ustawienia#t=" + auth.new_token()))
+    webbrowser.open(_local_url(ctx, "ustawienia#t=" + ctx.auth.new_token()))
 
 
-def open_connect(*_):
-    webbrowser.open("http://localhost:%d%s" % (settings.http_port(), pages.CONNECT_PATH))
+def open_connect(ctx: AppContext, *_):
+    webbrowser.open("http://localhost:%d%s" % (ctx.settings.http_port, pages.CONNECT_PATH))
 
 
-def open_folder(*_):
-    os.startfile(paths.current().data_dir)
+def open_folder(ctx: AppContext, *_):
+    os.startfile(ctx.paths.data_dir)
 
 
-def open_log(*_):
-    if os.path.exists(paths.current().log_file):
-        os.startfile(paths.current().log_file)
+def open_log(ctx: AppContext, *_):
+    if os.path.exists(ctx.paths.log_file):
+        os.startfile(ctx.paths.log_file)
 
 
 class Tray:
-    def __init__(self, srv, srv_https):
+    def __init__(self, ctx: AppContext, srv, srv_https):
+        self.ctx = ctx
         self.servers = [s for s in (srv, srv_https) if s]
         self.icons = {p: draw_icon(p, TRAY_ICON_SIZE) for p in (False, True)}
         self.icon = pystray.Icon(NAME, self.icons[False], NAME, menu=self.menu())
@@ -210,14 +213,14 @@ class Tray:
 
     def pause(self, minutes):
         def action(*_):
-            until = limits.pause(minutes)
+            until = limits.pause(self.ctx, minutes)
             self.refresh()
             self.notify("Ksenia ma przerwę do %s." % format_time(Format.HOUR_MINUTE, until))
 
         return action
 
     def resume(self, *_):
-        limits.resume()
+        limits.resume(self.ctx)
         self.refresh()
         self.notify("Ksenia znów może się bawić.")
 
@@ -240,15 +243,16 @@ class Tray:
 
     def menu(self):
         M, Sep = pystray.MenuItem, pystray.Menu.SEPARATOR
+        ctx = self.ctx
         inactive = dict(enabled=False)
         return pystray.Menu(
-            M("⚙️ Panel rodzica (bez PIN-u)", open_panel, default=True),
-            M("🐶 Otwórz Ksenię", open_ksenia),
-            M("📱 Połącz tablet (kod QR)", open_connect),
+            M("⚙️ Panel rodzica (bez PIN-u)", partial(open_panel, ctx), default=True),
+            M("🐶 Otwórz Ksenię", partial(open_ksenia, ctx)),
+            M("📱 Połącz tablet (kod QR)", partial(open_connect, ctx)),
             Sep,
-            M(lambda _: status_text(), None, **inactive),
-            M(lambda _: tablet_text(), None, **inactive),
-            M(lambda _: messages_text(), None, **inactive),
+            M(lambda _: status_text(ctx), None, **inactive),
+            M(lambda _: tablet_text(ctx), None, **inactive),
+            M(lambda _: messages_text(ctx), None, **inactive),
             Sep,
             M(
                 "⏸️ Przerwa dla dziecka",
@@ -262,8 +266,8 @@ class Tray:
                 ),
             ),
             Sep,
-            M("📁 Folder danych", open_folder),
-            M("📄 Dziennik", open_log),
+            M("📁 Folder danych", partial(open_folder, ctx)),
+            M("📄 Dziennik", partial(open_log, ctx)),
             M(
                 "🚀 Uruchamiaj razem z Windows",
                 self.toggle_autostart,
@@ -274,9 +278,9 @@ class Tray:
         )
 
     def refresh(self):
-        paused = not limits.check_availability()["available"]
+        paused = not limits.check_availability(self.ctx)["available"]
         self.icon.icon = self.icons[paused]
-        self.icon.title = tooltip()
+        self.icon.title = tooltip(self.ctx)
         self.icon.update_menu()
 
     def _refresh_loop(self):
@@ -289,17 +293,17 @@ class Tray:
     def _start(self, icon):
         icon.visible = True
         self.refresh()
-        ksenia, cert = pages.ksenia_urls()
+        ksenia, cert = pages.ksenia_urls(self.ctx)
         print(
             "Zasobnik: ikonka gotowa, Ksenia pod %s%s"
-            % (ksenia, "" if cert else " (bez https: %s)" % network.HTTPS_ERROR["text"])
+            % (ksenia, "" if cert else " (bez https: %s)" % self.ctx.connection.https_error)
         )
         if cert:
             self.notify("Ksenia działa. Na tablecie: %s" % ksenia)
         else:
             self.notify(
                 "Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
-                % (network.HTTPS_ERROR["text"] or "wyłączone")
+                % (self.ctx.connection.https_error or "wyłączone")
             )
         threading.Thread(target=self._refresh_loop, daemon=True).start()
 
@@ -307,8 +311,8 @@ class Tray:
         self.icon.run(setup=self._start)
 
 
-def run(srv, srv_https):
-    Tray(srv, srv_https).run()
+def run(ctx: AppContext, srv, srv_https):
+    Tray(ctx, srv, srv_https).run()
 
 
 if __name__ == "__main__":  # icon preview

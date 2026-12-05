@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
 from constants import AiProvider, Usage  # noqa: E402
-from ksenia import conversation, database, openai_compat, providers, settings  # noqa: E402
+from ksenia import conversation, openai_compat, providers, settings  # noqa: E402
 from ksenia.claude import ChatError, ChatResult, UsageKeys  # noqa: E402
 
 
@@ -41,28 +41,31 @@ class FakeProvider:
         return "fake:" + (used or "?")
 
 
-def set_settings(**changes):
-    settings.SETTINGS.clear()
-    settings.SETTINGS.update(dict(settings.DEFAULTS))
-    settings.SETTINGS.update({"godzina_od": "00:00", "godzina_do": "00:00"})
-    settings.SETTINGS.update(changes)
-    with database.db() as con:
+def set_settings(ctx, **changes):
+    ctx.settings.values.clear()
+    ctx.settings.values.update(dict(settings.DEFAULTS))
+    ctx.settings.values.update({"godzina_od": "00:00", "godzina_do": "00:00"})
+    ctx.settings.values.update(changes)
+    with ctx.database.connect() as con:
         for t in ("wiadomosci", "sesje", "zuzycie", "stan", "historia"):
             con.execute("DELETE FROM " + t)
 
 
 class TestProviderFor(unittest.TestCase):
+    def setUp(self):
+        self.ctx = isolation.new_context()
+
     def test_choice_follows_the_setting(self):
-        set_settings(anthropic_klucz="sk-test")
-        self.assertIsInstance(providers.provider_for(), providers.ClaudeProvider)
-        set_settings(dostawca_ai=AiProvider.LM_STUDIO)
-        self.assertIsInstance(providers.provider_for(), openai_compat.LMStudioProvider)
-        set_settings(dostawca_ai=AiProvider.OPENAI, openai_klucz="sk-x")
-        self.assertIsInstance(providers.provider_for(), openai_compat.OpenAIProvider)
+        set_settings(self.ctx, anthropic_klucz="sk-test")
+        self.assertIsInstance(self.ctx.provider(), providers.ClaudeProvider)
+        set_settings(self.ctx, dostawca_ai=AiProvider.LM_STUDIO)
+        self.assertIsInstance(self.ctx.provider(), openai_compat.LMStudioProvider)
+        set_settings(self.ctx, dostawca_ai=AiProvider.OPENAI, openai_klucz="sk-x")
+        self.assertIsInstance(self.ctx.provider(), openai_compat.OpenAIProvider)
 
     def test_explicit_values_override_the_global_settings(self):
-        set_settings(anthropic_klucz="sk-global")
-        provider = providers.provider_for(
+        set_settings(self.ctx, anthropic_klucz="sk-global")
+        provider = self.ctx.provider(
             {"dostawca_ai": AiProvider.OPENAI, "openai_klucz": "sk-given", "openai_model": ""}
         )
         self.assertIsInstance(provider, openai_compat.OpenAIProvider)
@@ -70,24 +73,26 @@ class TestProviderFor(unittest.TestCase):
         self.assertEqual(provider.model, settings.DEFAULTS["openai_model"])
 
     def test_banner(self):
-        set_settings(anthropic_klucz="")
-        self.assertIn("Brak klucza Anthropic", providers.provider_for().banner())
-        set_settings(anthropic_klucz="sk-test")
-        self.assertIsNone(providers.provider_for().banner())
-        set_settings(dostawca_ai=AiProvider.LM_STUDIO, lmstudio_adres="http://x:1/v1")
+        set_settings(self.ctx, anthropic_klucz="")
+        self.assertIn("Brak klucza Anthropic", self.ctx.provider().banner())
+        set_settings(self.ctx, anthropic_klucz="sk-test")
+        self.assertIsNone(self.ctx.provider().banner())
+        set_settings(self.ctx, dostawca_ai=AiProvider.LM_STUDIO, lmstudio_adres="http://x:1/v1")
         self.assertEqual(
-            providers.provider_for().banner(), "Rozmowa: lokalny model w LM Studio (http://x:1/v1)."
+            self.ctx.provider().banner(), "Rozmowa: lokalny model w LM Studio (http://x:1/v1)."
         )
-        set_settings(dostawca_ai=AiProvider.OPENAI, openai_klucz="k", openai_model="gpt-x")
-        self.assertEqual(providers.provider_for().banner(), "Rozmowa: OpenAI (gpt-x).")
+        set_settings(
+            self.ctx, dostawca_ai=AiProvider.OPENAI, openai_klucz="k", openai_model="gpt-x"
+        )
+        self.assertEqual(self.ctx.provider().banner(), "Rozmowa: OpenAI (gpt-x).")
 
     def test_is_configured(self):
-        set_settings(anthropic_klucz="")
-        self.assertFalse(providers.provider_for().is_configured())
-        set_settings(dostawca_ai=AiProvider.OPENAI, openai_klucz="")
-        self.assertFalse(providers.provider_for().is_configured())
-        set_settings(dostawca_ai=AiProvider.LM_STUDIO)
-        self.assertTrue(providers.provider_for().is_configured())
+        set_settings(self.ctx, anthropic_klucz="")
+        self.assertFalse(self.ctx.provider().is_configured())
+        set_settings(self.ctx, dostawca_ai=AiProvider.OPENAI, openai_klucz="")
+        self.assertFalse(self.ctx.provider().is_configured())
+        set_settings(self.ctx, dostawca_ai=AiProvider.LM_STUDIO)
+        self.assertTrue(self.ctx.provider().is_configured())
 
     def test_labels_and_counters(self):
         self.assertEqual(
@@ -107,14 +112,17 @@ class TestProviderFor(unittest.TestCase):
 
 
 class TestChatWithAnyProvider(unittest.TestCase):
+    def setUp(self):
+        self.ctx = isolation.new_context()
+
     def test_new_provider_needs_no_change_in_chat(self):
-        set_settings()
+        set_settings(self.ctx)
         fake = FakeProvider()
-        with mock.patch.object(providers, "provider_for", lambda: fake):
-            d = conversation.chat("Cześć")
+        with mock.patch.object(providers, "provider_for", lambda values: fake):
+            d = conversation.chat(self.ctx, "Cześć")
         self.assertTrue(d["ok"])
         self.assertEqual(len(fake.calls), 1)
-        with database.db() as con:
+        with self.ctx.database.connect() as con:
             row = con.execute(
                 "SELECT model, tokeny_we, tokeny_wy, cache_odczyt, cache_zapis FROM wiadomosci WHERE rola=?",
                 ("ksenia",),
@@ -128,10 +136,12 @@ class TestChatWithAnyProvider(unittest.TestCase):
         )
 
     def test_unconfigured_provider_raises_its_message(self):
-        set_settings()
-        with mock.patch.object(providers, "provider_for", lambda: FakeProvider(configured=False)):
+        set_settings(self.ctx)
+        with mock.patch.object(
+            providers, "provider_for", lambda values: FakeProvider(configured=False)
+        ):
             with self.assertRaisesRegex(ChatError, "Brak klucza Fake"):
-                conversation.chat("Cześć")
+                conversation.chat(self.ctx, "Cześć")
 
 
 if __name__ == "__main__":

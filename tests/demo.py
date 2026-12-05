@@ -10,10 +10,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ksenia import app, claude, settings  # noqa: E402
+from ksenia import app, claude  # noqa: E402
 from ksenia.claude import ChatResult  # noqa: E402
+from ksenia.context import AppContext  # noqa: E402
 
-settings.init(tempfile.mkdtemp(prefix="ksenia_demo_"))
+ctx = AppContext.create(tempfile.mkdtemp(prefix="ksenia_demo_"))
 
 REPLIES = itertools.cycle(
     [
@@ -47,7 +48,7 @@ def fake_claude(system, messages, model, key):
 
 
 claude.ask_claude = fake_claude
-settings.SETTINGS.update(
+ctx.settings.values.update(
     {
         "anthropic_klucz": "demo",
         "port": int(os.environ.get("KSENIA_PORT", "8799")),
@@ -56,4 +57,4 @@ settings.SETTINGS.update(
         "https": False,
     }
 )
-app.main()
+app.main(ctx)
