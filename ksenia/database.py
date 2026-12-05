@@ -150,7 +150,8 @@ class Transaction:
             "INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
             (format_time(Format.DATE_TIME, now), now),
         )
-        return cur.lastrowid  # type: ignore[return-value]
+        assert cur.lastrowid is not None
+        return cur.lastrowid
 
     def close_sessions(self) -> None:
         self._con.execute("UPDATE sesje SET zamknieta=1 WHERE zamknieta=0")
@@ -237,7 +238,7 @@ class Transaction:
         return [ModelUsage(*row) for row in rows]
 
     # --- speech history ---
-    def add_history(self, text: str, voice: str, from_cache: bool) -> None:
+    def add_history(self, text: str, voice: str | None, from_cache: bool) -> None:
         self._con.execute(
             "INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
             (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0),
@@ -336,7 +337,7 @@ class Database:
         with self.transaction() as tx:
             return tx.history(limit)
 
-    def save_history(self, text, voice, from_cache) -> None:
+    def save_history(self, text: str, voice: str | None, from_cache: bool) -> None:
         try:
             with self.transaction() as tx:
                 tx.add_history(text, voice, from_cache)
