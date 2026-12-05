@@ -15,6 +15,13 @@ repos:
         language: system
         types: [python]
         stages: [pre-commit]
+      - id: biome
+        name: biome (JavaScript lint)
+        entry: uv run dev.py lint-js
+        language: system
+        files: ^www/.*\.js$|^biome\.json$
+        pass_filenames: false
+        stages: [pre-commit]
       - id: mypy
         name: mypy
         entry: uv run mypy
