@@ -27,13 +27,13 @@ class TestTray(unittest.TestCase):
         until = limits.pause(self.ctx, 30, now)
         self.assertAlmostEqual(until, now + 1800, delta=1)
         s = limits.check_availability(self.ctx, now + 60)
-        self.assertFalse(s["available"])
-        self.assertEqual(s["reason"], "pauza")
-        self.assertIn("Wrócę o", s["message"])
-        self.assertTrue(limits.check_availability(self.ctx, now + 1801)["available"])
+        self.assertFalse(s.available)
+        self.assertEqual(s.reason, "pauza")
+        self.assertIn("Wrócę o", s.message)
+        self.assertTrue(limits.check_availability(self.ctx, now + 1801).available)
         limits.pause(self.ctx, 30, now)
         limits.resume(self.ctx)
-        self.assertTrue(limits.check_availability(self.ctx, now + 60)["available"])
+        self.assertTrue(limits.check_availability(self.ctx, now + 60).available)
 
     def test_pause_until_tomorrow(self):
         self.ctx.settings.values["godzina_od"] = "07:00"
@@ -42,7 +42,7 @@ class TestTray(unittest.TestCase):
         until = limits.pause(self.ctx, None, now)
         self.assertEqual(time.strftime("%Y-%m-%d %H:%M", time.localtime(until)), "2026-12-05 07:00")
         s = limits.check_availability(self.ctx, now + 60)
-        self.assertIn("jutro o 07:00", s["message"])
+        self.assertIn("jutro o 07:00", s.message)
 
     def test_chat_during_pause_skips_claude(self):
         calls = []
@@ -70,25 +70,23 @@ class TestTray(unittest.TestCase):
         for minute in range(0, 30, 5):
             limits.check_availability(self.ctx, t + minute * 60, activity=True)
         self.assertFalse(
-            limits.check_availability(self.ctx, t + 30 * 60, activity=True)["available"]
+            limits.check_availability(self.ctx, t + 30 * 60, activity=True).available
         )  # break
         s = limits.add_minutes(self.ctx, 15, t + 31 * 60)  # the parent grants 15 min
-        self.assertTrue(s["available"])
-        self.assertEqual(s["play_left_min"], 15)
-        self.assertTrue(
-            limits.check_availability(self.ctx, t + 40 * 60, activity=True)["available"]
-        )
+        self.assertTrue(s.available)
+        self.assertEqual(s.play_left_min, 15)
+        self.assertTrue(limits.check_availability(self.ctx, t + 40 * 60, activity=True).available)
         self.assertFalse(
-            limits.check_availability(self.ctx, t + 47 * 60, activity=True)["available"]
+            limits.check_availability(self.ctx, t + 47 * 60, activity=True).available
         )  # the 15 min have passed
         # during play: adding moves the end
         limits.resume(self.ctx)
         limits.check_availability(self.ctx, t + 100 * 60, activity=True)
         s = limits.add_minutes(self.ctx, 10, t + 110 * 60)
-        self.assertEqual(s["play_left_min"], 30)  # 20 left + 10
+        self.assertEqual(s.play_left_min, 30)  # 20 left + 10
         # adding minutes also ends the parent's pause
         limits.pause(self.ctx, 60, t + 111 * 60)
-        self.assertTrue(limits.add_minutes(self.ctx, 5, t + 112 * 60)["available"])
+        self.assertTrue(limits.add_minutes(self.ctx, 5, t + 112 * 60).available)
 
     def test_qr_page(self):
         html = pages.connect_html(self.ctx)
@@ -116,11 +114,9 @@ class TestTray(unittest.TestCase):
         original = limits.check_availability
         try:
             for reason in reasons:
-                limits.check_availability = lambda ctx, reason=reason: {
-                    "available": False,
-                    "reason": reason,
-                    "back_at": "07:00",
-                }
+                limits.check_availability = lambda ctx, reason=reason: limits.Availability(
+                    False, reason, back_at="07:00"
+                )
                 self.assertTrue(tray.status_text(self.ctx))
                 self.assertIn(tray.status_text(self.ctx).split(" ", 1)[1], tray.tooltip(self.ctx))
         finally:
@@ -131,7 +127,7 @@ class TestTray(unittest.TestCase):
         original = limits.messages_today
         limits.messages_today = lambda ctx, now=None: 1
         try:
-            self.assertEqual(limits.check_availability(self.ctx)["reason"], Reason.LIMIT)
+            self.assertEqual(limits.check_availability(self.ctx).reason, Reason.LIMIT)
             self.assertEqual(tray.status_text(self.ctx), "🔒 Limit na dziś wyczerpany")
             self.assertIn("Limit na dziś wyczerpany", tray.tooltip(self.ctx))
         finally:

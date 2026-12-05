@@ -199,20 +199,20 @@ class TestCheckAllowed(unittest.TestCase):
         self.ctx = isolation.new_context()
 
     def test_allowed_returns_none_and_counts_activity(self):
-        ok = {"available": True, "reason": None, "message": "", "back_at": None}
+        ok = limits.Availability()
         with mock.patch.object(limits, "check_availability", return_value=ok) as check:
             self.assertIsNone(conversation.check_allowed(self.ctx, 123.0))
         check.assert_called_once_with(self.ctx, 123.0, activity=True)
 
     def test_unavailable_returns_reply_for_tablet(self):
-        availability = {"available": False, "reason": "x", "message": "Śpię.", "back_at": "07:00"}
+        availability = limits.Availability(False, "x", "Śpię.", "07:00")
         with mock.patch.object(limits, "check_availability", return_value=availability):
             out = conversation.check_allowed(self.ctx, 5.0)
         assert out is not None
         self.assertFalse(out["ok"])
         self.assertTrue(out["unavailable"])
         self.assertEqual(out["tekst"], "Śpię.")
-        self.assertEqual(out["availability"], availability)
+        self.assertEqual(out["availability"], availability.to_dict())
 
     def test_parent_pause_is_checked(self):
         self.ctx.database.set_state(StateKey.PARENT_PAUSE, 10_000.0)

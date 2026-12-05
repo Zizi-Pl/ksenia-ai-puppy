@@ -83,13 +83,13 @@ class Message(NamedTuple):
 def check_allowed(ctx: AppContext, now):
     """None when chatting is allowed now, else the reply dictionary for the tablet."""
     availability = limits.check_availability(ctx, now, activity=True)
-    if availability["available"]:
+    if availability.available:
         return None
     return {
         "ok": False,
         "unavailable": True,
-        **claude.ksenia_reply(availability["message"]),
-        "availability": availability,
+        **claude.ksenia_reply(availability.message),
+        "availability": availability.to_dict(),
     }
 
 
@@ -223,12 +223,10 @@ def chat(
     bones = award_bone(ctx, parsed.kosteczka)
     return {
         "ok": True,
-        **claude.ksenia_reply(
-            parsed.tekst, parsed.emocja, parsed.kosteczka, parsed.czeka_na_odpowiedz
-        ),
+        **parsed.model_dump(),
         "kosteczki": bones,
         "sesja": session,
-        "availability": limits.check_availability(ctx),
+        "availability": limits.check_availability(ctx).to_dict(),
     }
 
 
@@ -241,7 +239,7 @@ def chat_from_request(ctx: AppContext, data):
     picks the mode."""
     b64 = photo_file = None
     if data.get("zdjecie"):
-        if not limits.check_availability(ctx)["available"]:
+        if not limits.check_availability(ctx).available:
             b64 = None  # she will not chat anyway – do not save the photo
         else:
             b64, photo_file = save_photo(ctx, data["zdjecie"])
@@ -305,7 +303,7 @@ def end_sessions(ctx: AppContext):
 
 def tablet_status(ctx: AppContext):
     values = ctx.settings.values
-    s = limits.check_availability(ctx)
+    s = limits.check_availability(ctx).to_dict()
     s.update(
         {
             "version": VERSION,

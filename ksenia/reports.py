@@ -3,9 +3,9 @@
 from typing import Any
 
 from constants import Format, Time, Usage
-from ksenia import conversation, limits, openai_compat, settings, voice
+from ksenia import conversation, limits, openai_compat, settings
 from ksenia.context import AppContext
-from utils import format_time
+from utils import clamp, format_time
 
 # --- parent panel: conversations, usage, export ------------------------------
 MAX_MESSAGES = 5000  # most messages in one response and in an export
@@ -30,7 +30,7 @@ def chat_days(ctx: AppContext):
 
 def history_entries(ctx: AppContext, limit):
     """The recently read-aloud texts, newest first (the limit is clamped to 1..MAX_HISTORY)."""
-    entries = ctx.database.history(voice._clamp(limit, 1, MAX_HISTORY))
+    entries = ctx.database.history(clamp(limit, 1, MAX_HISTORY))
     return [
         {"czas": e.time, "tekst": e.text, "glos": e.voice, "z_pamieci": e.from_cache}
         for e in entries
@@ -41,7 +41,7 @@ def parent_messages(
     ctx: AppContext, day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None
 ):
     """Messages in time order (for a day or a range of days)."""
-    limit = voice._clamp(limit, 1, MAX_MESSAGES)
+    limit = clamp(limit, 1, MAX_MESSAGES)
     return [
         {
             "id": m.id,
@@ -118,7 +118,7 @@ def usage_report(ctx: AppContext):
         "messages_today": limits.messages_today(ctx),
         "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
         "kosteczki": conversation.bone_count(ctx),
-        "availability": limits.check_availability(ctx),
+        "availability": limits.check_availability(ctx).to_dict(),
         "last_error": dict(ctx.last_error) if ctx.last_error["time"] else None,
         "previous": [
             {"miesiac": earlier_month, **v}

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from constants import AiProvider, Stt
 from ksenia import auth, claude, limits, openai_compat, settings, voice
+from utils import clamp
 
 if TYPE_CHECKING:  # type only: the context sits above this module
     from ksenia.context import AppContext
@@ -48,7 +49,7 @@ def _non_negative_int(name, v):
 
 def _voice_slider(name, v):
     try:
-        return round(voice._clamp(float(v), voice.VOICE_MIN, voice.VOICE_MAX), 2)
+        return round(clamp(float(v), voice.VOICE_MIN, voice.VOICE_MAX), 2)
     except (TypeError, ValueError):
         raise SettingsError("Wysokość i szybkość głosu to liczby.")
 
