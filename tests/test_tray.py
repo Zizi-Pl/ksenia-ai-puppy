@@ -10,6 +10,7 @@ import isolation  # noqa: E402,F401  (must precede ksenia_server)
 
 import ksenia_server as ks  # noqa: E402
 import tray  # noqa: E402
+from constants import Reason  # noqa: E402
 
 
 class TestTray(unittest.TestCase):
@@ -105,6 +106,33 @@ class TestTray(unittest.TestCase):
         self.assertIn("Wiadomości dziś", tray.messages_text())
         ks.TABLET.update(ip="192.168.1.50", time=time.time())
         self.assertEqual(tray.tablet_text(), "📱 Tablet: połączony")
+
+    def test_status_and_tooltip_for_every_reason(self):
+        reasons = [v for k, v in vars(Reason).items() if not k.startswith("_")]
+        self.assertEqual(set(reasons), set(tray.UNAVAILABLE_TEXTS))
+        original = ks.check_availability
+        try:
+            for reason in reasons:
+                ks.check_availability = lambda reason=reason: {
+                    "available": False,
+                    "reason": reason,
+                    "back_at": "07:00",
+                }
+                self.assertTrue(tray.status_text())
+                self.assertIn(tray.status_text().split(" ", 1)[1], tray.tooltip())
+        finally:
+            ks.check_availability = original
+
+    def test_status_when_daily_limit_used_up(self):
+        ks.SETTINGS["limit_dzienny"] = 1
+        original = ks.messages_today
+        ks.messages_today = lambda now=None: 1
+        try:
+            self.assertEqual(ks.check_availability()["reason"], Reason.LIMIT)
+            self.assertEqual(tray.status_text(), "🔒 Limit na dziś wyczerpany")
+            self.assertIn("Limit na dziś wyczerpany", tray.tooltip())
+        finally:
+            ks.messages_today = original
 
     def test_tooltip(self):
         ks.TABLET.update(ip="192.168.1.50", time=time.time())
