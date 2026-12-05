@@ -453,16 +453,14 @@ class TestServer(unittest.TestCase):
         t = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
         for minute in range(0, 30, 5):  # 25 minutes of play – still allowed
             self.assertTrue(
-                limits.check_availability(self.ctx, t + minute * 60, activity=True)["available"]
+                limits.check_availability(self.ctx, t + minute * 60, activity=True).available
             )
         s = limits.check_availability(self.ctx, t + 30 * 60, activity=True)
-        self.assertFalse(s["available"])
-        self.assertEqual(s["reason"], "przerwa")
-        self.assertEqual(s["back_at"], "11:00")
-        self.assertFalse(limits.check_availability(self.ctx, t + 45 * 60)["available"])
-        self.assertTrue(
-            limits.check_availability(self.ctx, t + 61 * 60, activity=True)["available"]
-        )
+        self.assertFalse(s.available)
+        self.assertEqual(s.reason, "przerwa")
+        self.assertEqual(s.back_at, "11:00")
+        self.assertFalse(limits.check_availability(self.ctx, t + 45 * 60).available)
+        self.assertTrue(limits.check_availability(self.ctx, t + 61 * 60, activity=True).available)
 
     def test_natural_break_resets_play(self):
         self.ctx.settings.values.update({"zabawa_max_min": 30, "przerwa_min": 30})
@@ -470,12 +468,8 @@ class TestServer(unittest.TestCase):
         limits.check_availability(self.ctx, t, activity=True)
         limits.check_availability(self.ctx, t + 20 * 60, activity=True)
         # 40 minutes unused, then another 20 minutes – no forced break
-        self.assertTrue(
-            limits.check_availability(self.ctx, t + 60 * 60, activity=True)["available"]
-        )
-        self.assertTrue(
-            limits.check_availability(self.ctx, t + 80 * 60, activity=True)["available"]
-        )
+        self.assertTrue(limits.check_availability(self.ctx, t + 60 * 60, activity=True).available)
+        self.assertTrue(limits.check_availability(self.ctx, t + 80 * 60, activity=True).available)
 
     def test_presence(self):
         code, d = self.post_json("/api/presence", {})
@@ -916,7 +910,7 @@ class TestServer(unittest.TestCase):
         self.ctx.database.set_state(
             "zabawa", {"start": None, "ostatnio": None, "przerwa_do": time.time() + 600}
         )
-        self.assertFalse(limits.check_availability(self.ctx)["available"])
+        self.assertFalse(limits.check_availability(self.ctx).available)
         self.assertEqual(self.post_json("/api/unblock", {})[0], 403)
         code, d = self.post_json("/api/unblock", {}, tok)
         self.assertTrue(d["availability"]["available"])

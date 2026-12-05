@@ -210,7 +210,7 @@ def chat_endpoint(req, data):
 @post("/api/presence", access=Access.OPEN, tablet=True)
 def presence(req, data):
     # every minute the tablet reports that Ksenia's screen is on – it counts towards play time
-    req.send(200, limits.check_availability(req.ctx, activity=True))
+    req.send(200, limits.check_availability(req.ctx, activity=True).to_dict())
 
 
 @post("/api/new_conversation", access=Access.OPEN)
@@ -304,7 +304,7 @@ def pause_endpoint(req, data):
     paused_until = limits.pause(req.ctx, minutes)
     req.ok(
         until=format_time(Format.HOUR_MINUTE, paused_until),
-        availability=limits.check_availability(req.ctx),
+        availability=limits.check_availability(req.ctx).to_dict(),
     )
 
 
@@ -314,14 +314,14 @@ def add_minutes_endpoint(req, data):
         minutes = limits.parse_added_minutes(data.get("minutes"))
     except (TypeError, ValueError):
         return req.error(400, "Podaj liczbę minut (co najmniej 1).")
-    req.ok(availability=limits.add_minutes(req.ctx, minutes))
+    req.ok(availability=limits.add_minutes(req.ctx, minutes).to_dict())
 
 
 @post("/api/unblock", access=Access.PARENT)
 def unblock(req, data):
     # the parent ends a forced break early
     limits.resume(req.ctx)
-    req.ok(availability=limits.check_availability(req.ctx))
+    req.ok(availability=limits.check_availability(req.ctx).to_dict())
 
 
 @post("/api/check_key", access=Access.PARENT)

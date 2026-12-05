@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 from constants import Mime, Provider, Time, Usage, Wav
-from utils import atomic_write
+from utils import atomic_write, clamp
 
 if TYPE_CHECKING:  # type only: the context sits above this module
     from ksenia.context import AppContext
@@ -33,10 +33,6 @@ NEUTRAL_VOICE = 1.0  # “natural” pitch and rate
 VOICE_MIN, VOICE_MAX = 0.5, 2.0
 AZURE_PITCH_PERCENT = 50  # percent of tone change per slider unit
 AZURE_RATE_PERCENT = 100
-
-
-def _clamp(value, low, high):
-    return min(high, max(low, value))
 
 
 def _http(req, timeout=SERVICE_TIMEOUT_S):
@@ -257,8 +253,8 @@ def list_voices(ctx: "AppContext"):
 def speak(ctx: "AppContext", text, voice, pitch=NEUTRAL_VOICE, rate=NEUTRAL_VOICE):
     """The /api/tts request: pitch and rate are clamped, the result is logged in the history.
     Returns (mp3, from_cache)."""
-    pitch = _clamp(float(pitch), VOICE_MIN, VOICE_MAX)
-    rate = _clamp(float(rate), VOICE_MIN, VOICE_MAX)
+    pitch = clamp(float(pitch), VOICE_MIN, VOICE_MAX)
+    rate = clamp(float(rate), VOICE_MIN, VOICE_MAX)
     audio, from_cache = synthesize(ctx, text, voice, pitch, rate)
     ctx.database.save_history(text, voice, from_cache)
     return audio, from_cache

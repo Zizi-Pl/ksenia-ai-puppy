@@ -137,10 +137,10 @@ def tablet_text(ctx: AppContext):
 
 def status_text(ctx: AppContext):
     s = limits.check_availability(ctx)
-    if s["available"]:
+    if s.available:
         return "🟢 Ksenia dostępna"
-    text = UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna {back_at}")
-    return text.format(back_at=s.get("back_at") or "").strip()
+    text = UNAVAILABLE_TEXTS.get(s.reason or "", "Niedostępna {back_at}")
+    return text.format(back_at=s.back_at or "").strip()
 
 
 def messages_text(ctx: AppContext):
@@ -279,7 +279,7 @@ class Tray:
         )
 
     def refresh(self):
-        paused = not limits.check_availability(self.ctx)["available"]
+        paused = not limits.check_availability(self.ctx).available
         self.icon.icon = self.icons[paused]
         self.icon.title = tooltip(self.ctx)
         self.icon.update_menu()

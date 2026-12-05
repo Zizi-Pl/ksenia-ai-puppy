@@ -2,11 +2,11 @@
 . — entry points (start.py, dev.py, build.py) and helpers shared with the package
   build certificates constants dev start tray utils
 ksenia — backend package on the stdlib ThreadingHTTPServer
-  __init__ __main__ app auth claude context conversation database handler limits network openai_compat pages paths providers reports routes settings settings_form voice
+  __init__ __main__ app auth claude context conversation database handler limits network openai_compat pages paths providers reports request routes settings settings_form voice
 www — child screen (ksenia.*), parent panel (ustawienia.*), certificate page, PWA
   instaluj-certyfikat.html ksenia.css ksenia.html ksenia.js sw.js ustawienia.css ustawienia.html ustawienia.js
 tests — unittest suite with stubbed Claude/TTS; demo.py is the fake-Claude server
-  demo isolation test_behavior test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_routes test_server test_settings_init test_tray test_tts_providers
+  demo isolation test_behavior test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
 scripts — repository tooling
   generate-codebase-index
 
@@ -16,24 +16,25 @@ certificates.py: ip_addresses computer_name host_names create_ca create_server_c
 constants.py: Role Mode Emotion Reason StateKey Provider Stt AiProvider Usage Model Format Time Wav Mime
 dev.py: biome main
 ksenia/app.py: HttpServer HttpsServer start_https log_to_file start_servers message_box main
-ksenia/auth.py: valid_pin Auth
+ksenia/auth.py: valid_pin LoginError Auth login set_first_pin
 ksenia/claude.py: ChatError UsageKeys ChatResult KseniaReply ksenia_reply parse_reply note for_claude system_prompt ask_claude check_anthropic_key
 ksenia/context.py: AppContext
-ksenia/conversation.py: current_session context_start build_context bone_count chat_configured Message check_allowed prepare_message merge_user_message store_question store_reply record_usage award_bone chat save_photo photo_path record_error end_sessions tablet_status
+ksenia/conversation.py: current_session context_start build_context bone_count chat_configured Message check_allowed prepare_message merge_user_message store_question store_reply record_usage award_bone chat chat_from_request save_photo photo_path record_error end_sessions tablet_status
 ksenia/database.py: StoredMessage NewMessage DayStats HistoryEntry ModelUsage MonthUsage Transaction Database
 ksenia/handler.py: Handler
-ksenia/limits.py: messages_today pause resume add_minutes check_availability
+ksenia/limits.py: messages_today Availability parse_pause_minutes parse_added_minutes pause resume add_minutes check_availability
 ksenia/network.py: Connection TabletTracker lan_address
 ksenia/openai_compat.py: strip_thinking parse_local_text local_url check_openai check_local_model OpenAICompatibleProvider LMStudioProvider OpenAIProvider
 ksenia/pages.py: export_html ksenia_urls qr_svg connect_html
 ksenia/paths.py: Paths www_file
-ksenia/providers.py: ChatProvider ClaudeProvider provider_for
-ksenia/reports.py: chat_days parent_messages model_price usage_report
+ksenia/providers.py: ChatProvider ClaudeProvider provider_for provider_to_check
+ksenia/reports.py: chat_days history_entries parent_messages model_price usage_report
+ksenia/request.py: Request
 ksenia/settings.py: Settings
-ksenia/settings_form.py: SettingsError merge_settings
-ksenia/voice.py: VoiceError VoiceListCache TtsProvider AzureTts ElevenTts build_providers azure_stt wav_duration list_voices synthesize
+ksenia/settings_form.py: SettingsError merge_settings save
+ksenia/voice.py: VoiceError VoiceListCache TtsProvider AzureTts ElevenTts build_providers azure_stt wav_duration list_voices speak transcribe is_wav clear_cache synthesize
 tray.py: draw_icon autostart_enabled set_autostart tablet_text status_text messages_text tooltip open_ksenia open_panel open_connect open_folder open_log Tray run
-utils.py: outbound_address atomic_write format_time
+utils.py: outbound_address atomic_write format_time clamp
 
 =ROUTES= (ksenia/routes.py)
 GET pages.CERT_INSTALL_PATH pages.CERT_INSTALL_PATH + '.html' [PLAIN_HTTP] certificate_page
