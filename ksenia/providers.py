@@ -20,6 +20,10 @@ class ChatProvider(Protocol):
 
     def ask(self, system, messages) -> ChatResult: ...
 
+    def banner(self) -> str | None:
+        """The line printed at startup about this provider (None: nothing to say)."""
+        ...
+
     def check(self) -> str:
         """Checks the connection / key; returns a message for the parent or raises ChatError."""
         ...
@@ -46,6 +50,11 @@ class ClaudeProvider:
         # called through the module so tests can replace claude.ask_claude
         return claude.ask_claude(system, messages, self.model, self.key)
 
+    def banner(self):
+        if self.is_configured():
+            return None
+        return "Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania."
+
     def check(self):
         return claude.check_anthropic_key(self.key, self.model)
 
@@ -53,15 +62,21 @@ class ClaudeProvider:
         return self.model
 
 
-def provider_for() -> ChatProvider:
-    """The provider chosen in the settings."""
-    choice = settings.SETTINGS.get("dostawca_ai")
+def _value(values, key):
+    """A setting from `values`, or its default when empty (like settings.setting)."""
+    return values.get(key) or settings.DEFAULTS[key]
+
+
+def provider_for(values=None) -> ChatProvider:
+    """The provider chosen in the settings (`values`: a settings dictionary, default the current settings)."""
+    values = settings.SETTINGS if values is None else values
+    choice = values.get("dostawca_ai")
     if choice == AiProvider.LM_STUDIO:
         return openai_compat.LMStudioProvider(
-            settings.setting("lmstudio_adres"), str(settings.SETTINGS.get("lmstudio_model") or "")
+            _value(values, "lmstudio_adres"), str(values.get("lmstudio_model") or "")
         )
     if choice == AiProvider.OPENAI:
         return openai_compat.OpenAIProvider(
-            settings.SETTINGS.get("openai_klucz") or "", settings.setting("openai_model")
+            values.get("openai_klucz") or "", _value(values, "openai_model")
         )
-    return ClaudeProvider(settings.SETTINGS.get("anthropic_klucz") or "", settings.setting("model"))
+    return ClaudeProvider(values.get("anthropic_klucz") or "", _value(values, "model"))

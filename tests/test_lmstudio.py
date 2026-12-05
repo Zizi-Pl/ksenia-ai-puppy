@@ -16,7 +16,6 @@ import utils  # noqa: E402
 from constants import AiProvider, Format, Usage  # noqa: E402
 from ksenia import claude, conversation, database, openai_compat, reports, settings, settings_form  # noqa: E402
 
-ORIGINAL_LOCAL = openai_compat.ask_local
 ORIGINAL_CLAUDE = claude.ask_claude
 SETTINGS_BEFORE = None
 
@@ -86,7 +85,6 @@ class TestLmStudio(unittest.TestCase):
     def tearDownClass(cls):
         cls.fake.shutdown()
         cls.fake.server_close()
-        openai_compat.ask_local = ORIGINAL_LOCAL
         claude.ask_claude = ORIGINAL_CLAUDE
         settings.SETTINGS.clear()
         settings.SETTINGS.update(SETTINGS_BEFORE)
@@ -121,7 +119,6 @@ class TestLmStudio(unittest.TestCase):
             raise AssertionError("Claude must not be called when LM Studio is chosen")
 
         claude.ask_claude = no_claude
-        openai_compat.ask_local = ORIGINAL_LOCAL
 
     def test_chat_goes_to_lm_studio_without_anthropic_key(self):
         d = conversation.chat("Dlaczego liście żółkną?", "pytanie")
@@ -129,6 +126,9 @@ class TestLmStudio(unittest.TestCase):
         self.assertIn("chlorofil", d["tekst"])
         sent = FakeLmStudio.requests[0]
         self.assertEqual(sent["model"], "gemma-3-12b-it")
+        self.assertIn("max_tokens", sent)
+        self.assertNotIn("max_completion_tokens", sent)
+        self.assertEqual(sent["temperature"], 0.7)
         self.assertEqual(sent["messages"][0]["role"], "system")
         self.assertIn("Ksenią", sent["messages"][0]["content"])
         self.assertEqual(

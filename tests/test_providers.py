@@ -60,6 +60,27 @@ class TestProviderFor(unittest.TestCase):
         set_settings(dostawca_ai=AiProvider.OPENAI, openai_klucz="sk-x")
         self.assertIsInstance(providers.provider_for(), openai_compat.OpenAIProvider)
 
+    def test_explicit_values_override_the_global_settings(self):
+        set_settings(anthropic_klucz="sk-global")
+        provider = providers.provider_for(
+            {"dostawca_ai": AiProvider.OPENAI, "openai_klucz": "sk-given", "openai_model": ""}
+        )
+        self.assertIsInstance(provider, openai_compat.OpenAIProvider)
+        self.assertEqual(provider.key, "sk-given")
+        self.assertEqual(provider.model, settings.DEFAULTS["openai_model"])
+
+    def test_banner(self):
+        set_settings(anthropic_klucz="")
+        self.assertIn("Brak klucza Anthropic", providers.provider_for().banner())
+        set_settings(anthropic_klucz="sk-test")
+        self.assertIsNone(providers.provider_for().banner())
+        set_settings(dostawca_ai=AiProvider.LM_STUDIO, lmstudio_adres="http://x:1/v1")
+        self.assertEqual(
+            providers.provider_for().banner(), "Rozmowa: lokalny model w LM Studio (http://x:1/v1)."
+        )
+        set_settings(dostawca_ai=AiProvider.OPENAI, openai_klucz="k", openai_model="gpt-x")
+        self.assertEqual(providers.provider_for().banner(), "Rozmowa: OpenAI (gpt-x).")
+
     def test_is_configured(self):
         set_settings(anthropic_klucz="")
         self.assertFalse(providers.provider_for().is_configured())

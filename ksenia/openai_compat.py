@@ -156,16 +156,6 @@ _NOT_REACHABLE = (
 _OPENAI_NOT_REACHABLE = "Brak połączenia z internetem albo z usługą OpenAI."
 
 
-def ask_local(system, messages, model, base_url):
-    """Asks a local model in LM Studio. Returns a ChatResult."""
-    return LMStudioProvider(base_url, model).ask(system, messages)
-
-
-def ask_openai(system, messages, model, key):
-    """Asks OpenAI's API. Returns a ChatResult."""
-    return OpenAIProvider(key, model).ask(system, messages)
-
-
 def check_openai(key, model):
     """Checks the OpenAI key and that the model is available (free – the model list only)."""
     if not key:
@@ -288,6 +278,9 @@ class LMStudioProvider(OpenAICompatibleProvider):
     def __init__(self, base_url, model=""):
         super().__init__(base_url, model)
 
+    def banner(self):
+        return "Rozmowa: lokalny model w LM Studio (%s)." % self.base_url
+
     def check(self):
         return check_local_model(self.base_url, self.model)
 
@@ -305,6 +298,9 @@ class OpenAIProvider(OpenAICompatibleProvider):
 
     def is_configured(self):
         return bool(self.key)
+
+    def banner(self):
+        return "Rozmowa: OpenAI (%s)." % self.model
 
     def check(self):
         return check_openai(self.key, self.model)

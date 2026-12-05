@@ -5,7 +5,7 @@ import os
 import time
 from typing import Any
 
-from constants import AiProvider, Format, Mime, Mode, Role, StateKey, Time
+from constants import Format, Mime, Mode, Role, StateKey, Time
 from ksenia import VERSION, claude, database, limits, paths, providers, settings
 from utils import format_time
 
@@ -77,14 +77,6 @@ def _date_of(stamp):
 def _time_of(stamp):
     """Hour and minute from a string in the Format.DATE_TIME format."""
     return stamp[11:16]
-
-
-def uses_local_model():
-    return settings.SETTINGS.get("dostawca_ai") == AiProvider.LM_STUDIO
-
-
-def uses_openai():
-    return settings.SETTINGS.get("dostawca_ai") == AiProvider.OPENAI
 
 
 def chat_configured():

@@ -19,7 +19,7 @@ from http.server import ThreadingHTTPServer  # noqa: E402
 
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
-from constants import Reason  # noqa: E402
+from constants import AiProvider, Reason  # noqa: E402
 from ksenia import (  # noqa: E402
     auth,
     claude,
@@ -28,6 +28,7 @@ from ksenia import (  # noqa: E402
     handler,
     limits,
     network,
+    openai_compat,
     paths,
     settings,
     voice,
@@ -580,6 +581,97 @@ class TestServer(unittest.TestCase):
             self.assertEqual(d["message"], "OK sk-test claude-haiku-5-5")  # mask = the saved key
         finally:
             claude.check_anthropic_key = original
+
+    def test_check_key_openai(self):
+        tok = self.log_in()
+        settings.SETTINGS["openai_klucz"] = "sk-saved"
+        calls = []
+
+        def fake_request(url, body=None, timeout=0, key=None, service=""):
+            calls.append((url, key))
+            return {"data": [{"id": "gpt-4o-mini"}]}
+
+        with mock.patch.object(openai_compat, "_local_request", fake_request):
+            code, d = self.post_json(
+                "/api/check_key",
+                {
+                    "provider": AiProvider.OPENAI,
+                    "key": settings.MASK_CHAR * 5,
+                    "model": "gpt-4o-mini",
+                },
+                tok,
+            )
+            self.assertEqual(code, 200, d)
+            self.assertEqual(
+                calls[-1], (openai_compat.OPENAI_URL + "/models", "sk-saved")
+            )  # masked: saved key
+            code, d = self.post_json(
+                "/api/check_key",
+                {"provider": AiProvider.OPENAI, "key": "sk-typed", "model": "gpt-4o-mini"},
+                tok,
+            )
+            self.assertEqual(code, 200, d)
+            self.assertEqual(calls[-1][1], "sk-typed")
+            code, d = self.post_json(
+                "/api/check_key",
+                {"provider": AiProvider.OPENAI, "key": "sk-typed", "model": "nie-ma"},
+                tok,
+            )
+            self.assertEqual(code, 400)
+            self.assertIn("nie jest dostępny", d["error"])
+        settings.SETTINGS["openai_klucz"] = ""
+        code, d = self.post_json(
+            "/api/check_key", {"provider": AiProvider.OPENAI, "key": settings.MASK_CHAR}, tok
+        )
+        self.assertEqual((code, d["error"]), (400, "Brak klucza OpenAI."))
+
+    def test_check_key_lm_studio(self):
+        tok = self.log_in()
+        urls = []
+
+        def fake_request(url, body=None, timeout=0, key=None, service=""):
+            urls.append(url)
+            return {"data": [{"id": "gemma"}]}
+
+        with mock.patch.object(openai_compat, "_local_request", fake_request):
+            code, d = self.post_json(
+                "/api/check_key",
+                {
+                    "provider": AiProvider.LM_STUDIO,
+                    "url": "http://localhost:1234/v1",
+                    "model": "gemma",
+                },
+                tok,
+            )
+            self.assertEqual(code, 200, d)
+            self.assertEqual(urls[-1], "http://localhost:1234/v1/models")
+            self.assertIn("Model: gemma", d["message"])
+            code, d = self.post_json(
+                "/api/check_key",
+                {"provider": AiProvider.LM_STUDIO, "url": "localhost:1234", "model": "gemma"},
+                tok,
+            )
+            self.assertEqual(code, 400)
+            self.assertIn("http://", d["error"])
+            code, d = self.post_json(
+                "/api/check_key",
+                {"provider": AiProvider.LM_STUDIO, "url": "http://localhost:abc/v1"},
+                tok,
+            )
+            self.assertEqual(
+                (code, d["error"]), (400, "Adres LM Studio ma niepoprawny numer portu.")
+            )
+            code, d = self.post_json(
+                "/api/check_key",
+                {
+                    "provider": AiProvider.LM_STUDIO,
+                    "url": "http://localhost:1234/v1",
+                    "model": "inny",
+                },
+                tok,
+            )
+            self.assertEqual(code, 400)
+            self.assertIn("nie zna modelu inny", d["error"])
 
     def test_first_pin(self):
         settings.SETTINGS["pin_rodzica"] = ""
