@@ -228,6 +228,8 @@ uv sync
 uv run pre-commit install --hook-type pre-commit --hook-type pre-push
 ```
 
+Hooki instalują się też same przy każdym uruchomieniu `build.bat` (lub `uv run build.py`); jeśli folder nie jest kopią repozytorium git albo instalacja się nie uda, wyświetla się komunikat, a budowanie trwa dalej.
+
 Ręczne uruchomienie wszystkiego: `uv run pre-commit run --all-files --hook-stage pre-commit` oraz `uv run pre-commit run --all-files --hook-stage pre-push`. Pojedyncze narzędzia: `uv run ruff check .`, `uv run ruff format .`, `uv run mypy`.
 
 Uwaga: hooki działają tylko na komputerach, na których je zainstalowano, i można je ominąć przez `git commit --no-verify` / `git push --no-verify`. To siatka bezpieczeństwa, a nie twarde wymuszenie.

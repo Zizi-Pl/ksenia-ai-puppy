@@ -1,4 +1,4 @@
-"""Builds Ksenia/Ksenia.exe: runs the tests, then PyInstaller.
+"""Builds Ksenia/Ksenia.exe: installs the git hooks, runs the tests, then PyInstaller.
 
 Run with: uv run build.py [--quiet]
 """
@@ -17,7 +17,32 @@ def run(*args):
         sys.exit(1)
 
 
+def install_git_hooks():
+    """Installs the pre-commit and pre-push git hooks. Never stops the build."""
+    if not os.path.exists(os.path.join(ROOT, ".git")):
+        print("=== Hooki git: pomijam (to nie jest kopia repozytorium git) ===\n")
+        return
+    print("=== Hooki git (pre-commit, pre-push) ===")
+    result = subprocess.call(
+        [
+            sys.executable,
+            "-m",
+            "pre_commit",
+            "install",
+            "--hook-type",
+            "pre-commit",
+            "--hook-type",
+            "pre-push",
+        ],
+        cwd=ROOT,
+    )
+    if result != 0:
+        print("Nie udało się zainstalować hooków git – budowanie trwa dalej.")
+    print()
+
+
 def main():
+    install_git_hooks()
     print("=== Testy serwera (podstawione usługi, bez kluczy) ===")
     run(sys.executable, "-m", "unittest", "discover", "-s", "tests")
     print()
