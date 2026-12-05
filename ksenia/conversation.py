@@ -3,7 +3,7 @@
 import hashlib
 import os
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from constants import Format, Mime, Mode, Role, StateKey, Time
 from ksenia import VERSION, claude, database, limits, paths, providers, settings
@@ -84,25 +84,31 @@ def chat_configured():
     return providers.provider_for().is_configured()
 
 
-def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
-    """The main chat logic. Returns a dictionary to send to the tablet."""
-    now = now or time.time()
-    provider = providers.provider_for()
-    if not provider.is_configured():
-        raise claude.ChatError(provider.missing_message)
+class Message(NamedTuple):
+    """What the child's turn is stored as and sent to the AI as."""
+
+    mode: str
+    role: str
+    text: str
+
+
+def check_allowed(now):
+    """None when chatting is allowed now, else the reply dictionary for the tablet."""
+    availability = limits.check_availability(now, activity=True)
+    if availability["available"]:
+        return None
+    return {
+        "ok": False,
+        "unavailable": True,
+        **claude.ksenia_reply(availability["message"]),
+        "availability": availability,
+    }
+
+
+def prepare_message(text, mode, photo_b64):
+    """Normalizes the input: the mode, the role (child or app note) and the text to store."""
     mode = mode if mode in claude.MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[: claude.MAX_CHILD_TEXT]
-
-    availability = limits.check_availability(now, activity=True)
-    if not availability["available"]:
-        return {
-            "ok": False,
-            "unavailable": True,
-            **claude.ksenia_reply(availability["message"]),
-            "availability": availability,
-        }
-
-    # text sent to Claude and saved in history
     role = Role.CHILD
     if mode == Mode.NUDGE:
         role = Role.NOTE
@@ -117,45 +123,48 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         text = claude.PHOTO_QUESTION
     if not text:
         raise claude.ChatError("Pusta wiadomość.")
+    return Message(mode, role, text)
 
+
+def merge_user_message(messages, message, photo_b64):
+    """Appends the new user turn to the context; merges it into an unanswered previous user turn."""
+    sent = (
+        claude.for_claude(message.text, message.mode)
+        if message.role == Role.CHILD
+        else message.text
+    )
+    content_now: Any = sent
+    if photo_b64:
+        content_now = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": Mime.JPEG, "data": photo_b64},
+            },
+            {"type": "text", "text": sent},
+        ]
+    if messages and messages[-1]["role"] == "user":
+        # the previous message got no answer (e.g. network error) – merge
+        previous = messages.pop()["content"]
+        if isinstance(content_now, list):
+            content_now[1]["text"] = previous + "\n" + sent
+        else:
+            content_now = previous + "\n" + sent
+    messages.append({"role": "user", "content": content_now})
+    return messages
+
+
+def store_question(con, session, message, photo_file, now):
     stamp = format_time(Format.DATE_TIME, now)
-    day = _date_of(stamp)
-    with database.db() as con:
-        session = current_session(con, now, new)
-        messages = build_context(con, session)
-        sent = claude.for_claude(text, mode) if role == Role.CHILD else text
-        content_now = sent
-        if photo_b64:
-            content_now = [
-                {
-                    "type": "image",
-                    "source": {"type": "base64", "media_type": Mime.JPEG, "data": photo_b64},
-                },
-                {"type": "text", "text": sent},
-            ]
-        if messages and messages[-1]["role"] == "user":
-            # the previous message got no answer (e.g. network error) – merge
-            previous = messages.pop()["content"]
-            if isinstance(content_now, list):
-                content_now[1]["text"] = previous + "\n" + sent
-            else:
-                content_now = previous + "\n" + sent
-        messages.append({"role": "user", "content": content_now})
-        con.execute(
-            "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (session, stamp, day, role, text, mode, photo_file),
-        )
-        con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
+    con.execute(
+        "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (session, stamp, _date_of(stamp), message.role, message.text, message.mode, photo_file),
+    )
+    con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
-    result = provider.ask(claude.system_prompt(), messages)
-    model = provider.model_label(result.model)
-    parsed = claude.parse_reply(result.reply)
-    reply_text = parsed.tekst
-    emotion = parsed.emocja
-    bone = parsed.kosteczka
-    awaits = parsed.czeka_na_odpowiedz
 
+def store_reply(session, day, mode, parsed, result, model):
+    """Saves Ksenia's answer with its token counts."""
     with database.db() as con:
         con.execute(
             "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
@@ -165,9 +174,9 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
                 format_time(Format.DATE_TIME),
                 day,
                 Role.KSENIA,
-                reply_text,
+                parsed.tekst,
                 mode,
-                emotion,
+                parsed.emocja,
                 result.tokens_in,
                 result.tokens_out,
                 model,
@@ -176,6 +185,10 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
             ),
         )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
+
+
+def record_usage(provider, result, now):
+    """Adds the call's tokens to the usage counters the provider uses."""
     keys = provider.usage_keys
     database.add_usage(keys.tokens_in, result.tokens_in, now)
     database.add_usage(keys.tokens_out, result.tokens_out, now)
@@ -183,13 +196,44 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         database.add_usage(keys.cache_read, result.cache_read, now)
     if keys.cache_write:
         database.add_usage(keys.cache_write, result.cache_write, now)
+
+
+def award_bone(bone):
+    """Counts a new bone when Ksenia gave one. Returns the total."""
     bones = bone_count()
     if bone:
         bones += 1
         database.set_state(StateKey.BONES, bones)
+    return bones
+
+
+def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
+    """The main chat logic. Returns a dictionary to send to the tablet."""
+    now = now or time.time()
+    provider = providers.provider_for()
+    if not provider.is_configured():
+        raise claude.ChatError(provider.missing_message)
+    unavailable = check_allowed(now)
+    if unavailable:
+        return unavailable
+    message = prepare_message(text, mode, photo_b64)
+
+    day = _date_of(format_time(Format.DATE_TIME, now))
+    with database.db() as con:
+        session = current_session(con, now, new)
+        messages = merge_user_message(build_context(con, session), message, photo_b64)
+        store_question(con, session, message, photo_file, now)
+
+    result = provider.ask(claude.system_prompt(), messages)
+    parsed = claude.parse_reply(result.reply)
+    store_reply(session, day, message.mode, parsed, result, provider.model_label(result.model))
+    record_usage(provider, result, now)
+    bones = award_bone(parsed.kosteczka)
     return {
         "ok": True,
-        **claude.ksenia_reply(reply_text, emotion, bone, awaits),
+        **claude.ksenia_reply(
+            parsed.tekst, parsed.emocja, parsed.kosteczka, parsed.czeka_na_odpowiedz
+        ),
         "kosteczki": bones,
         "sesja": session,
         "availability": limits.check_availability(),
