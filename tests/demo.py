@@ -11,6 +11,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ksenia import app, claude, settings  # noqa: E402
+from ksenia.claude import ChatResult  # noqa: E402
 
 settings.init(tempfile.mkdtemp(prefix="ksenia_demo_"))
 
@@ -38,7 +39,7 @@ REPLIES = itertools.cycle(
 
 def fake_claude(system, messages, model, key):
     text, emotion, bone, awaits = next(REPLIES)
-    return (
+    return ChatResult(
         {"tekst": text, "emocja": emotion, "kosteczka": bone, "czeka_na_odpowiedz": awaits},
         100,
         20,

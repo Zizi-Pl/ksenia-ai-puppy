@@ -1,4 +1,5 @@
-"""LM Studio and OpenAI (both speak the OpenAI chat API): the call, cleaning the reply and the connection check."""
+"""LM Studio and OpenAI (both speak the OpenAI chat API): the call, cleaning the reply, the connection check
+and the providers built on them."""
 
 import http.client
 import json
@@ -8,11 +9,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from constants import Usage
 from ksenia.claude import (
     KEY_CHECK_TIMEOUT_S,
     MAX_REPLY_TOKENS,
     REPLY_SCHEMA,
     ChatError,
+    ChatResult,
+    UsageKeys,
     ksenia_reply,
 )
 
@@ -109,7 +113,9 @@ def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S, key=None, service=LM
     )
     too_slow = "%s odpowiada zbyt wolno. Spróbuj za chwilę." % service
     if service == LM_STUDIO:
-        too_slow = "LM Studio odpowiada zbyt wolno. Model może jeszcze się ładować – spróbuj za chwilę."
+        too_slow = (
+            "LM Studio odpowiada zbyt wolno. Model może jeszcze się ładować – spróbuj za chwilę."
+        )
     not_reachable = _NOT_REACHABLE if service == LM_STUDIO else _OPENAI_NOT_REACHABLE
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -119,9 +125,7 @@ def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S, key=None, service=LM
         if key and e.code == 401:
             raise ChatError("Zły klucz %s. Sprawdź go w ustawieniach rodzica." % service)
         if key and e.code == 429:
-            raise ChatError(
-                "Za dużo pytań naraz albo skończyły się środki na koncie %s." % service
-            )
+            raise ChatError("Za dużo pytań naraz albo skończyły się środki na koncie %s." % service)
         if service == LM_STUDIO:
             raise ChatError(
                 "LM Studio zwróciło błąd (%s). Sprawdź, czy model jest załadowany." % e.code
@@ -152,70 +156,6 @@ _NOT_REACHABLE = (
 _OPENAI_NOT_REACHABLE = "Brak połączenia z internetem albo z usługą OpenAI."
 
 
-def ask_local(system, messages, model, base_url):
-    """Asks a local model in LM Studio.
-
-    Returns (reply_dict, tokens_in, tokens_out, cache, model_name); the first three are like ask_claude.
-    Tests replace this function – LM Studio is not needed.
-    """
-    return _ask_openai_compatible(system, messages, model, base_url, key=None, service=LM_STUDIO)
-
-
-def ask_openai(system, messages, model, key):
-    """Asks OpenAI's API. Returns the same tuple as ask_local.
-
-    Tests replace this function – no real key is needed.
-    """
-    if not key:
-        raise ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
-    return _ask_openai_compatible(system, messages, model, OPENAI_URL, key=key, service=OPENAI)
-
-
-def _ask_openai_compatible(system, messages, model, base_url, key, service):
-    body = {
-        "messages": _local_messages(system, messages),
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "odpowiedz_kseni", "strict": True, "schema": REPLY_SCHEMA},
-        },
-    }
-    if key:
-        # OpenAI: newer models take max_completion_tokens and only the default temperature
-        body["max_completion_tokens"] = MAX_REPLY_TOKENS
-    else:
-        body["max_tokens"] = MAX_REPLY_TOKENS
-        body["temperature"] = 0.7
-    if model:
-        body["model"] = model
-    data = _local_request(
-        base_url.rstrip("/") + "/chat/completions",
-        body,
-        timeout=OPENAI_TIMEOUT_S if key else LOCAL_TIMEOUT_S,
-        key=key,
-        service=service,
-    )
-    try:
-        choice = data["choices"][0]
-        message = choice["message"]
-        text = message.get("content") or ""
-    except (KeyError, IndexError, TypeError, AttributeError):
-        raise ChatError("%s nie zwróciło odpowiedzi." % service)
-    cache = {"write": 0, "read": 0}
-    if message.get("refusal"):
-        reply = ksenia_reply(REFUSAL_TEXT, awaits_reply=True)
-        return reply, 0, 0, cache, str(data.get("model") or model or UNKNOWN_MODEL)
-    reply = parse_local_text(text, truncated=choice.get("finish_reason") == "length")
-    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
-    used_model = str(data.get("model") or model or UNKNOWN_MODEL)
-    return (
-        reply,
-        usage.get("prompt_tokens") or 0,
-        usage.get("completion_tokens") or 0,
-        cache,
-        used_model,
-    )
-
-
 def check_openai(key, model):
     """Checks the OpenAI key and that the model is available (free – the model list only)."""
     if not key:
@@ -224,7 +164,11 @@ def check_openai(key, model):
         OPENAI_URL + "/models", timeout=KEY_CHECK_TIMEOUT_S, key=key, service=OPENAI
     )
     entries = data.get("data")
-    names = {m.get("id") for m in entries if isinstance(m, dict)} if isinstance(entries, list) else set()
+    names = (
+        {m.get("id") for m in entries if isinstance(m, dict)}
+        if isinstance(entries, list)
+        else set()
+    )
     if not model:
         return "Klucz OpenAI działa. Wpisz jeszcze nazwę modelu."
     if model not in names:
@@ -259,3 +203,104 @@ def check_local_model(base_url, model):
         "LM Studio działa. Nie wybrano modelu – użyje załadowanego w LM Studio (na liście: %s)."
         % ", ".join(names[:MAX_LISTED_MODELS])
     )
+
+
+class OpenAICompatibleProvider:
+    """One provider on the OpenAI chat API. Subclasses set what differs: service name, timeout, token parameter."""
+
+    service = ""
+    model_prefix = ""  # prefix of the model name stored in wiadomosci.model
+    usage_keys = UsageKeys("", "")
+    # error when the provider is not configured (None: nothing can be missing)
+    missing_message: str | None = None
+    timeout_s = LOCAL_TIMEOUT_S
+    token_param = "max_tokens"
+    temperature: float | None = None  # None: the API default (newer OpenAI models accept only that)
+
+    def __init__(self, base_url, model, key=None):
+        self.base_url = base_url
+        self.model = model
+        self.key = key
+
+    def is_configured(self):
+        return True
+
+    def model_label(self, used=None):
+        return self.model_prefix + (used or UNKNOWN_MODEL)
+
+    def ask(self, system, messages):
+        if not self.is_configured():
+            raise ChatError(self.missing_message)
+        body = {
+            "messages": _local_messages(system, messages),
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "odpowiedz_kseni", "strict": True, "schema": REPLY_SCHEMA},
+            },
+            self.token_param: MAX_REPLY_TOKENS,
+        }
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
+        if self.model:
+            body["model"] = self.model
+        data = _local_request(
+            self.base_url.rstrip("/") + "/chat/completions",
+            body,
+            timeout=self.timeout_s,
+            key=self.key,
+            service=self.service,
+        )
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+            text = message.get("content") or ""
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise ChatError("%s nie zwróciło odpowiedzi." % self.service)
+        used_model = str(data.get("model") or self.model or UNKNOWN_MODEL)
+        if message.get("refusal"):
+            return ChatResult(ksenia_reply(REFUSAL_TEXT, awaits_reply=True), model=used_model)
+        reply = parse_local_text(text, truncated=choice.get("finish_reason") == "length")
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        return ChatResult(
+            reply,
+            usage.get("prompt_tokens") or 0,
+            usage.get("completion_tokens") or 0,
+            model=used_model,
+        )
+
+
+class LMStudioProvider(OpenAICompatibleProvider):
+    service = LM_STUDIO
+    model_prefix = LOCAL_MODEL_PREFIX
+    usage_keys = UsageKeys(Usage.LOCAL_IN, Usage.LOCAL_OUT)
+    temperature = 0.7
+
+    def __init__(self, base_url, model=""):
+        super().__init__(base_url, model)
+
+    def banner(self):
+        return "Rozmowa: lokalny model w LM Studio (%s)." % self.base_url
+
+    def check(self):
+        return check_local_model(self.base_url, self.model)
+
+
+class OpenAIProvider(OpenAICompatibleProvider):
+    service = OPENAI
+    model_prefix = OPENAI_MODEL_PREFIX
+    usage_keys = UsageKeys(Usage.OPENAI_IN, Usage.OPENAI_OUT)
+    missing_message = "Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach."
+    timeout_s = OPENAI_TIMEOUT_S
+    token_param = "max_completion_tokens"  # newer models take this one
+
+    def __init__(self, key, model=""):
+        super().__init__(OPENAI_URL, model, key)
+
+    def is_configured(self):
+        return bool(self.key)
+
+    def banner(self):
+        return "Rozmowa: OpenAI (%s)." % self.model
+
+    def check(self):
+        return check_openai(self.key, self.model)

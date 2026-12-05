@@ -9,7 +9,7 @@ import time
 from http.server import ThreadingHTTPServer
 
 from constants import Format, Time
-from ksenia import VERSION, conversation, handler, network, pages, paths, settings
+from ksenia import VERSION, handler, network, pages, paths, providers, settings
 from utils import format_time
 
 ALL_INTERFACES = "0.0.0.0"
@@ -166,12 +166,9 @@ def start_servers():
         print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
     print("  Dane:                 %s" % paths.DATA_DIR)
     print("=" * 64)
-    if conversation.uses_local_model():
-        print("  Rozmowa: lokalny model w LM Studio (%s)." % settings.setting("lmstudio_adres"))
-    elif conversation.uses_openai():
-        print("  Rozmowa: OpenAI (%s)." % settings.setting("openai_model"))
-    elif not settings.SETTINGS.get("anthropic_klucz"):
-        print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
+    banner = providers.provider_for().banner()
+    if banner:
+        print("  " + banner)
     if not (settings.SETTINGS["azure_klucz"] or settings.SETTINGS["elevenlabs_klucz"]):
         print("  Brak kluczy do głosów w chmurze – Ksenia użyje głosu tabletu.")
     for s in (srv, srv_https):

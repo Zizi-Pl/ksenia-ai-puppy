@@ -13,6 +13,7 @@ import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 import tray  # noqa: E402
 from constants import Reason  # noqa: E402
 from ksenia import claude, conversation, handler, limits, network, pages, settings  # noqa: E402
+from ksenia.claude import ChatResult  # noqa: E402
 
 
 class TestTray(unittest.TestCase):
@@ -52,7 +53,7 @@ class TestTray(unittest.TestCase):
         original = claude.ask_claude
         claude.ask_claude = lambda *a: (
             calls.append(a)
-            or (
+            or ChatResult(
                 {"tekst": "x", "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": False},
                 1,
                 1,
