@@ -10,18 +10,16 @@ from ksenia import (
     auth,
     claude,
     conversation,
-    database,
     limits,
-    network,
     openai_compat,
     pages,
-    paths,
     providers,
     reports,
     settings,
     settings_form,
     voice,
 )
+from ksenia.context import AppContext
 from utils import format_time
 
 MAX_REQUEST = 100_000
@@ -86,9 +84,10 @@ def certificate_page(h, q):
 
 @get("/ksenia-ca.crt", "/api/certificate.crt", access=Access.PLAIN_HTTP)
 def certificate_file(h, q):
-    if not network.CERT.get("ca_der"):
+    ca_der = h.ctx.connection.cert.get("ca_der")
+    if not ca_der:
         return h._error(404, "HTTPS jest wyłączone.")
-    return h._attachment(network.CERT["ca_der"], Mime.CERTIFICATE, "ksenia-ca.crt")
+    return h._attachment(ca_der, Mime.CERTIFICATE, "ksenia-ca.crt")
 
 
 @get("/api/certificate", access=Access.PLAIN_HTTP)
@@ -98,7 +97,7 @@ def certificate_info(h, q):
 
 @get(pages.CONNECT_PATH, access=Access.PLAIN_HTTP)
 def connect_page(h, q):
-    h._send(200, pages.connect_html(), Mime.HTML)
+    h._send(200, pages.connect_html(h.ctx), Mime.HTML)
 
 
 @get("/", "/index.html", access=Access.OPEN)
@@ -129,13 +128,14 @@ def https_only(path):
 # --- the child's tablet ---------------------------------------------------------
 @get("/api/status", access=Access.OPEN, tablet=True)
 def status(h, q):
-    h._send(200, conversation.tablet_status())
+    h._send(200, conversation.tablet_status(h.ctx))
 
 
 @get("/api/voices", access=Access.OPEN)
 def voices(h, q):
     h._send(
-        200, {"voices": voice.list_voices(), "domyslny": settings.SETTINGS.get("glos_domyslny", "")}
+        200,
+        {"voices": voice.list_voices(h.ctx), "domyslny": h.ctx.settings.get("glos_domyslny", "")},
     )
 
 
@@ -147,7 +147,7 @@ def models(h, q):
 @post("/api/tts", access=Access.OPEN, tablet=True)
 def tts(h, data):
     text = str(data.get("tekst", "")).strip()[:MAX_TTS_TEXT]
-    voice_name = str(data.get("glos", "")) or settings.SETTINGS.get("glos_domyslny", "")
+    voice_name = str(data.get("glos", "")) or h.ctx.settings.get("glos_domyslny", "")
     if not text:
         return h._error(400, "Pusty tekst.")
     try:
@@ -157,12 +157,12 @@ def tts(h, data):
             voice._clamp(pitch, voice.VOICE_MIN, voice.VOICE_MAX),
             voice._clamp(rate, voice.VOICE_MIN, voice.VOICE_MAX),
         )
-        audio, from_cache = voice.synthesize(text, voice_name, pitch, rate)
+        audio, from_cache = voice.synthesize(h.ctx, text, voice_name, pitch, rate)
     except voice.VoiceError as e:
         return h._error(502, str(e))
     except Exception as e:
         return h._server_error(e)
-    database.save_history(text, voice_name, from_cache)
+    h.ctx.database.save_history(text, voice_name, from_cache)
     h._send(200, audio, Mime.MP3, {"X-From-Cache": "1" if from_cache else "0"})
 
 
@@ -179,12 +179,12 @@ def stt(h, data):
     if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
         return h._error(400, "To nie jest nagranie WAV.")
     try:
-        text = voice.azure_stt(wav)
+        text = voice.azure_stt(h.ctx, wav)
     except voice.VoiceError as e:
         return h._error(502, str(e))
     except Exception as e:
         return h._server_error(e)
-    database.add_usage(Usage.STT_AZURE_S, round(voice.wav_duration(wav)))
+    h.ctx.database.usage_add(Usage.STT_AZURE_S, round(voice.wav_duration(wav)))
     h._send(200, {"tekst": text})
 
 
@@ -193,12 +193,13 @@ def chat_endpoint(h, data):
     try:
         b64 = photo_file = None
         if data.get("zdjecie"):
-            if not limits.check_availability()["available"]:
+            if not limits.check_availability(h.ctx)["available"]:
                 b64 = None  # she will not chat anyway – do not save the photo
             else:
-                b64, photo_file = conversation.save_photo(data["zdjecie"])
+                b64, photo_file = conversation.save_photo(h.ctx, data["zdjecie"])
         mode = Mode.PHOTO if photo_file else str(data.get("tryb") or Mode.CHAT)
         result = conversation.chat(
+            h.ctx,
             str(data.get("tekst") or ""),
             mode,
             photo_b64=b64,
@@ -206,13 +207,13 @@ def chat_endpoint(h, data):
             new=bool(data.get("new")),
         )
     except claude.ChatError as e:
-        conversation.record_error(str(e))
+        conversation.record_error(h.ctx, str(e))
         return h._error(502, str(e))
     except Exception as e:
         import traceback
 
         traceback.print_exc()
-        conversation.record_error("Błąd serwera: %r" % e)
+        conversation.record_error(h.ctx, "Błąd serwera: %r" % e)
         return h._server_error(e)
     h._send(200, result)
 
@@ -220,12 +221,12 @@ def chat_endpoint(h, data):
 @post("/api/presence", access=Access.OPEN, tablet=True)
 def presence(h, data):
     # every minute the tablet reports that Ksenia's screen is on – it counts towards play time
-    h._send(200, limits.check_availability(activity=True))
+    h._send(200, limits.check_availability(h.ctx, activity=True))
 
 
 @post("/api/new_conversation", access=Access.OPEN)
 def new_conversation(h, data):
-    conversation.end_sessions()
+    conversation.end_sessions(h.ctx)
     h._ok()
 
 
@@ -233,34 +234,36 @@ def new_conversation(h, data):
 @post("/api/login", access=Access.OPEN)
 def login(h, data):
     ip = h.client_address[0]
-    wait_s = auth.pin_lock_remaining(ip)
+    ctx = h.ctx
+    wait_s = ctx.auth.pin_lock_remaining(ip)
     if wait_s:
         return h._error(429, "Za dużo błędnych prób. Spróbuj za %d s." % wait_s)
-    if not settings.SETTINGS.get("pin_rodzica"):
+    if not ctx.settings.get("pin_rodzica"):
         return h._error(403, "Najpierw ustaw PIN rodzica.", set_pin=True)
-    if not hmac.compare_digest(str(data.get("pin") or ""), str(settings.SETTINGS["pin_rodzica"])):
-        auth.record_bad_pin(ip)
+    if not hmac.compare_digest(str(data.get("pin") or ""), str(ctx.settings.values["pin_rodzica"])):
+        ctx.auth.record_bad_pin(ip)
         return h._error(403, "Zły PIN rodzica.")
-    auth.record_good_pin(ip)
-    h._send(200, {"token": auth.new_token()})
+    ctx.auth.record_good_pin(ip)
+    h._send(200, {"token": ctx.auth.new_token()})
 
 
 @post("/api/set_pin", access=Access.OPEN)
 def set_pin(h, data):
     # only on first run, while there is no PIN yet
-    if settings.SETTINGS.get("pin_rodzica"):
+    ctx = h.ctx
+    if ctx.settings.get("pin_rodzica"):
         return h._error(403, "PIN jest już ustawiony. Zmienisz go po zalogowaniu.")
     pin = str(data.get("pin") or "")
     if not auth.valid_pin(pin):
         return h._error(400, auth.BAD_PIN_FORMAT_MESSAGE)
-    settings.SETTINGS["pin_rodzica"] = pin
-    settings.current().save()
-    h._send(200, {"token": auth.new_token()})
+    ctx.settings.values["pin_rodzica"] = pin
+    ctx.settings.save()
+    h._send(200, {"token": ctx.auth.new_token()})
 
 
 @post("/api/logout", access=Access.PARENT)
 def logout(h, data):
-    auth.TOKENS.pop(h._token(data=data), None)
+    h.ctx.auth.revoke(h._token(data=data))
     h._ok()
 
 
@@ -269,7 +272,7 @@ def logout(h, data):
 def get_settings(h, q):
     h._send(
         200,
-        settings.current().masked(),
+        h.ctx.settings.masked(),
     )
 
 
@@ -279,7 +282,7 @@ def history(h, q):
     if limit is None:
         return
     limit = voice._clamp(limit, 1, reports.MAX_HISTORY)
-    entries = database.current().history(limit)
+    entries = h.ctx.database.history(limit)
     h._send(
         200,
         [
@@ -294,29 +297,29 @@ def conversations(h, q):
     limit = h._limit(q, reports.DEFAULT_MESSAGES)
     if limit is None:
         return
-    h._send(200, reports.parent_messages(q.get("day", [""])[0] or None, limit))
+    h._send(200, reports.parent_messages(h.ctx, q.get("day", [""])[0] or None, limit))
 
 
 @get("/api/days", access=Access.PARENT)
 def days(h, q):
-    h._send(200, reports.chat_days())
+    h._send(200, reports.chat_days(h.ctx))
 
 
 @get("/api/usage", access=Access.PARENT)
 def usage(h, q):
-    h._send(200, reports.usage_report())
+    h._send(200, reports.usage_report(h.ctx))
 
 
 @get("/api/export", access=Access.PARENT)
 def export(h, q):
     date_from, date_to = q.get("from", [""])[0], q.get("to", [""])[0]
-    html = pages.export_html(date_from or None, date_to or None)
+    html = pages.export_html(h.ctx, date_from or None, date_to or None)
     h._attachment(html, Mime.HTML, "ksenia-rozmowy-%s.html" % format_time(Format.DATE))
 
 
 @get("/api/photo", access=Access.PARENT)
 def photo(h, q):
-    p = conversation.photo_path(q.get("file", [""])[0])
+    p = conversation.photo_path(h.ctx, q.get("file", [""])[0])
     if not p:
         return h._error(404, "Nie ma takiego zdjęcia.")
     with open(p, "rb") as f:
@@ -336,10 +339,10 @@ def pause_endpoint(h, data):
         )
     except (TypeError, ValueError):
         return h._error(400, "Podaj liczbę minut.")
-    paused_until = limits.pause(minutes)
+    paused_until = limits.pause(h.ctx, minutes)
     h._ok(
         until=format_time(Format.HOUR_MINUTE, paused_until),
-        availability=limits.check_availability(),
+        availability=limits.check_availability(h.ctx),
     )
 
 
@@ -351,62 +354,62 @@ def add_minutes_endpoint(h, data):
             raise ValueError
     except (TypeError, ValueError):
         return h._error(400, "Podaj liczbę minut (co najmniej 1).")
-    h._ok(availability=limits.add_minutes(minutes))
+    h._ok(availability=limits.add_minutes(h.ctx, minutes))
 
 
 @post("/api/unblock", access=Access.PARENT)
 def unblock(h, data):
     # the parent ends a forced break early
-    limits.resume()
-    h._ok(availability=limits.check_availability())
+    limits.resume(h.ctx)
+    h._ok(availability=limits.check_availability(h.ctx))
 
 
 @post("/api/check_key", access=Access.PARENT)
 def check_key(h, data):
     try:
-        provider = _provider_to_check(data)
+        provider = _provider_to_check(h.ctx, data)
         return h._ok(message=provider.check())
     except (claude.ChatError, ValueError) as e:
         return h._error(400, str(e))
 
 
-def _provider_to_check(data):
+def _provider_to_check(ctx: AppContext, data):
     """The provider named in the request, built from the values typed in the form (or the saved ones)."""
     name = data.get("provider")
     if name == AiProvider.OPENAI:
         key = str(data.get("key") or "").strip()
         if not key or settings.MASK_CHAR in key:
-            key = settings.SETTINGS.get("openai_klucz") or ""
+            key = ctx.settings.get("openai_klucz") or ""
         return openai_compat.OpenAIProvider(
-            key, str(data.get("model") or settings.setting("openai_model")).strip()
+            key, str(data.get("model") or ctx.settings.setting("openai_model")).strip()
         )
     if name == AiProvider.LM_STUDIO:
-        url = openai_compat.local_url(data.get("url") or settings.setting("lmstudio_adres"))
+        url = openai_compat.local_url(data.get("url") or ctx.settings.setting("lmstudio_adres"))
         model = str(data.get("model") or "").strip()[: openai_compat.MAX_URL_LENGTH]
         return openai_compat.LMStudioProvider(url, model)
     key = str(data.get("key") or "").strip()
     if not key or key == settings.MASK:
-        key = settings.SETTINGS.get("anthropic_klucz") or ""
-    return providers.ClaudeProvider(key, str(data.get("model") or settings.setting("model")))
+        key = ctx.settings.get("anthropic_klucz") or ""
+    return providers.ClaudeProvider(key, str(data.get("model") or ctx.settings.setting("model")))
 
 
 @post("/api/settings", access=Access.PARENT)
 def save_settings_endpoint(h, data):
     try:
-        new_settings = settings_form.merge_settings(settings.SETTINGS, data)
+        new_settings = settings_form.merge_settings(h.ctx.settings.values, data)
     except settings_form.SettingsError as e:
         return h._error(400, str(e))
-    settings.current().replace(new_settings)
-    voice._eleven_cache["time"] = 0
+    h.ctx.settings.replace(new_settings)
+    h.ctx.voice_cache.expire()
     h._ok()
 
 
 @post("/api/clear_cache", access=Access.PARENT)
 def clear_cache(h, data):
     n = 0
-    for f in os.listdir(paths.current().cache_dir):
+    for f in os.listdir(h.ctx.paths.cache_dir):
         try:
-            os.remove(os.path.join(paths.current().cache_dir, f))
+            os.remove(os.path.join(h.ctx.paths.cache_dir, f))
             n += 1
         except OSError:
             pass

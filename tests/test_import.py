@@ -1,4 +1,4 @@
-"""Importing the server must not touch the disk; the data folder is chosen by init()."""
+"""Importing the server must not touch the disk; the data folder is chosen by AppContext.create()."""
 
 import dataclasses
 import json
@@ -21,8 +21,8 @@ def run_python(code, data_dir, cwd):
 
 # every module of the package, imported one by one
 MODULES = (
-    "paths network settings database voice limits claude conversation auth reports pages "
-    "settings_form routes handler app"
+    "paths network settings database auth voice limits claude providers context conversation "
+    "reports pages settings_form routes handler app"
 ).split()
 IMPORT_ALL = "import " + ", ".join("ksenia." + m for m in MODULES)
 
@@ -35,23 +35,27 @@ class TestImport(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(os.listdir(work), [])
 
-    def test_refuses_the_disk_before_init(self):
+    def test_no_hidden_global_state(self):
+        """The old module-level shortcuts are gone: state lives in the AppContext only."""
+        code = (
+            "from ksenia import auth, conversation, database, limits, network, paths, settings, voice\n"
+            "gone = [(settings, 'SETTINGS'), (settings, 'current'), (settings, 'init'), (settings, 'setting'),\n"
+            "        (database, 'current'), (database, 'reset'), (database, 'get_state'), (paths, 'current'),\n"
+            "        (paths, 'init'), (auth, 'TOKENS'), (limits, 'TABLET'), (network, 'CERT'),\n"
+            "        (network, 'HTTPS_ERROR'), (voice, '_eleven_cache'), (conversation, 'LAST_ERROR')]\n"
+            "left = [n for m, n in gone if hasattr(m, n)]\n"
+            "raise SystemExit('still there: %s' % left if left else 0)\n"
+        )
         with tempfile.TemporaryDirectory() as work:
-            data_dir = os.path.join(work, "dane")
-            code = (
-                "from ksenia import database, settings\n"
-                "for f in (lambda: database.db().__enter__(), lambda: settings.save_settings({})):\n"
-                "    try:\n        f()\n    except RuntimeError:\n        pass\n"
-                "    else:\n        raise SystemExit('touched the disk')\n"
-            )
-            r = run_python(code, data_dir, work)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(os.listdir(work), [])
+            r = run_python(code, os.path.join(work, "dane"), work)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_init_creates_the_folder_and_settings(self):
+    def test_create_makes_the_folder_and_settings(self):
         with tempfile.TemporaryDirectory() as work:
             data_dir = os.path.join(work, "dane")
-            r = run_python("from ksenia import settings; settings.init()", data_dir, work)
+            r = run_python(
+                "from ksenia.context import AppContext; AppContext.create()", data_dir, work
+            )
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.isfile(os.path.join(data_dir, "ustawienia.json")))
 
@@ -81,17 +85,6 @@ class TestPaths(unittest.TestCase):
             self.assertEqual(
                 paths.Paths.for_data_dir().data_dir, os.path.join(paths.APP_DIR, "dane")
             )
-
-    def test_no_paths_before_init(self):
-        with tempfile.TemporaryDirectory() as work:
-            code = (
-                "from ksenia import paths, settings\n"
-                "for f in (paths.current, settings.current):\n"
-                "    try:\n        f()\n    except RuntimeError:\n        pass\n"
-                "    else:\n        raise SystemExit('no error')\n"
-            )
-            r = run_python(code, os.path.join(work, "dane"), work)
-            self.assertEqual(r.returncode, 0, r.stderr)
 
 
 class TestSettingsClass(unittest.TestCase):

@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from constants import NOTE_PREFIX, Emotion, Mode, Model
-from ksenia import settings
 
 
 # --- chatting with Claude --------------------------------------------------
@@ -193,9 +192,10 @@ def for_claude(text, mode):
     return QUESTION_PREFIX + text if mode == Mode.QUESTION else text
 
 
-def system_prompt():
+def system_prompt(extra_instructions=""):
+    """The prompt, with the parent's extra instructions (the "dodatkowe_instrukcje" setting) appended."""
     text = SYSTEM_PROMPT
-    extra = str(settings.SETTINGS.get("dodatkowe_instrukcje") or "").strip()
+    extra = str(extra_instructions or "").strip()
     if extra:
         text += (
             "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n"

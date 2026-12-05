@@ -1,11 +1,14 @@
 """Parental limits: opening hours, daily message limit, play time, pauses and extra minutes."""
 
 import time
-from typing import Any
+from typing import TYPE_CHECKING
 
 from constants import Format, Reason, StateKey, Time
-from ksenia import database, settings, voice
+from ksenia import settings, voice
 from utils import format_time
+
+if TYPE_CHECKING:  # type only: the context sits above this module
+    from ksenia.context import AppContext
 
 # --- limits: hours, daily limit, play time ----------------------------------
 MAX_PARENT_PAUSE_MIN = Time.MINUTES_PER_DAY
@@ -21,9 +24,9 @@ def _minutes_of_day(hhmm):
         return None
 
 
-def messages_today(now=None):
+def messages_today(ctx: "AppContext", now=None):
     day = format_time(Format.DATE, now or time.time())
-    return database.current().messages_today(day)
+    return ctx.database.messages_today(day)
 
 
 def _empty_play():
@@ -31,8 +34,8 @@ def _empty_play():
     return {"start": None, "ostatnio": None, "przerwa_do": None}
 
 
-def _play_state():
-    return database.get_state(StateKey.PLAY, _empty_play())
+def _play_state(ctx: "AppContext"):
+    return ctx.database.get_state(StateKey.PLAY, _empty_play())
 
 
 def _report_break(result, until):
@@ -46,34 +49,34 @@ def _report_break(result, until):
     )
 
 
-def pause(minutes=None, now=None):
+def pause(ctx: "AppContext", minutes=None, now=None):
     """The parent starts a break: for the given number of minutes or (None) until tomorrow's start hour."""
     now = now or time.time()
     if minutes:
         until = now + minutes * Time.SECONDS_PER_MINUTE
     else:
-        start = _minutes_of_day(settings.SETTINGS.get("godzina_od"))
+        start = _minutes_of_day(ctx.settings.get("godzina_od"))
         if start is None:  # 0 is a valid start hour (midnight)
             start = _minutes_of_day(settings.DEFAULTS["godzina_od"])
         lt = time.localtime(now + Time.SECONDS_PER_DAY)
         hour, minute = divmod(start, Time.MINUTES_PER_HOUR)
         until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, minute, 0, 0, 0, -1))
-    database.set_state(StateKey.PARENT_PAUSE, until)
+    ctx.database.set_state(StateKey.PARENT_PAUSE, until)
     return until
 
 
-def resume():
-    database.set_state(StateKey.PARENT_PAUSE, None)
-    database.set_state(StateKey.PLAY, _empty_play())
+def resume(ctx: "AppContext"):
+    ctx.database.set_state(StateKey.PARENT_PAUSE, None)
+    ctx.database.set_state(StateKey.PLAY, _empty_play())
 
 
-def add_minutes(minutes, now=None):
+def add_minutes(ctx: "AppContext", minutes, now=None):
     """The parent grants extra play minutes: ends the break and leaves (at least) that many minutes until the next one."""
     now = now or time.time()
     minutes = voice._clamp(int(minutes), 1, MAX_EXTRA_MIN)
-    database.set_state(StateKey.PARENT_PAUSE, None)
-    play_s = settings.int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
-    play = _play_state()
+    ctx.database.set_state(StateKey.PARENT_PAUSE, None)
+    play_s = ctx.settings.int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
+    play = _play_state(ctx)
     if play_s:
         if play.get("przerwa_do") and now < play["przerwa_do"] or not play.get("start"):
             # during a break (or with no play in progress): exactly this many minutes remain
@@ -87,24 +90,21 @@ def add_minutes(minutes, now=None):
                 play["start"] + minutes * Time.SECONDS_PER_MINUTE
             )  # during play: move the end by this many minutes
             play["ostatnio"] = now
-        database.set_state(StateKey.PLAY, play)
-    return check_availability(now)
+        ctx.database.set_state(StateKey.PLAY, play)
+    return check_availability(ctx, now)
 
 
-TABLET: dict[str, Any] = {"ip": None, "time": 0}  # last seen tablet (for the tray icon)
-
-
-def check_availability(now=None, activity=False):
+def check_availability(ctx: "AppContext", now=None, activity=False):
     """Whether Ksenia may chat now. activity=True counts this moment as play time.
 
     Returns a dictionary: available, reason (constants from Reason or None), message, back_at.
     """
     now = now or time.time()
-    config = settings.SETTINGS
+    config = ctx.settings.values
     result = {"available": True, "reason": None, "message": "", "back_at": None}
 
     # 0. break set by the parent (from the tray icon)
-    paused_until = database.get_state(StateKey.PARENT_PAUSE)
+    paused_until = ctx.database.get_state(StateKey.PARENT_PAUSE)
     if paused_until and now < paused_until:
         is_tomorrow = time.localtime(paused_until).tm_yday != time.localtime(now).tm_yday
         back_time = format_time(Format.HOUR_MINUTE, paused_until)
@@ -137,8 +137,8 @@ def check_availability(now=None, activity=False):
             return result
 
     # 2. daily message limit
-    limit = settings.int_setting("limit_dzienny")
-    if limit and messages_today(now) >= limit:
+    limit = ctx.settings.int_setting("limit_dzienny")
+    if limit and messages_today(ctx, now) >= limit:
         result.update(
             available=False,
             reason=Reason.LIMIT,
@@ -147,9 +147,9 @@ def check_availability(now=None, activity=False):
         return result
 
     # 3. continuous play time and break
-    play_s = settings.int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
-    break_s = settings.int_setting("przerwa_min") * Time.SECONDS_PER_MINUTE
-    play = _play_state()
+    play_s = ctx.settings.int_setting("zabawa_max_min") * Time.SECONDS_PER_MINUTE
+    break_s = ctx.settings.int_setting("przerwa_min") * Time.SECONDS_PER_MINUTE
+    play = _play_state(ctx)
     if play.get("przerwa_do") and now < play["przerwa_do"]:
         _report_break(result, play["przerwa_do"])
         return result
@@ -165,11 +165,11 @@ def check_availability(now=None, activity=False):
         play["przerwa_do"] = None
         if now - play["start"] >= play_s:
             play.update(start=None, ostatnio=None, przerwa_do=now + break_s if break_s else None)
-            database.set_state(StateKey.PLAY, play)
+            ctx.database.set_state(StateKey.PLAY, play)
             if break_s:
                 _report_break(result, play["przerwa_do"])
                 return result
-        database.set_state(StateKey.PLAY, play)
+        ctx.database.set_state(StateKey.PLAY, play)
     if play_s and play.get("start"):
         result["play_left_min"] = max(
             0, round((play["start"] + play_s - now) / Time.SECONDS_PER_MINUTE)

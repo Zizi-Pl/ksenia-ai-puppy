@@ -5,12 +5,14 @@ import json
 import os
 import time
 import urllib.request
-from typing import Any
+from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 from constants import Mime, Provider, Time, Usage, Wav
-from ksenia import database, paths, settings
 from utils import atomic_write
+
+if TYPE_CHECKING:  # type only: the context sits above this module
+    from ksenia.context import AppContext
 
 
 # --- voice providers -------------------------------------------------------
@@ -50,18 +52,18 @@ def _http(req, timeout=SERVICE_TIMEOUT_S):
         raise VoiceError("Brak połączenia z usługą głosu: %s" % e.reason)
 
 
-def _required_key(setting_name, missing_message):
-    key = settings.SETTINGS[setting_name]
+def _required_key(ctx: "AppContext", setting_name, missing_message):
+    key = ctx.settings.values[setting_name]
     if not key:
         raise VoiceError(missing_message)
     return key
 
 
-def _azure_request(service, path, data, key, headers):
+def _azure_request(ctx: "AppContext", service, path, data, key, headers):
     """POST request to the Azure speech service ("tts" or "stt") in the region from the settings."""
     return urllib.request.Request(
         "https://%s.%s.speech.microsoft.com/%s"
-        % (settings.SETTINGS["azure_region"], service, path),
+        % (ctx.settings.values["azure_region"], service, path),
         data=data,
         method="POST",
         headers={"Ocp-Apim-Subscription-Key": key, **headers},
@@ -72,8 +74,8 @@ def _eleven_headers(key):
     return {"xi-api-key": key}
 
 
-def azure_tts(text, voice, pitch, rate):
-    key = _required_key("azure_klucz", "Brak klucza Azure w ustawieniach.")
+def azure_tts(ctx: "AppContext", text, voice, pitch, rate):
+    key = _required_key(ctx, "azure_klucz", "Brak klucza Azure w ustawieniach.")
     # slider 1.0 = natural; 1.35 ≈ +18% higher
     pitch_percent = "%+d%%" % round((pitch - NEUTRAL_VOICE) * AZURE_PITCH_PERCENT)
     rate_percent = "%+d%%" % round((rate - NEUTRAL_VOICE) * AZURE_RATE_PERCENT)
@@ -84,6 +86,7 @@ def azure_tts(text, voice, pitch, rate):
     )
     return _http(
         _azure_request(
+            ctx,
             "tts",
             "cognitiveservices/v1",
             ssml.encode("utf-8"),
@@ -97,9 +100,9 @@ def azure_tts(text, voice, pitch, rate):
     )
 
 
-def eleven_tts(text, voice, pitch, rate):
-    key = _required_key("elevenlabs_klucz", "Brak klucza ElevenLabs w ustawieniach.")
-    body = json.dumps({"text": text, "model_id": settings.SETTINGS["elevenlabs_model"]}).encode(
+def eleven_tts(ctx: "AppContext", text, voice, pitch, rate):
+    key = _required_key(ctx, "elevenlabs_klucz", "Brak klucza ElevenLabs w ustawieniach.")
+    body = json.dumps({"text": text, "model_id": ctx.settings.values["elevenlabs_model"]}).encode(
         "utf-8"
     )
     req = urllib.request.Request(
@@ -114,13 +117,15 @@ def eleven_tts(text, voice, pitch, rate):
 PROVIDERS = {Provider.AZURE: azure_tts, Provider.ELEVEN: eleven_tts}
 
 
-def azure_stt(wav):
+def azure_stt(ctx: "AppContext", wav):
     """Recognises speech in a WAV recording (PCM 16 kHz mono). Returns the recognised text ('' for silence)."""
     key = _required_key(
+        ctx,
         "azure_klucz",
         "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.",
     )
     req = _azure_request(
+        ctx,
         "stt",
         "speech/recognition/conversation/cognitiveservices/v1?language=%s&format=simple&profanity=masked"
         % LANGUAGE,
@@ -145,13 +150,23 @@ def wav_duration(wav):
     return max(0, len(wav) - Wav.HEADER_B) / float(Wav.BYTES_PER_SECOND)
 
 
-_eleven_cache: dict[str, Any] = {"time": 0, "voices": []}
+class VoiceListCache:
+    """The ElevenLabs voice list of one app, fetched at most every ELEVEN_LIST_TTL_S."""
+
+    def __init__(self):
+        self.time = 0.0
+        self.voices: list = []
+
+    def expire(self):
+        self.time = 0.0
 
 
-def list_voices():
+def list_voices(ctx: "AppContext"):
+    values = ctx.settings.values
+    cache = ctx.voice_cache
     voices = []
-    if settings.SETTINGS["azure_klucz"]:
-        for voice in settings.SETTINGS["azure_glosy"]:
+    if values["azure_klucz"]:
+        for voice in values["azure_glosy"]:
             name = voice.replace(LANGUAGE + "-", "").replace("Neural", "")
             voices.append(
                 {
@@ -160,15 +175,15 @@ def list_voices():
                     "pitch": True,
                 }
             )
-    if settings.SETTINGS["elevenlabs_klucz"]:
-        if time.time() - _eleven_cache["time"] > ELEVEN_LIST_TTL_S:
+    if values["elevenlabs_klucz"]:
+        if time.time() - cache.time > ELEVEN_LIST_TTL_S:
             try:
                 req = urllib.request.Request(
                     ELEVEN_API + "/voices",
-                    headers=_eleven_headers(settings.SETTINGS["elevenlabs_klucz"]),
+                    headers=_eleven_headers(values["elevenlabs_klucz"]),
                 )
                 data = json.loads(_http(req, timeout=ELEVEN_LIST_TIMEOUT_S))
-                _eleven_cache["voices"] = [
+                cache.voices = [
                     {
                         "id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
                         "name": v["name"] + " (ElevenLabs)",
@@ -176,14 +191,14 @@ def list_voices():
                     }
                     for v in data.get("voices", [])
                 ]
-                _eleven_cache["time"] = time.time()
+                cache.time = time.time()
             except Exception as e:
                 print("ElevenLabs – nie pobrano listy głosów:", e)
-        voices.extend(_eleven_cache["voices"])
+        voices.extend(cache.voices)
     return voices
 
 
-def synthesize(text, voice, pitch, rate):
+def synthesize(ctx: "AppContext", text, voice, pitch, rate):
     """Returns (mp3, from_cache)."""
     if Provider.SEPARATOR not in voice:
         raise VoiceError("Nieznany głos.")
@@ -195,14 +210,14 @@ def synthesize(text, voice, pitch, rate):
     key = hashlib.sha256(
         json.dumps([text, voice, round(pitch, 2), round(rate, 2)]).encode("utf-8")
     ).hexdigest()
-    path = os.path.join(paths.current().cache_dir, key + ".mp3")
+    path = os.path.join(ctx.paths.cache_dir, key + ".mp3")
     if os.path.exists(path):
         with open(path, "rb") as f:
             return f.read(), True
-    audio = PROVIDERS[provider](text, name, pitch, rate)
+    audio = PROVIDERS[provider](ctx, text, name, pitch, rate)
     if not audio:
         raise VoiceError("Usługa zwróciła puste nagranie.")
-    database.add_usage(
+    ctx.database.usage_add(
         Usage.TTS_PREFIX + provider, len(text)
     )  # count only what really went to the service
     with atomic_write(path) as f:

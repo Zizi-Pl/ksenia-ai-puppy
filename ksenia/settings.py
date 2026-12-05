@@ -1,11 +1,11 @@
-"""Settings file (ustawienia.json): defaults, loading, saving and init(), which chooses the data folder."""
+"""Settings file (ustawienia.json): defaults, loading and saving (the Settings class)."""
 
 import json
 import os
 import threading
 
 from constants import AiProvider, Model, Stt
-from ksenia import database, paths
+from ksenia import paths
 from utils import atomic_write
 
 MODELS = [
@@ -94,13 +94,20 @@ class Settings:
     """The settings of one data folder: the values (keys stay Polish, as in ustawienia.json),
     reading and saving the file, and typed accessors for the values used most.
 
-    `values` is the live dict; it is also what the module-level `SETTINGS` points to.
+    `values` is the live dict, shared by every thread of the app.
     """
 
     def __init__(self, paths_: paths.Paths, values: dict | None = None):
         self.paths = paths_
         self.values: dict = {} if values is None else values
         self._lock = threading.Lock()
+
+    @classmethod
+    def load(cls, paths_: paths.Paths) -> "Settings":
+        """The settings of a data folder. WRITES TO DISK when the file is missing or incomplete."""
+        settings = cls(paths_)
+        settings.replace(settings.read_or_create(), save=False)
+        return settings
 
     # --- access ---
     def get(self, key, default=None):
@@ -190,59 +197,3 @@ class Settings:
             atomic_write(self.paths.settings_file, "w", encoding="utf-8") as f,
         ):
             json.dump(self.values if data is None else data, f, ensure_ascii=False, indent=2)
-
-
-SETTINGS: dict = {}  # the values of the current Settings; the same dict object for the whole run
-_current: Settings | None = None
-
-
-def current() -> Settings:
-    """The Settings built by init(); fails clearly if init() has not run yet."""
-    if _current is None:
-        raise RuntimeError("the data folder is not chosen yet – call init() first")
-    return _current
-
-
-# Thin wrappers over the current Settings, kept so existing call sites and tests keep working.
-def initial_instructions():
-    return current().initial_instructions()
-
-
-def load_settings():
-    return current().read_or_create()
-
-
-def save_settings(data):
-    current().save(data)
-
-
-def setting(key):
-    """Value of a setting, or the default from DEFAULTS when it is empty (missing, "", 0, None)."""
-    return current().setting(key)
-
-
-def int_setting(key):
-    """A setting as an integer; empty means 0 (e.g. “no limit”)."""
-    return current().int_setting(key)
-
-
-def http_port():
-    return current().http_port
-
-
-def is_initialized() -> bool:
-    """True once init() has completed (paths and settings both)."""
-    return _current is not None
-
-
-def init(data_dir=None):
-    """Chooses the data folder, creates it and loads the settings. Called once by main() (or a test).
-
-    Without an argument: KSENIA_DANE, else dane/ next to the program.
-    """
-    global _current
-    folder = paths.init(data_dir)
-    os.makedirs(folder.cache_dir, exist_ok=True)
-    database.reset()
-    _current = Settings(folder, SETTINGS)
-    _current.replace(_current.read_or_create(), save=False)

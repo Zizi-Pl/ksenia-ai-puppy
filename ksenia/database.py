@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from constants import Format, Role
-from ksenia import paths
 from utils import format_time
 
 DB_TIMEOUT_S = 10  # how long we wait while another thread holds the database
@@ -380,48 +379,3 @@ class Database:
             total = int(tx.get_state(key, 0)) + by
             tx.set_state(key, total)
             return total
-
-
-# --- the database of the current data folder -----------------------------------
-_current: Database | None = None
-
-
-def current() -> Database:
-    """The Database for the data folder chosen by settings.init() (one object per file)."""
-    global _current
-    path = paths.current().db_file
-    if _current is None or _current.path != path:
-        _current = Database(path)
-    return _current
-
-
-def reset() -> None:
-    """Forgets the current Database (a new data folder was chosen); the schema is checked again."""
-    global _current
-    _current = None
-
-
-def db():
-    """Raw connection to the current database (tests and one-off scripts)."""
-    return current().connect()
-
-
-# Shortcuts used across the app
-def save_history(text, voice, from_cache):
-    current().save_history(text, voice, from_cache)
-
-
-def add_usage(kind, amount, now=None):
-    current().usage_add(kind, amount, now)
-
-
-def monthly_usage(month=None):
-    return current().usage_of_month(month)
-
-
-def get_state(key, default=None):
-    return current().get_state(key, default)
-
-
-def set_state(key, value):
-    current().set_state(key, value)

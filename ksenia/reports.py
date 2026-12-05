@@ -3,7 +3,8 @@
 from typing import Any
 
 from constants import Format, Time, Usage
-from ksenia import conversation, database, limits, openai_compat, settings, voice
+from ksenia import conversation, limits, openai_compat, settings, voice
+from ksenia.context import AppContext
 from utils import format_time
 
 # --- parent panel: conversations, usage, export ------------------------------
@@ -13,7 +14,7 @@ MAX_HISTORY, DEFAULT_HISTORY = 500, 100
 MAX_PREVIOUS_MONTH_ROWS = 60
 
 
-def chat_days():
+def chat_days(ctx: AppContext):
     return [
         {
             "dzien": d.day,
@@ -23,11 +24,13 @@ def chat_days():
             "from": d.first_time,
             "to": d.last_time,
         }
-        for d in database.current().chat_days()
+        for d in ctx.database.chat_days()
     ]
 
 
-def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None):
+def parent_messages(
+    ctx: AppContext, day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None
+):
     """Messages in time order (for a day or a range of days)."""
     limit = voice._clamp(limit, 1, MAX_MESSAGES)
     return [
@@ -41,7 +44,7 @@ def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=No
             "emocja": m.emotion,
             "zdjecie": m.photo,
         }
-        for m in database.current().messages(day, date_from, date_to, limit)
+        for m in ctx.database.messages(day, date_from, date_to, limit)
     ]
 
 
@@ -63,11 +66,11 @@ def model_price(model, default):
     return next((m["price"] for m in settings.MODELS if m["id"] == model), default)
 
 
-def usage_report():
+def usage_report(ctx: AppContext):
     month = format_time(Format.MONTH)
-    u = database.monthly_usage(month)
-    price = model_price(settings.SETTINGS.get("model"), settings.MODELS[0]["price"])
-    by_model, earlier = database.current().usage_report_rows(month, MAX_PREVIOUS_MONTH_ROWS)
+    u = ctx.database.usage_of_month(month)
+    price = model_price(ctx.settings.get("model"), settings.MODELS[0]["price"])
+    by_model, earlier = ctx.database.usage_report_rows(month, MAX_PREVIOUS_MONTH_ROWS)
     cost = 0.0
     for usage in by_model:
         price_in, price_out = model_price(usage.model, price)
@@ -103,11 +106,11 @@ def usage_report():
         "local_out": u.get(Usage.LOCAL_OUT, 0),
         "openai_in": u.get(Usage.OPENAI_IN, 0),
         "openai_out": u.get(Usage.OPENAI_OUT, 0),
-        "messages_today": limits.messages_today(),
-        "limit_dzienny": settings.int_setting("limit_dzienny"),
-        "kosteczki": conversation.bone_count(),
-        "availability": limits.check_availability(),
-        "last_error": conversation.LAST_ERROR if conversation.LAST_ERROR["time"] else None,
+        "messages_today": limits.messages_today(ctx),
+        "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
+        "kosteczki": conversation.bone_count(ctx),
+        "availability": limits.check_availability(ctx),
+        "last_error": dict(ctx.last_error) if ctx.last_error["time"] else None,
         "previous": [
             {"miesiac": earlier_month, **v}
             for earlier_month, v in sorted(previous_months.items(), reverse=True)

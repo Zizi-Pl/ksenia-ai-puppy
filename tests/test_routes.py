@@ -6,12 +6,11 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
-from ksenia import handler, routes, settings  # noqa: E402
+from ksenia import app, handler, routes  # noqa: E402
 
 handler.Handler.log_message = lambda *a: None  # keep the test log quiet
 
@@ -42,7 +41,8 @@ PARENT_POST = {
 class TestRouteTable(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
+        cls.ctx = isolation.new_context()
+        cls.srv = app.HttpServer(("127.0.0.1", 0), handler.Handler, cls.ctx)
         cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -92,7 +92,7 @@ class TestRouteTable(unittest.TestCase):
         )
 
     def test_parent_routes_refuse_a_missing_token(self):
-        settings.SETTINGS["pin_rodzica"] = "1234"
+        self.ctx.settings.values["pin_rodzica"] = "1234"
         for path in sorted(PARENT_GET):
             self.assertEqual(self.request("GET", path), 403, path)
         for path in sorted(PARENT_POST):
