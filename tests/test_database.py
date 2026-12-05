@@ -8,7 +8,6 @@ import unittest
 import isolation  # noqa: F401  (chooses the temporary data folder)
 
 from constants import Role, StateKey
-from ksenia import database
 from ksenia.database import Database, NewMessage
 
 # the `wiadomosci` and `zuzycie` tables as released before the cache columns and chat_days existed
