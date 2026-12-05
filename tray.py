@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
 """
 Ksenia's icon in the Windows tray (next to the clock). Ksenia runs without a console window;
 she can only be closed from this icon's menu.
 """
+
 import os
 import sys
 import threading
@@ -12,9 +12,9 @@ import webbrowser
 import pystray
 from PIL import Image, ImageDraw
 
-import ksenia_server as ks
+from constants import Format, Reason, Time
+from ksenia import auth, limits, network, pages, paths, settings
 from utils import format_time
-from constants import Time, Format, Reason
 
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "Ksenia"
@@ -25,25 +25,25 @@ WHITE = (255, 255, 255, 255)
 CREAM = (250, 240, 222, 255)
 TRANSPARENT = (0, 0, 0, 0)
 
-NAME = "Ksenia"                        # icon name and notification title
+NAME = "Ksenia"  # icon name and notification title
 ICON_SIZE = 256
 TRAY_ICON_SIZE = 64
-MAX_TOOLTIP = 127                      # Windows shows at most this many characters in the tooltip
+MAX_TOOLTIP = 127  # Windows shows at most this many characters in the tooltip
 TABLET_CONNECTED_S = 2 * Time.SECONDS_PER_MINUTE
 REFRESH_S = 20
 
-# reason for unavailability → menu text; %s is the return time
+# reason for unavailability → menu text; {back_at} is the return time (not every text uses it)
 UNAVAILABLE_TEXTS = {
-    Reason.PAUSE: "⏸️ Przerwa do %s",
-    Reason.BREAK: "☕ Przerwa po zabawie do %s",
-    Reason.HOURS: "🌙 Poza godzinami (od %s)",
+    Reason.PAUSE: "⏸️ Przerwa do {back_at}",
+    Reason.BREAK: "☕ Przerwa po zabawie do {back_at}",
+    Reason.HOURS: "🌙 Poza godzinami (od {back_at})",
     Reason.LIMIT: "🔒 Limit na dziś wyczerpany",
 }
 
 
 # --- icon -------------------------------------------------------------------
 def _dog_image():
-    for base in (ks.RES_DIR, ks.APP_DIR):
+    for base in (paths.RES_DIR, paths.APP_DIR):
         p = os.path.join(base, "icon.ico")
         if os.path.exists(p):
             im = Image.open(p)
@@ -90,12 +90,16 @@ def draw_icon(paused=False, size=ICON_SIZE):
 def _startup_command():
     if getattr(sys, "frozen", False):
         return '"%s"' % sys.executable
-    return '"%s" "%s"' % (sys.executable.replace("python.exe", "pythonw.exe"), os.path.abspath(ks.__file__))
+    return '"%s" "%s"' % (
+        sys.executable.replace("python.exe", "pythonw.exe"),
+        os.path.join(paths.APP_DIR, "start.py"),
+    )
 
 
 def autostart_enabled():
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY) as k:
             return bool(winreg.QueryValueEx(k, AUTOSTART_NAME)[0])
     except OSError:
@@ -104,6 +108,7 @@ def autostart_enabled():
 
 def set_autostart(enable):
     import winreg
+
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if enable:
             winreg.SetValueEx(k, AUTOSTART_NAME, 0, winreg.REG_SZ, _startup_command())
@@ -116,29 +121,30 @@ def set_autostart(enable):
 
 # --- status texts for the menu ----------------------------------------------
 def _tablet_connected():
-    return bool(ks.TABLET["time"]) and time.time() - ks.TABLET["time"] < TABLET_CONNECTED_S
+    return bool(limits.TABLET["time"]) and time.time() - limits.TABLET["time"] < TABLET_CONNECTED_S
 
 
 def _tablet_last_seen():
-    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, ks.TABLET["time"])
+    return "Tablet: ostatnio %s" % format_time(Format.HOUR_MINUTE, limits.TABLET["time"])
 
 
 def tablet_text():
-    if not ks.TABLET["time"]:
+    if not limits.TABLET["time"]:
         return "📱 Tablet: jeszcze się nie łączył"
     return "📱 " + ("Tablet: połączony" if _tablet_connected() else _tablet_last_seen())
 
 
 def status_text():
-    s = ks.check_availability()
+    s = limits.check_availability()
     if s["available"]:
         return "🟢 Ksenia dostępna"
-    return UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna %s") % (s.get("back_at") or "")
+    text = UNAVAILABLE_TEXTS.get(s["reason"], "Niedostępna {back_at}")
+    return text.format(back_at=s.get("back_at") or "").strip()
 
 
 def messages_text():
-    limit = ks.int_setting("limit_dzienny")
-    n = ks.messages_today()
+    limit = settings.int_setting("limit_dzienny")
+    n = limits.messages_today()
     return "💬 Wiadomości dziś: %d%s" % (n, " / %d" % limit if limit else "")
 
 
@@ -146,24 +152,28 @@ def tooltip():
     """Tooltip shown on hovering the icon: status, tablet, server address."""
     status = status_text().split(" ", 1)[1]
     if _tablet_connected():
-        tablet = "Tablet: połączony (%s)" % ks.TABLET["ip"]
-    elif ks.TABLET["time"]:
+        tablet = "Tablet: połączony (%s)" % limits.TABLET["ip"]
+    elif limits.TABLET["time"]:
         tablet = _tablet_last_seen()
     else:
         tablet = "Tablet: nie połączony"
-    ip = ks.lan_address()
-    if ks.CERT.get("port"):
-        server = "Serwer: %s:%d (https), :%d (http)" % (ip, ks.CERT["port"], ks.http_port())
+    ip = network.lan_address()
+    if network.CERT.get("port"):
+        server = "Serwer: %s:%d (https), :%d (http)" % (
+            ip,
+            network.CERT["port"],
+            settings.http_port(),
+        )
     else:
-        server = "Serwer: %s:%d (bez https!)" % (ip, ks.http_port())
+        server = "Serwer: %s:%d (bez https!)" % (ip, settings.http_port())
     return ("Ksenia – %s\n%s\n%s" % (status, tablet, server))[:MAX_TOOLTIP]
 
 
 # --- menu actions -----------------------------------------------------------
 def _local_url(path=""):
-    if ks.CERT.get("port"):
-        return "https://localhost:%d/%s" % (ks.CERT["port"], path)
-    return "http://localhost:%d/%s" % (ks.http_port(), path)
+    if network.CERT.get("port"):
+        return "https://localhost:%d/%s" % (network.CERT["port"], path)
+    return "http://localhost:%d/%s" % (settings.http_port(), path)
 
 
 def open_ksenia(*_):
@@ -173,20 +183,20 @@ def open_ksenia(*_):
 def open_panel(*_):
     # from the parent's computer the panel opens at once – without typing the PIN (token in the # part of the URL,
     # which reaches neither the server nor the log)
-    webbrowser.open(_local_url("ustawienia#t=" + ks.new_token()))
+    webbrowser.open(_local_url("ustawienia#t=" + auth.new_token()))
 
 
 def open_connect(*_):
-    webbrowser.open("http://localhost:%d%s" % (ks.http_port(), ks.CONNECT_PATH))
+    webbrowser.open("http://localhost:%d%s" % (settings.http_port(), pages.CONNECT_PATH))
 
 
 def open_folder(*_):
-    os.startfile(ks.DATA_DIR)
+    os.startfile(paths.DATA_DIR)
 
 
 def open_log(*_):
-    if os.path.exists(ks.LOG_FILE):
-        os.startfile(ks.LOG_FILE)
+    if os.path.exists(paths.LOG_FILE):
+        os.startfile(paths.LOG_FILE)
 
 
 class Tray:
@@ -201,13 +211,14 @@ class Tray:
 
     def pause(self, minutes):
         def action(*_):
-            until = ks.pause(minutes)
+            until = limits.pause(minutes)
             self.refresh()
             self.notify("Ksenia ma przerwę do %s." % format_time(Format.HOUR_MINUTE, until))
+
         return action
 
     def resume(self, *_):
-        ks.resume()
+        limits.resume()
         self.refresh()
         self.notify("Ksenia znów może się bawić.")
 
@@ -240,25 +251,31 @@ class Tray:
             M(lambda _: tablet_text(), None, **inactive),
             M(lambda _: messages_text(), None, **inactive),
             Sep,
-            M("⏸️ Przerwa dla dziecka", pystray.Menu(
-                M("15 minut", self.pause(15)),
-                M("30 minut", self.pause(30)),
-                M("1 godzina", self.pause(60)),
-                M("Do jutra", self.pause(None)),
-                Sep,
-                M("▶️ Wznów teraz", self.resume),
-            )),
+            M(
+                "⏸️ Przerwa dla dziecka",
+                pystray.Menu(
+                    M("15 minut", self.pause(15)),
+                    M("30 minut", self.pause(30)),
+                    M("1 godzina", self.pause(60)),
+                    M("Do jutra", self.pause(None)),
+                    Sep,
+                    M("▶️ Wznów teraz", self.resume),
+                ),
+            ),
             Sep,
             M("📁 Folder danych", open_folder),
             M("📄 Dziennik", open_log),
-            M("🚀 Uruchamiaj razem z Windows", self.toggle_autostart,
-              checked=lambda _: autostart_enabled()),
+            M(
+                "🚀 Uruchamiaj razem z Windows",
+                self.toggle_autostart,
+                checked=lambda _: autostart_enabled(),
+            ),
             Sep,
             M("❌ Zakończ Ksenię", self.quit_app),
         )
 
     def refresh(self):
-        paused = not ks.check_availability()["available"]
+        paused = not limits.check_availability()["available"]
         self.icon.icon = self.icons[paused]
         self.icon.title = tooltip()
         self.icon.update_menu()
@@ -273,13 +290,18 @@ class Tray:
     def _start(self, icon):
         icon.visible = True
         self.refresh()
-        ksenia, cert = ks.ksenia_urls()
-        print("Zasobnik: ikonka gotowa, Ksenia pod %s%s" % (ksenia, "" if cert else " (bez https: %s)" % ks.HTTPS_ERROR["text"]))
+        ksenia, cert = pages.ksenia_urls()
+        print(
+            "Zasobnik: ikonka gotowa, Ksenia pod %s%s"
+            % (ksenia, "" if cert else " (bez https: %s)" % network.HTTPS_ERROR["text"])
+        )
         if cert:
             self.notify("Ksenia działa. Na tablecie: %s" % ksenia)
         else:
-            self.notify("Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
-                        % (ks.HTTPS_ERROR["text"] or "wyłączone"))
+            self.notify(
+                "Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
+                % (network.HTTPS_ERROR["text"] or "wyłączone")
+            )
         threading.Thread(target=self._refresh_loop, daemon=True).start()
 
     def run(self):
@@ -290,6 +312,6 @@ def run(srv, srv_https):
     Tray(srv, srv_https).run()
 
 
-if __name__ == "__main__":       # icon preview
+if __name__ == "__main__":  # icon preview
     draw_icon(False).save("icon-tray.png")
     draw_icon(True).save("icon-tray-pause.png")

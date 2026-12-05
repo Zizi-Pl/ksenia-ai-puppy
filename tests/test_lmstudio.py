@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 """Tests of the local model in LM Studio. LM Studio is replaced by a tiny fake server on localhost."""
+
 import base64
 import json
 import os
@@ -7,22 +7,34 @@ import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolation  # noqa: E402,F401  (must precede ksenia_server)
-import ksenia_server as ks  # noqa: E402
-from constants import AiProvider, Usage  # noqa: E402
+import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
-ORIGINAL_LOCAL = ks.ask_local
-ORIGINAL_CLAUDE = ks.ask_claude
+import utils  # noqa: E402
+from constants import AiProvider, Format, Usage  # noqa: E402
+from ksenia import claude, conversation, database, local_model, reports, settings, settings_form  # noqa: E402
+
+ORIGINAL_LOCAL = local_model.ask_local
+ORIGINAL_CLAUDE = claude.ask_claude
+SETTINGS_BEFORE = None
 
 
 class FakeLmStudio(BaseHTTPRequestHandler):
     """Answers like LM Studio's OpenAI-compatible server and remembers the last request."""
+
     requests = []
-    content = json.dumps({"tekst": "Liście żółkną, bo drzewo przestaje robić chlorofil.", "emocja": "zamyslenie",
-                          "kosteczka": False, "czeka_na_odpowiedz": True})
+    content = json.dumps(
+        {
+            "tekst": "Liście żółkną, bo drzewo przestaje robić chlorofil.",
+            "emocja": "zamyslenie",
+            "kosteczka": False,
+            "czeka_na_odpowiedz": True,
+        }
+    )
     models = ["gemma-3-12b-it"]
+    finish_reason = "stop"
 
     def log_message(self, *a):
         pass
@@ -43,13 +55,22 @@ class FakeLmStudio(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         FakeLmStudio.requests.append(json.loads(self.rfile.read(n)))
-        self._send({"choices": [{"message": {"content": self.content}}],
-                    "usage": {"prompt_tokens": 900, "completion_tokens": 60}})
+        self._send(
+            {
+                "choices": [
+                    {"message": {"content": self.content}, "finish_reason": self.finish_reason}
+                ],
+                "model": "gemma-3-12b-it",
+                "usage": {"prompt_tokens": 900, "completion_tokens": 60},
+            }
+        )
 
 
 class TestLmStudio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        global SETTINGS_BEFORE
+        SETTINGS_BEFORE = dict(settings.SETTINGS)
         cls.fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeLmStudio)
         cls.url = "http://127.0.0.1:%d/v1" % cls.fake.server_address[1]
         threading.Thread(target=cls.fake.serve_forever, daemon=True).start()
@@ -58,84 +79,191 @@ class TestLmStudio(unittest.TestCase):
     def tearDownClass(cls):
         cls.fake.shutdown()
         cls.fake.server_close()
-        ks.ask_local = ORIGINAL_LOCAL
-        ks.ask_claude = ORIGINAL_CLAUDE
+        local_model.ask_local = ORIGINAL_LOCAL
+        claude.ask_claude = ORIGINAL_CLAUDE
+        settings.SETTINGS.clear()
+        settings.SETTINGS.update(SETTINGS_BEFORE)
 
     def setUp(self):
-        ks.SETTINGS.clear()
-        ks.SETTINGS.update(dict(ks.DEFAULTS))
-        ks.SETTINGS.update({"dostawca_ai": AiProvider.LM_STUDIO, "lmstudio_adres": self.url,
-                            "lmstudio_model": "gemma-3-12b-it", "anthropic_klucz": "",
-                            "godzina_od": "00:00", "godzina_do": "00:00"})
-        with ks.db() as con:
+        settings.SETTINGS.clear()
+        settings.SETTINGS.update(dict(settings.DEFAULTS))
+        settings.SETTINGS.update(
+            {
+                "dostawca_ai": AiProvider.LM_STUDIO,
+                "lmstudio_adres": self.url,
+                "lmstudio_model": "gemma-3-12b-it",
+                "anthropic_klucz": "",
+                "godzina_od": "00:00",
+                "godzina_do": "00:00",
+            }
+        )
+        with database.db() as con:
             for t in ("wiadomosci", "sesje", "zuzycie", "stan"):
                 con.execute("DELETE FROM " + t)
         FakeLmStudio.requests.clear()
-        FakeLmStudio.content = json.dumps({"tekst": "Liście żółkną, bo drzewo przestaje robić chlorofil.",
-                                           "emocja": "zamyslenie", "kosteczka": False,
-                                           "czeka_na_odpowiedz": True})
+        FakeLmStudio.content = json.dumps(
+            {
+                "tekst": "Liście żółkną, bo drzewo przestaje robić chlorofil.",
+                "emocja": "zamyslenie",
+                "kosteczka": False,
+                "czeka_na_odpowiedz": True,
+            }
+        )
 
         def no_claude(*a):
             raise AssertionError("Claude must not be called when LM Studio is chosen")
-        ks.ask_claude = no_claude
-        ks.ask_local = ORIGINAL_LOCAL
+
+        claude.ask_claude = no_claude
+        local_model.ask_local = ORIGINAL_LOCAL
 
     def test_chat_goes_to_lm_studio_without_anthropic_key(self):
-        d = ks.chat("Dlaczego liście żółkną?", "pytanie")
+        d = conversation.chat("Dlaczego liście żółkną?", "pytanie")
         self.assertTrue(d["ok"])
         self.assertIn("chlorofil", d["tekst"])
         sent = FakeLmStudio.requests[0]
         self.assertEqual(sent["model"], "gemma-3-12b-it")
         self.assertEqual(sent["messages"][0]["role"], "system")
         self.assertIn("Ksenią", sent["messages"][0]["content"])
-        self.assertEqual(sent["messages"][-1], {"role": "user", "content": "[Pytanie do AI] Dlaczego liście żółkną?"})
+        self.assertEqual(
+            sent["messages"][-1],
+            {"role": "user", "content": "[Pytanie do AI] Dlaczego liście żółkną?"},
+        )
         self.assertEqual(sent["response_format"]["type"], "json_schema")
-        self.assertEqual(sent["response_format"]["json_schema"]["schema"], ks.REPLY_SCHEMA)
+        self.assertEqual(sent["response_format"]["json_schema"]["schema"], claude.REPLY_SCHEMA)
         # local tokens are counted separately and cost nothing
-        u = ks.monthly_usage()
+        u = database.monthly_usage(utils.format_time(Format.MONTH))
         self.assertEqual((u.get(Usage.LOCAL_IN), u.get(Usage.LOCAL_OUT)), (900, 60))
         self.assertIsNone(u.get(Usage.CLAUDE_IN))
-        report = ks.usage_report()
+        report = reports.usage_report()
         self.assertEqual(report["claude_cost_usd"], 0)
         self.assertEqual((report["local_in"], report["local_out"]), (900, 60))
-        with ks.db() as con:
+        with database.db() as con:
             model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
         self.assertEqual(model, "lmstudio:gemma-3-12b-it")
-        self.assertTrue(ks.tablet_status()["chat"])
+        self.assertTrue(conversation.tablet_status()["chat"])
 
     def test_photo_is_sent_as_data_url(self):
         jpg = b"\xff\xd8\xff\xe0" + b"x" * 50
-        ks.chat("Co to jest?", "zdjecie", photo_b64=base64.b64encode(jpg).decode(), photo_file="a.jpg")
+        conversation.chat(
+            "Co to jest?", "zdjecie", photo_b64=base64.b64encode(jpg).decode(), photo_file="a.jpg"
+        )
         content = FakeLmStudio.requests[0]["messages"][-1]["content"]
         self.assertEqual(content[0]["type"], "image_url")
         self.assertTrue(content[0]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
         self.assertEqual(content[1], {"type": "text", "text": "Co to jest?"})
 
     def test_thinking_and_plain_text_replies(self):
-        FakeLmStudio.content = '<think>hmm</think>{"tekst": "Hau!", "emocja": "radosc", "kosteczka": false, ' \
-                               '"czeka_na_odpowiedz": false}'
-        self.assertEqual(ks.chat("Cześć")["tekst"], "Hau!")
+        FakeLmStudio.content = (
+            '<think>hmm</think>{"tekst": "Hau!", "emocja": "radosc", "kosteczka": false, '
+            '"czeka_na_odpowiedz": false}'
+        )
+        self.assertEqual(conversation.chat("Cześć")["tekst"], "Hau!")
         FakeLmStudio.content = "Zwykły tekst bez JSON-a."
-        self.assertEqual(ks.chat("Cześć")["tekst"], "Zwykły tekst bez JSON-a.")
+        self.assertEqual(conversation.chat("Cześć")["tekst"], "Zwykły tekst bez JSON-a.")
 
     def test_lm_studio_not_running(self):
-        ks.SETTINGS["lmstudio_adres"] = "http://127.0.0.1:9/v1"        # nothing listens here
-        with self.assertRaises(ks.ChatError) as e:
-            ks.chat("Cześć")
+        settings.SETTINGS["lmstudio_adres"] = "http://127.0.0.1:9/v1"  # nothing listens here
+        with self.assertRaises(claude.ChatError) as e:
+            conversation.chat("Cześć")
         self.assertIn("LM Studio", str(e.exception))
 
     def test_check_local_model(self):
-        self.assertIn("gemma-3-12b-it", ks.check_local_model(self.url, ""))
-        with self.assertRaises(ks.ChatError):
-            ks.check_local_model(self.url, "nie-ma-takiego")
+        self.assertIn("gemma-3-12b-it", local_model.check_local_model(self.url, ""))
+        with self.assertRaises(claude.ChatError):
+            local_model.check_local_model(self.url, "nie-ma-takiego")
 
     def test_settings_validation(self):
-        new = ks.merge_settings(ks.SETTINGS, {"dostawca_ai": "claude", "lmstudio_adres": "http://192.168.1.5:1234/v1/"})
+        new = settings_form.merge_settings(
+            settings.SETTINGS,
+            {"dostawca_ai": "claude", "lmstudio_adres": "http://192.168.1.5:1234/v1/"},
+        )
         self.assertEqual(new["lmstudio_adres"], "http://192.168.1.5:1234/v1")
-        with self.assertRaises(ks.SettingsError):
-            ks.merge_settings(ks.SETTINGS, {"dostawca_ai": "chatgpt"})
-        with self.assertRaises(ks.SettingsError):
-            ks.merge_settings(ks.SETTINGS, {"lmstudio_adres": "file:///C:/Windows"})
+        with self.assertRaises(settings_form.SettingsError):
+            settings_form.merge_settings(settings.SETTINGS, {"dostawca_ai": "chatgpt"})
+        with self.assertRaises(settings_form.SettingsError):
+            settings_form.merge_settings(
+                settings.SETTINGS, {"lmstudio_adres": "file:///C:/Windows"}
+            )
+
+    def test_unbalanced_thinking_never_reaches_the_child(self):
+        for raw in (
+            "<think>The child asked",
+            'reasoning</think>{"tekst": "Hau!", "emocja": "radosc", '
+            '"kosteczka": false, "czeka_na_odpowiedz": false}',
+        ):
+            FakeLmStudio.content = raw
+            text = conversation.chat("Cześć")["tekst"]
+            self.assertNotIn("think", text.lower())
+            self.assertNotIn("child asked", text)
+            self.assertNotIn("reasoning", text)
+
+    def test_markdown_and_broken_json_are_not_read_aloud(self):
+        FakeLmStudio.content = (
+            '```json\n{"tekst": "Hau!", "emocja": "radosc", "kosteczka": false, '
+            '"czeka_na_odpowiedz": false}\n```'
+        )
+        self.assertEqual(conversation.chat("Cześć")["tekst"], "Hau!")
+        FakeLmStudio.content = '{"tekst": "Liście żół'
+        self.assertEqual(conversation.chat("Cześć")["tekst"], local_model.FALLBACK_TEXT)
+
+    def test_truncated_reply_gives_polish_error(self):
+        FakeLmStudio.content = '{"tekst": "Liście żół'
+        FakeLmStudio.finish_reason = "length"
+        try:
+            with self.assertRaises(claude.ChatError) as e:
+                conversation.chat("Cześć")
+        finally:
+            FakeLmStudio.finish_reason = "stop"
+        self.assertIn("za długa", str(e.exception))
+
+    def test_http_error_text_stays_out_of_the_message(self):
+        class Broken(FakeLmStudio):
+            def do_POST(self):
+                body = b"Internal secret English error text"
+                self.send_response(500)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Broken)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        settings.SETTINGS["lmstudio_adres"] = "http://127.0.0.1:%d/v1" % srv.server_address[1]
+        try:
+            with self.assertRaises(claude.ChatError) as e:
+                conversation.chat("Cześć")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertNotIn("secret", str(e.exception))
+        self.assertIn("LM Studio", str(e.exception))
+
+    def test_bad_address_and_odd_responses(self):
+        with self.assertRaises(settings_form.SettingsError):
+            settings_form.merge_settings(
+                settings.SETTINGS, {"lmstudio_adres": "http://localhost:12a4/v1"}
+            )
+        with self.assertRaises(settings_form.SettingsError):
+            settings_form.merge_settings(settings.SETTINGS, {"lmstudio_adres": "http://"})
+        FakeLmStudio.models = []
+        try:
+            with self.assertRaises(claude.ChatError):
+                local_model.check_local_model(self.url, "")
+        finally:
+            FakeLmStudio.models = ["gemma-3-12b-it"]
+        # a response that is a JSON list instead of an object
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b"[]"
+            with self.assertRaises(claude.ChatError):
+                local_model.check_local_model(self.url, "")
+
+    def test_empty_model_records_the_model_that_answered(self):
+        settings.SETTINGS["lmstudio_model"] = ""
+        conversation.chat("Cześć")
+        self.assertNotIn("model", FakeLmStudio.requests[0])
+        with database.db() as con:
+            model = con.execute("SELECT model FROM wiadomosci WHERE rola='ksenia'").fetchone()[0]
+        self.assertEqual(model, "lmstudio:gemma-3-12b-it")
+        self.assertIn("Nie wybrano modelu", local_model.check_local_model(self.url, ""))
 
 
 if __name__ == "__main__":

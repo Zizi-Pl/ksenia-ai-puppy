@@ -16,18 +16,25 @@ Language rules:
 ## Commands
 
 ```sh
-uv sync                                                      # create .venv and install deps (uv run does it automatically)
-uv run python -m unittest discover -s tests                      # all tests (Claude/TTS stubbed; no keys or internet)
-uv run python -m unittest tests.test_server.TestServer.test_pages   # single test
-uv run python -m unittest discover -s tests -k chat                    # tests matching a substring
-uv run python tests/demo.py                                      # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
-uv run python ksenia_server.py --konsola                         # real server, ports 8765 (http) / 8443 (https)
-uv run build.py                                          # Windows only: test, PyInstaller -> Ksenia/Ksenia.exe
+uv sync                                       # create .venv and install deps (uv run does it automatically)
+uv run dev.py                                 # list the tasks below (dev.py is the single entry point; extra args pass through)
+uv run dev.py test                            # all tests (Claude/TTS stubbed; no keys or internet)
+uv run dev.py test tests.test_server.TestServer.test_pages   # single test
+uv run dev.py test -k chat                    # tests matching a substring
+uv run dev.py demo                            # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
+uv run dev.py run --konsola                   # real server, ports 8765 (http) / 8443 (https)
+uv run dev.py check                           # ruff check + ruff format --check + mypy + Biome (JavaScript lint; needs Node, skipped with a warning without it)
+uv run dev.py fix                             # ruff --fix + ruff format + Biome safe fixes
+uv run dev.py lint-js                         # only the JavaScript linter
+uv run dev.py hooks                           # install the git hooks
+uv run dev.py build                           # test, PyInstaller -> Ksenia/Ksenia.exe (same as uv run build.py / build.bat)
 ```
 
-No linter or formatter is configured.
+The older direct commands (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) still work. Keep `dev.py` in step if you add a dev task.
 
-**Importing `ksenia_server` has side effects**: it creates the data folder and writes `ustawienia.json`. Set `KSENIA_DANE` to a temp directory *before* the import (as the tests and `demo.py` do), otherwise `./dane` is created in the repo.
+Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
+
+**Importing the `ksenia` package has no side effects**: the data folder is chosen and created by `settings.init(data_dir=None)` (called by `app.main()`; defaults to `KSENIA_DANE`, else `./dane`). Until then `paths.DATA_DIR` and the paths derived from it are `None` and `database.db()` / `settings.save_settings()` raise. Tests get a temporary folder from `tests/isolation.py` (`init(tmp)`), `demo.py` does the same; never call `init()` without an argument in a test.
 
 ## No real API keys during development or testing
 
@@ -43,30 +50,32 @@ The project is hosted on GitHub. When the work on a branch is finished, push it 
 
 ## Architecture
 
-- `ksenia_server.py` — the backend, on the stdlib `ThreadingHTTPServer`: settings, SQLite, TTS/STT, parent limits, Claude conversation, parent panel, export, routing (`Handler`), startup.
+- `start.py` — entry point (`uv run start.py`, and the PyInstaller script); calls `ksenia.app.main()`.
+- `ksenia/` — the backend package, on the stdlib `ThreadingHTTPServer`. Modules, bottom-up: `paths` (program/data folders; `DATA_DIR` etc. are set by `choose_data_dir`), `network` (`CERT`, `HTTPS_ERROR`, `lan_address`), `settings` (settings file, `init()`), `database` (SQLite, usage, state), `voice` (TTS/STT), `limits` (hours, daily limit, play time, pauses, `TABLET`), `claude` (prompt, reply schema, API call), `conversation` (`chat()`, photos, `tablet_status`), `auth` (PIN, tokens), `reports` (parent conversations, usage), `pages` (export, QR, connect page), `settings_form` (validating saved settings), `routes` (the route table), `handler` (HTTP plumbing and dispatch), `app` (servers, HTTPS, `main()`). Modules call each other as `module.name(...)` (never `from module import name`), so a test can replace one function or value on its module. A module must not import one above it.
+- Routes: `routes.py` holds the route table. Each endpoint is a function registered with `@get(path, access=...)` or `@post(path, access=...)`, taking `(handler, query)` or `(handler, data)`. `Access.PARENT` needs the parent token, `Access.OPEN` is the tablet (refused/redirected on plain http while https runs), `Access.PLAIN_HTTP` is certificate set-up only. `handler.Handler` looks the path up in `GET_ROUTES` / `POST_ROUTES`; unknown `www/` file names are served as before.
 - `constants.py` — shared constants grouped in plain classes (roles, modes, emotions, block reasons, state keys, voice providers, usage counters, date and WAV formats, MIME types). Many values are stored in the database or read by `www/`. Limits used in one place stay next to their code.
 - `utils.py` — small stdlib-only helpers (LAN address probe, atomic file write, time formatting), shared with `certificates.py`.
 - `certificates.py` — home CA with Name Constraints (LAN ranges and this computer's names only) plus the server certificate, reissued when the IP changes or expiry nears.
-- `tray.py` — Windows tray icon. It does `import ksenia_server` and must get the *same* module object as `__main__` (see the `sys.modules` alias at the bottom of the server), so state like tokens, `CERT` and `TABLET` is shared.
-- `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` (child screen: SVG dog, speech, camera, games), `ustawienia.html` (parent panel), PWA files. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
+- `tray.py` — Windows tray icon. It imports the `ksenia` modules it needs (`auth`, `limits`, `network`, `pages`, `paths`, `settings`) and shares their state; `main()` calls `tray.run(srv, srv_https)`.
+- `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` + `ksenia.css` + `ksenia.js` (child screen: SVG dog, speech, camera, games), `ustawienia.html` + `ustawienia.css` + `ustawienia.js` (parent panel), PWA files. CSS and JS are separate files linted by Biome (`biome.json`, `package.json`); files are served flat by base name from `www/`. `instaluj-certyfikat.html` keeps its style and script inline on purpose: it is served on plain http before the tablet trusts the certificate, and other `www/` files are redirected to https. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
 
 ### Conversation flow
 
-`POST /api/chat` → `chat()`: availability check (`check_availability`) → pick or open a session → last N messages as context → `ask_claude()` → store reply, token usage and bones. Claude must answer in the JSON shape `REPLY_SCHEMA` (`tekst`, `emocja`, `kosteczka`, `czeka_na_odpowiedz`). The tablet then asks `/api/tts` for audio (cached in `dane/cache_glosu`) and animates the dog.
+`POST /api/chat` → `conversation.chat()`: availability check (`limits.check_availability`) → pick or open a session → last N messages as context → `claude.ask_claude()` → store reply, token usage and bones. Claude must answer in the JSON shape `REPLY_SCHEMA` (`tekst`, `emocja`, `kosteczka`, `czeka_na_odpowiedz`). The tablet then asks `/api/tts` for audio (cached in `dane/cache_glosu`) and animates the dog.
 
 Messages with role `notatka` (prefixed `[Notatka]`) are generated by the app (game start, idle prompting) and count toward the daily message limit.
 
-Tests and `demo.py` work by replacing the module-level `ask_claude` and `PROVIDERS` entries, so keep external calls behind those.
+Tests and `demo.py` work by replacing `claude.ask_claude` and the `voice.PROVIDERS` entries, so keep external calls behind those (and call them as `claude.ask_claude(...)`, not via a `from` import).
 
 ### Changes that span several places
 
 - **New setting**: add to `DEFAULTS` (the save endpoint ignores other keys); add to `SECRET_SETTINGS` / `NUMERIC_SETTINGS` / `API_KEY_SETTINGS` / `SETTING_VALIDATORS` as needed; expose via `tablet_status()` if the tablet needs it; add the field to `www/ustawienia.html`.
-- **New parent-only endpoint**: add its path to the token-gated tuple in `do_GET` or `do_POST`. A route not listed there is open to anyone on the network.
+- **New endpoint**: add a function to `ksenia/routes.py` with `@get(...)` / `@post(...)` and an explicit `access=`. Parent-only data must use `Access.PARENT`; add the path to `PARENT_GET` / `PARENT_POST` in `tests/test_routes.py`, which pins the parent routes.
 - **New game**: `Mode` in `constants.py`, `MODES`, the games section of `SYSTEM_PROMPT`, a `data-mode` button in `www/ksenia.html`, and its label in `MODE_NAMES` in `www/ustawienia.html`.
 - **New emotion**: `Emotion` (including `Emotion.ALL`) in `constants.py`, `SYSTEM_PROMPT`, the mood mapping and CSS in `www/ksenia.html`, and the icon (`EMO`) in `www/ustawienia.html`.
 - **New model**: `Model` in `constants.py`, `MODELS` (prices drive the usage-cost report; README has a cost table too). `ask_claude` selects the refusal-fallback beta call by model-ID prefix (`MODELS_WITH_FALLBACK`).
 - **New Python dependency or data file**: also check the PyInstaller flags in `build.py` (and `pyproject.toml` + `uv.lock`) (`--add-data`, `--hidden-import`).
-- **Changing the cached PWA shell**: bump `CACHE` in `www/sw.js`.
+- **Changing the cached PWA shell** (including adding a CSS/JS file the main page loads): update `SHELL` and bump `CACHE` in `www/sw.js`.
 
 ## Constraints
 

@@ -41,7 +41,7 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 
 ## Technologia
 
-- **Serwer:** Python 3.10+ (biblioteka standardowa + `anthropic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
+- **Serwer:** Python 3.13 (biblioteka standardowa + `anthropic`, `pydantic`, `cryptography`, `pystray`, `Pillow`, `qrcode`), spakowany PyInstallerem do jednego `Ksenia.exe`.
 - **Strona:** czysty HTML, CSS i JavaScript bez frameworków; piesek rysowany w SVG, futerko generowane w JS; Web Speech API, Web Audio, PWA (manifest + service worker).
 - **AI:** Claude Messages API ze strukturalną odpowiedzią (JSON Schema); domyślnie model Haiku, do zmiany w panelu.
 - **Pamięć podręczna (prompt caching):** prompt systemowy i cała dotychczasowa rozmowa są czytane z cache Claude (ok. 10× taniej). Kontekst nie jest oknem przesuwanym o jedną wiadomość, tylko rośnie od N do 3×N wiadomości i wtedy jednym skokiem wraca do N ostatnich – dzięki temu początek rozmowy jest stały i cache trafia. Panel pokazuje, jaka część wejścia przyszła z cache.
@@ -51,13 +51,15 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 
 | Plik | Co zawiera |
 |---|---|
-| `ksenia_server.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
+| `start.py` | punkt startowy serwera (z niego buduje się też `Ksenia.exe`) |
+| `ksenia/` | pakiet serwera: `settings`, `database`, `voice` (TTS/STT), `limits`, `claude`, `conversation`, `auth`, `reports`, `pages`, `routes` (tabela tras z poziomem dostępu), `handler`, `app` |
 | `certificates.py` | domowy urząd certyfikacji i certyfikat HTTPS |
 | `tray.py` | ikonka w zasobniku Windows i jej menu |
-| `www/ksenia.html` | ekran dziecka z pieskiem |
-| `www/ustawienia.html` | panel rodzica |
+| `www/ksenia.html`, `ksenia.css`, `ksenia.js` | ekran dziecka z pieskiem (strona, style, skrypt) |
+| `www/ustawienia.html`, `ustawienia.css`, `ustawienia.js` | panel rodzica (strona, style, skrypt) |
 | `www/instaluj-certyfikat.html` | instrukcja instalacji certyfikatu na Androidzie |
 | `constants.py` | wspólne stałe serwera (role, tryby, emocje, powody przerwy, formaty) |
+| `package.json`, `biome.json` | tylko linter JavaScriptu (Biome); strona w `www/` nie ma kroku budowania |
 | `utils.py` | drobne funkcje pomocnicze serwera i certyfikatów |
 | `tests/` | testy automatyczne i tryb pokazowy (`demo.py`, udawany Claude) |
 | `build.bat`, `build.py`, `pyproject.toml`, `uv.lock`, `.python-version` | budowanie `Ksenia.exe` (`build.bat` – dwuklik na Windows) i zależności (uv) |
@@ -96,14 +98,14 @@ Na Macu Ksenię uruchamia się w oknie Terminala – gotowej aplikacji ani ikonk
 2. Uruchomienie (w folderze z Ksenią):
 
    ```sh
-   caffeinate -i uv run ksenia_server.py
+   caffeinate -i uv run start.py
    ```
 
    `caffeinate -i` nie pozwala Macowi zasnąć z bezczynności, dopóki Ksenia działa (zamknięcie klapy laptopa nadal go usypia). Ksenię zamyka się klawiszami Ctrl+C.
 
 3. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
 
-Dane są w folderze `dane` obok `ksenia_server.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
+Dane są w folderze `dane` obok `start.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
 
 ## Ikonka w zasobniku (obok zegara)
 
@@ -199,7 +201,7 @@ Obok exe tworzy się folder `dane`:
 - `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
 
-Jeśli obok exe położysz folder `www` z własnym `ksenia.html`, serwer użyje go zamiast wbudowanego – można poprawiać stronę bez przebudowy exe.
+Jeśli obok exe położysz folder `www` z własnym `ksenia.html` (albo `ksenia.js`, `ksenia.css`), serwer użyje go zamiast wbudowanego pliku o tej samej nazwie – można poprawiać stronę bez przebudowy exe.
 
 ## Panel rodzica (`/ustawienia`)
 
@@ -214,8 +216,33 @@ Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pol
 
 ## Testy i tryb pokazowy (dla programisty)
 
-- `uv run python -m unittest discover -s tests` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
-- `uv run python tests/demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+Wszystko uruchamia się przez uv (na Windows, macOS i Linuksie tak samo) jednym poleceniem `uv run dev.py <zadanie>`:
+
+- `uv run dev.py test` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu. Można dodać filtr lub nazwę testu, np. `uv run dev.py test -k chat`.
+- `uv run dev.py demo` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+- `uv run dev.py run --konsola` – prawdziwy serwer (dane w folderze `dane`).
+- `uv run dev.py check` – Ruff (lint, format), mypy i linter JavaScriptu Biome, jak w hookach git (Biome wymaga [Node.js](https://nodejs.org); bez niego ten krok jest pomijany z ostrzeżeniem, a przy pierwszym uruchomieniu sam instaluje się przez `npm`); `uv run dev.py fix` naprawia to, co Ruff i Biome umieją naprawić, i formatuje kod Pythona. `uv run dev.py lint-js` uruchamia sam linter JavaScriptu.
+- `uv run dev.py hooks` – instaluje hooki git (opisane niżej).
+- `uv run dev.py build` – testy i budowanie `Ksenia.exe` (to samo co `build.bat`). Samo `uv run dev.py` wypisuje listę zadań.
+
+Dawne polecenia (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) nadal działają.
+
+## Sprawdzanie kodu (hooki git)
+
+Repozytorium ma hooki [pre-commit](https://pre-commit.com), które uruchamiają się same: przy `git commit` Ruff (lint i formatowanie) oraz Biome (gdy zmieniono pliki `www/*.js`), przy `git push` mypy (typy) i testy. Dzięki temu błędy nie trafiają na GitHuba.
+
+**Instalacja (raz na każdym komputerze, także na Windows – w PowerShellu lub cmd, w folderze repozytorium):**
+
+```
+uv sync
+uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+Hooki instalują się też same przy każdym uruchomieniu `build.bat` (lub `uv run build.py`); jeśli folder nie jest kopią repozytorium git albo instalacja się nie uda, wyświetla się komunikat, a budowanie trwa dalej.
+
+Ręczne uruchomienie wszystkiego: `uv run pre-commit run --all-files --hook-stage pre-commit` oraz `uv run pre-commit run --all-files --hook-stage pre-push`. Pojedyncze narzędzia: `uv run ruff check .`, `uv run ruff format .`, `uv run mypy`.
+
+Uwaga: hooki działają tylko na komputerach, na których je zainstalowano, i można je ominąć przez `git commit --no-verify` / `git push --no-verify`. To siatka bezpieczeństwa, a nie twarde wymuszenie.
 
 ## Gdy coś nie działa
 

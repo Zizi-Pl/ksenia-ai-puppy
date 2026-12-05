@@ -3,20 +3,45 @@ name = "ksenia"
 version = "0.1.0"
 description = "Ksenia – głosowy piesek-asystent dla dziecka"
 readme = "README.md"
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.13,<3.14"
 dependencies = [
     "anthropic>=2.17",
     "cryptography>=44",
     "pystray>=0.19",
     "Pillow>=10",
     "qrcode>=7",
+    "pydantic>=2.14.4",
 ]
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.6.2",
     "pyinstaller>=6",
+    "ruff>=0.17.6",
 ]
 
 [tool.uv]
 # Aplikacja, a nie biblioteka – nie budujemy z niej pakietu.
 package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["dane", "build", "dist", "Ksenia"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+# Długie linie (teksty po polsku, komentarze) – formatowanie zostawia je w spokoju.
+ignore = [
+    "E501",   # długie linie
+    "UP031",  # formatowanie %-owe – wiele istniejących miejsc, do osobnej zmiany
+    "B904",   # raise ... from – j.w.
+    "B905",   # zip(strict=)
+]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+check_untyped_defs = false
+files = ["ksenia", "start.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py"]
