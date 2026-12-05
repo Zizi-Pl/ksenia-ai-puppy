@@ -371,6 +371,31 @@ class TestAppTexts(unittest.TestCase):
         self.assertEqual(durations, [0, 0, 0, 0, 60, 120, 240, 480, 900, 900])
 
 
+class TestReplyModel(unittest.TestCase):
+    def test_schema_keys_and_emotions(self):
+        schema = ks.REPLY_SCHEMA
+        self.assertEqual(
+            set(schema["required"]), {"tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"}
+        )
+        self.assertEqual(schema["properties"]["emocja"]["enum"], list(ks.EMOTIONS))
+        self.assertFalse(schema["additionalProperties"])
+        self.assertNotIn("title", schema)
+
+    def test_valid_reply(self):
+        r = ks.parse_reply(ks.ksenia_reply(" Hau! ", "radosc", True, True))
+        self.assertEqual(
+            (r.tekst, r.emocja, r.kosteczka, r.czeka_na_odpowiedz), ("Hau!", "radosc", True, True)
+        )
+
+    def test_odd_reply_gets_safe_values(self):
+        r = ks.parse_reply({"tekst": "", "emocja": "zlosc", "kosteczka": None})
+        self.assertTrue(r.tekst.startswith("Hau!"))
+        self.assertEqual(r.emocja, "spokoj")
+        self.assertFalse(r.kosteczka)
+        self.assertFalse(r.czeka_na_odpowiedz)
+        self.assertEqual(ks.parse_reply(None).emocja, "spokoj")
+
+
 class TestUtils(unittest.TestCase):
     def test_atomic_write_keeps_file_on_error(self):
         folder = tempfile.TemporaryDirectory(prefix="ksenia_zapis_")
