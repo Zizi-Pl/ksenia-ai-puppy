@@ -22,6 +22,13 @@ repos:
         files: ^www/.*\.js$|^biome\.json$
         pass_filenames: false
         stages: [pre-commit]
+      - id: codebase-index
+        name: regenerate CODEBASE_INDEX
+        entry: uv run python scripts/generate-codebase-index.py --stage
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
       - id: mypy
         name: mypy
         entry: uv run mypy
