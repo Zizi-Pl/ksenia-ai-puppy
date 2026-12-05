@@ -28,6 +28,9 @@
   button { font:inherit; font-weight:800; font-size:15px; border:none; border-radius:12px; padding:11px 16px;
            background:linear-gradient(90deg,#f0a020,#f07a20); color:#fff; cursor:pointer; }
   button.alt { background:#fdeccb; color:#6a4310; }
+  a.btnlink { display:inline-block; font-weight:800; font-size:15px; border-radius:12px; padding:11px 16px;
+              text-decoration:none; background:linear-gradient(90deg,#f0a020,#f07a20); color:#fff; }
+  a.btnlink.alt { background:#fdeccb; color:#6a4310; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .chk { display:flex; align-items:center; gap:8px; font-weight:700; margin-top:12px; }
   .chk input { width:auto; }
@@ -69,6 +72,8 @@
 <main>
   <div class="top">
     <h1>🐾 Ksenia – panel rodzica</h1>
+    <a href="/instaluj-certyfikat" target="_blank" rel="noopener">🔒 Certyfikat dla tabletu</a>
+    <a href="/polacz" target="_blank" rel="noopener">📱 Połącz tablet (QR)</a>
     <a href="/">← Wróć do Kseni</a>
     <button id="logout" class="link" style="display:none">Wyloguj</button>
   </div>
@@ -258,7 +263,11 @@
         </div>
         <div class="hint">Zmiana portów działa po ponownym uruchomieniu Ksenia.exe.</div>
         <label class="chk"><input id="http_dla_tabletu" type="checkbox"> Tablet bez certyfikatu (np. z Family Link): pozwól na ekran dziecka przez zwykłe http</label>
-        <div class="hint">Na tablecie trzeba wtedy raz ustawić Chrome (instrukcja na stronie <b>/instaluj-certyfikat</b>, część „Tablet z Family Link”). Panel rodzica i PIN nadal działają tylko przez https.</div>
+        <div class="hint">Na tablecie trzeba wtedy raz ustawić Chrome (instrukcja na stronie instalacji certyfikatu, część „Tablet z Family Link”). Panel rodzica i PIN nadal działają tylko przez https.</div>
+        <div class="btns" style="margin-top:10px">
+          <a class="btnlink" href="/instaluj-certyfikat" target="_blank" rel="noopener">🔒 Otwórz stronę instalacji certyfikatu</a>
+          <a class="btnlink alt" href="/polacz" target="_blank" rel="noopener">📱 Kody QR dla tabletu</a>
+        </div>
       </section>
 
       <div class="btns">
