@@ -1,7 +1,12 @@
 """Validating and merging settings saved from the parent panel."""
 
+from typing import TYPE_CHECKING
+
 from constants import AiProvider, Stt
 from ksenia import auth, claude, limits, openai_compat, settings, voice
+
+if TYPE_CHECKING:  # type only: the context sits above this module
+    from ksenia.context import AppContext
 
 MAX_VOICE_ID = 300
 
@@ -122,3 +127,9 @@ def merge_settings(current, data):
         if v is not _UNCHANGED:
             new_settings[k] = v
     return new_settings
+
+
+def save(ctx: "AppContext", data):
+    """Validates the panel's changes and saves them. Raises SettingsError (then nothing is saved)."""
+    ctx.settings.replace(merge_settings(ctx.settings.values, data))
+    ctx.voice_cache.expire()

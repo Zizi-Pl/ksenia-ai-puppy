@@ -22,7 +22,7 @@ def run_python(code, data_dir, cwd):
 # every module of the package, imported one by one
 MODULES = (
     "paths network settings database auth voice limits claude providers context conversation "
-    "reports pages settings_form routes handler app"
+    "reports pages settings_form request routes handler app"
 ).split()
 IMPORT_ALL = "import " + ", ".join("ksenia." + m for m in MODULES)
 

@@ -1,10 +1,13 @@
 """The AI providers behind one interface: Claude, LM Studio and OpenAI. Chat code never branches on the provider."""
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from constants import AiProvider, Usage
 from ksenia import claude, openai_compat, settings
 from ksenia.claude import ChatResult, UsageKeys
+
+if TYPE_CHECKING:  # type only: the context sits above this module
+    from ksenia.context import AppContext
 
 
 class ChatProvider(Protocol):
@@ -79,3 +82,24 @@ def provider_for(values) -> ChatProvider:
             values.get("openai_klucz") or "", _value(values, "openai_model")
         )
     return ClaudeProvider(values.get("anthropic_klucz") or "", _value(values, "model"))
+
+
+def provider_to_check(ctx: "AppContext", data) -> ChatProvider:
+    """The provider named in a "check the key" request, built from the values typed in the form (or the
+    saved ones where the form holds a masked or empty key)."""
+    name = data.get("provider")
+    if name == AiProvider.OPENAI:
+        key = str(data.get("key") or "").strip()
+        if not key or settings.MASK_CHAR in key:
+            key = ctx.settings.get("openai_klucz") or ""
+        return openai_compat.OpenAIProvider(
+            key, str(data.get("model") or ctx.settings.setting("openai_model")).strip()
+        )
+    if name == AiProvider.LM_STUDIO:
+        url = openai_compat.local_url(data.get("url") or ctx.settings.setting("lmstudio_adres"))
+        model = str(data.get("model") or "").strip()[: openai_compat.MAX_URL_LENGTH]
+        return openai_compat.LMStudioProvider(url, model)
+    key = str(data.get("key") or "").strip()
+    if not key or key == settings.MASK:
+        key = ctx.settings.get("anthropic_klucz") or ""
+    return ClaudeProvider(key, str(data.get("model") or ctx.settings.setting("model")))
