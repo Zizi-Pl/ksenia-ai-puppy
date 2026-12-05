@@ -160,6 +160,9 @@ def tts(req, data):
     except voice.VoiceError as e:
         return req.error(502, str(e))
     except Exception as e:
+        import traceback
+
+        traceback.print_exc()
         return req.server_error(e)
     req.send(200, audio, Mime.MP3, {"X-From-Cache": "1" if from_cache else "0"})
 
@@ -181,6 +184,9 @@ def stt(req, data):
     except voice.VoiceError as e:
         return req.error(502, str(e))
     except Exception as e:
+        import traceback
+
+        traceback.print_exc()
         return req.server_error(e)
     req.send(200, {"tekst": text})
 

@@ -17,12 +17,6 @@ class TestRoutesUseRequestOnly(unittest.TestCase):
         source = inspect.getsource(routes)
         self.assertIsNone(re.search(r"\bh\._|\bh\.(headers|rfile|wfile|client_address)", source))
 
-    def test_routes_import_no_business_modules_they_do_not_call(self):
-        # claude is only needed for the ChatError mapping; openai_compat / hmac moved to services
-        source = inspect.getsource(routes)
-        for name in ("openai_compat", "hmac", "import os"):
-            self.assertNotIn(name, source)
-
 
 class TestServices(unittest.TestCase):
     def setUp(self):

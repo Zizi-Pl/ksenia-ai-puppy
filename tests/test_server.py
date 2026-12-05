@@ -429,6 +429,16 @@ class TestServer(unittest.TestCase):
                     "2026-06-11 " + expected,
                 )
 
+    def test_bad_parent_input_is_rejected_with_400(self):
+        token = self.log_in()
+        code, d = self.post_json("/api/pause", {"minutes": "abc"}, token)
+        self.assertEqual((code, d["error"]), (400, "Podaj liczbę minut."))
+        code, d = self.post_json("/api/add_minutes", {"minutes": 0}, token)
+        self.assertEqual((code, d["error"]), (400, "Podaj liczbę minut (co najmniej 1)."))
+        code, body, _ = self.get("/api/history?limit=abc", token)
+        self.assertEqual(code, 400)
+        self.assertEqual(json.loads(body)["error"], "Parametr limit musi być liczbą całkowitą.")
+
     def test_daily_limit(self):
         self.ctx.settings.values["limit_dzienny"] = 2
         self.assertTrue(self.post_json("/api/chat", {"tekst": "1"})[1]["ok"])
