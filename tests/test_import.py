@@ -16,11 +16,19 @@ def run_python(code, data_dir, cwd):
     )
 
 
+# every module of the package, imported one by one
+MODULES = (
+    "paths network settings database voice limits claude conversation auth reports pages "
+    "settings_form routes handler app"
+).split()
+IMPORT_ALL = "import " + ", ".join("ksenia." + m for m in MODULES)
+
+
 class TestImport(unittest.TestCase):
     def test_import_creates_nothing(self):
         with tempfile.TemporaryDirectory() as work:
             data_dir = os.path.join(work, "dane")
-            r = run_python("import ksenia_server", data_dir, work)
+            r = run_python(IMPORT_ALL, data_dir, work)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(os.listdir(work), [])
 
@@ -28,8 +36,8 @@ class TestImport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             data_dir = os.path.join(work, "dane")
             code = (
-                "import ksenia_server as ks\n"
-                "for f in (lambda: ks.db().__enter__(), lambda: ks.save_settings({})):\n"
+                "from ksenia import database, settings\n"
+                "for f in (lambda: database.db().__enter__(), lambda: settings.save_settings({})):\n"
                 "    try:\n        f()\n    except RuntimeError:\n        pass\n"
                 "    else:\n        raise SystemExit('touched the disk')\n"
             )
@@ -40,7 +48,7 @@ class TestImport(unittest.TestCase):
     def test_init_creates_the_folder_and_settings(self):
         with tempfile.TemporaryDirectory() as work:
             data_dir = os.path.join(work, "dane")
-            r = run_python("import ksenia_server as ks; ks.init()", data_dir, work)
+            r = run_python("from ksenia import settings; settings.init()", data_dir, work)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.isfile(os.path.join(data_dir, "ustawienia.json")))
 

@@ -51,7 +51,8 @@ Mózgiem Kseni jest model językowy **Claude** (Anthropic). Całość działa w 
 
 | Plik | Co zawiera |
 |---|---|
-| `ksenia_server.py` | serwer: API, rozmowa z Claude, limity, panel rodzica, eksport, TTS/STT |
+| `start.py` | punkt startowy serwera (z niego buduje się też `Ksenia.exe`) |
+| `ksenia/` | pakiet serwera: `settings`, `database`, `voice` (TTS/STT), `limits`, `claude`, `conversation`, `auth`, `reports`, `pages`, `routes` (tabela tras z poziomem dostępu), `handler`, `app` |
 | `certificates.py` | domowy urząd certyfikacji i certyfikat HTTPS |
 | `tray.py` | ikonka w zasobniku Windows i jej menu |
 | `www/ksenia.html`, `ksenia.css`, `ksenia.js` | ekran dziecka z pieskiem (strona, style, skrypt) |
@@ -97,14 +98,14 @@ Na Macu Ksenię uruchamia się w oknie Terminala – gotowej aplikacji ani ikonk
 2. Uruchomienie (w folderze z Ksenią):
 
    ```sh
-   caffeinate -i uv run ksenia_server.py
+   caffeinate -i uv run start.py
    ```
 
    `caffeinate -i` nie pozwala Macowi zasnąć z bezczynności, dopóki Ksenia działa (zamknięcie klapy laptopa nadal go usypia). Ksenię zamyka się klawiszami Ctrl+C.
 
 3. Dalej tak jak na Windows: certyfikat na tablecie i ustawienia rodzica (adresy są wypisane w Terminalu). Jeśli macOS zapyta o połączenia przychodzące, zezwól.
 
-Dane są w folderze `dane` obok `ksenia_server.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
+Dane są w folderze `dane` obok `start.py`. Po zmianie nazwy komputera tablet łączy się dalej po adresie IP; żeby działała też nowa nazwa `.local`, trzeba usunąć `dane/certyfikaty` i zainstalować certyfikat na tablecie od nowa.
 
 ## Ikonka w zasobniku (obok zegara)
 

@@ -15,23 +15,40 @@ import urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from http.server import ThreadingHTTPServer  # noqa: E402
+
 import isolation  # noqa: E402,F401  (chooses the temporary data folder)
 
-import ksenia_server as ks  # noqa: E402
 import utils  # noqa: E402
+from ksenia import (  # noqa: E402
+    auth,
+    claude,
+    conversation,
+    database,
+    handler,
+    limits,
+    network,
+    pages,
+    paths,
+    reports,
+    settings,
+    voice,
+)
 
-ks.Handler.log_message = lambda *a: None
+handler.Handler.log_message = lambda *a: None
 
 
 def use_test_settings(**changes):
-    ks.SETTINGS.clear()
-    ks.SETTINGS.update(dict(ks.DEFAULTS))
-    ks.SETTINGS.update({"anthropic_klucz": "sk-test", "godzina_od": "00:00", "godzina_do": "00:00"})
-    ks.SETTINGS.update(changes)
+    settings.SETTINGS.clear()
+    settings.SETTINGS.update(dict(settings.DEFAULTS))
+    settings.SETTINGS.update(
+        {"anthropic_klucz": "sk-test", "godzina_od": "00:00", "godzina_do": "00:00"}
+    )
+    settings.SETTINGS.update(changes)
 
 
 def clear_database():
-    with ks.db() as con:
+    with database.db() as con:
         for t in ("wiadomosci", "sesje", "zuzycie", "stan", "historia"):
             con.execute("DELETE FROM " + t)
 
@@ -39,7 +56,7 @@ def clear_database():
 class TestSavingSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Handler)
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler.Handler)
         cls.url = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -50,7 +67,7 @@ class TestSavingSettings(unittest.TestCase):
 
     def setUp(self):
         use_test_settings(pin_rodzica="1234", azure_klucz="az-stary")
-        self.token = ks.new_token()
+        self.token = auth.new_token()
 
     def save(self, data):
         req = urllib.request.Request(
@@ -87,33 +104,33 @@ class TestSavingSettings(unittest.TestCase):
             }
         )
         self.assertEqual((code, d), (200, {"ok": True}))
-        settings = ks.SETTINGS
-        self.assertEqual(settings["azure_glosy"], ["a", "b"])
+        saved = settings.SETTINGS
+        self.assertEqual(saved["azure_glosy"], ["a", "b"])
         self.assertEqual(
             (
-                settings["limit_dzienny"],
-                settings["przerwa_min"],
-                settings["zabawa_max_min"],
-                settings["port"],
+                saved["limit_dzienny"],
+                saved["przerwa_min"],
+                saved["zabawa_max_min"],
+                saved["port"],
             ),
             (0, 30, 30, 9000),
         )
-        self.assertIs(settings["zagadywanie"], True)
-        self.assertIs(settings["zywa_rozmowa"], False)
-        self.assertIs(settings["https"], True)
-        self.assertEqual(settings["glos_domyslny"], "g" * 300)
-        self.assertEqual(settings["glos_tabletu"], "12")
-        self.assertEqual((settings["glos_wysokosc"], settings["glos_szybkosc"]), (0.5, 1.23))
-        self.assertEqual((settings["azure_klucz"], settings["elevenlabs_klucz"]), ("abc", "xyz"))
-        self.assertNotIn("nieznane", settings)
-        with open(ks.SETTINGS_FILE, encoding="utf-8") as f:
+        self.assertIs(saved["zagadywanie"], True)
+        self.assertIs(saved["zywa_rozmowa"], False)
+        self.assertIs(saved["https"], True)
+        self.assertEqual(saved["glos_domyslny"], "g" * 300)
+        self.assertEqual(saved["glos_tabletu"], "12")
+        self.assertEqual((saved["glos_wysokosc"], saved["glos_szybkosc"]), (0.5, 1.23))
+        self.assertEqual((saved["azure_klucz"], saved["elevenlabs_klucz"]), ("abc", "xyz"))
+        self.assertNotIn("nieznane", saved)
+        with open(paths.SETTINGS_FILE, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["azure_klucz"], "abc")
-        self.assertFalse(os.path.exists(ks.SETTINGS_FILE + ".tmp"))
+        self.assertFalse(os.path.exists(paths.SETTINGS_FILE + ".tmp"))
 
     def test_voice_list_and_mask(self):
-        self.save({"azure_glosy": ["x ", "", 5 * "y"], "azure_klucz": ks.MASK})
-        self.assertEqual(ks.SETTINGS["azure_glosy"], ["x", "yyyyy"])
-        self.assertEqual(ks.SETTINGS["azure_klucz"], "az-stary")
+        self.save({"azure_glosy": ["x ", "", 5 * "y"], "azure_klucz": settings.MASK})
+        self.assertEqual(settings.SETTINGS["azure_glosy"], ["x", "yyyyy"])
+        self.assertEqual(settings.SETTINGS["azure_klucz"], "az-stary")
 
     def test_error_messages(self):
         for data, message in (
@@ -131,7 +148,7 @@ class TestSavingSettings(unittest.TestCase):
             self.assertEqual(self.save(data), (400, {"error": message}), data)
 
     def test_error_order_and_no_partial_save(self):
-        before = dict(ks.SETTINGS)
+        before = dict(settings.SETTINGS)
         # the PIN is checked first, then the fields in DEFAULTS order
         self.assertEqual(
             self.save({"port": "x", "pin_rodzica": "1"})[1]["error"], "PIN to od 4 do 8 cyfr."
@@ -144,7 +161,7 @@ class TestSavingSettings(unittest.TestCase):
             self.save({"stt": "x", "godzina_od": "x", "model": "m"})[1]["error"],
             "Godzinę wpisz jako GG:MM, np. 07:00.",
         )
-        self.assertEqual(ks.SETTINGS, before)
+        self.assertEqual(settings.SETTINGS, before)
 
 
 class TestVoiceServices(unittest.TestCase):
@@ -158,8 +175,8 @@ class TestVoiceServices(unittest.TestCase):
         return self.reply
 
     def test_azure_tts(self):
-        with mock.patch.object(ks, "_http", self._http):
-            self.assertEqual(ks.azure_tts("a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3")
+        with mock.patch.object(voice, "_http", self._http):
+            self.assertEqual(voice.azure_tts("a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3")
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url, "https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1"
@@ -181,8 +198,8 @@ class TestVoiceServices(unittest.TestCase):
         )
 
     def test_eleven_tts(self):
-        with mock.patch.object(ks, "_http", self._http):
-            ks.eleven_tts("Hau", "glos1", 1.0, 1.0)
+        with mock.patch.object(voice, "_http", self._http):
+            voice.eleven_tts("Hau", "glos1", 1.0, 1.0)
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url,
@@ -199,13 +216,13 @@ class TestVoiceServices(unittest.TestCase):
 
     def test_azure_stt(self):
         self.reply = b'{"RecognitionStatus": "Success", "DisplayText": " Hej "}'
-        with mock.patch.object(ks, "_http", self._http):
-            self.assertEqual(ks.azure_stt(b"wav"), "Hej")
+        with mock.patch.object(voice, "_http", self._http):
+            self.assertEqual(voice.azure_stt(b"wav"), "Hej")
             self.reply = b'{"RecognitionStatus": "NoMatch"}'
-            self.assertEqual(ks.azure_stt(b"wav"), "")
+            self.assertEqual(voice.azure_stt(b"wav"), "")
             self.reply = b""
-            with self.assertRaisesRegex(ks.VoiceError, r"Azure nie rozpoznał mowy \(None\)\."):
-                ks.azure_stt(b"wav")
+            with self.assertRaisesRegex(voice.VoiceError, r"Azure nie rozpoznał mowy \(None\)\."):
+                voice.azure_stt(b"wav")
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url,
@@ -223,35 +240,35 @@ class TestVoiceServices(unittest.TestCase):
         )
 
     def test_missing_keys(self):
-        ks.SETTINGS.update(azure_klucz="", elevenlabs_klucz="")
+        settings.SETTINGS.update(azure_klucz="", elevenlabs_klucz="")
         for call, message in (
-            (lambda: ks.azure_tts("a", "g", 1, 1), "Brak klucza Azure w ustawieniach."),
-            (lambda: ks.eleven_tts("a", "g", 1, 1), "Brak klucza ElevenLabs w ustawieniach."),
+            (lambda: voice.azure_tts("a", "g", 1, 1), "Brak klucza Azure w ustawieniach."),
+            (lambda: voice.eleven_tts("a", "g", 1, 1), "Brak klucza ElevenLabs w ustawieniach."),
             (
-                lambda: ks.azure_stt(b""),
+                lambda: voice.azure_stt(b""),
                 "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.",
             ),
         ):
-            with self.assertRaises(ks.VoiceError) as caught:
+            with self.assertRaises(voice.VoiceError) as caught:
                 call()
             self.assertEqual(str(caught.exception), message)
 
     def test_voice_list(self):
-        ks.SETTINGS["azure_glosy"] = ["pl-PL-ZofiaNeural"]
+        settings.SETTINGS["azure_glosy"] = ["pl-PL-ZofiaNeural"]
         self.reply = b'{"voices": [{"voice_id": "v1", "name": "Ala"}]}'
-        ks._eleven_cache["time"] = 0
+        voice._eleven_cache["time"] = 0
         try:
-            with mock.patch.object(ks, "_http", self._http):
+            with mock.patch.object(voice, "_http", self._http):
                 self.assertEqual(
-                    ks.list_voices(),
+                    voice.list_voices(),
                     [
                         {"id": "azure:pl-PL-ZofiaNeural", "name": "Zofia (Azure)", "pitch": True},
                         {"id": "eleven:v1", "name": "Ala (ElevenLabs)", "pitch": False},
                     ],
                 )
-                ks.list_voices()
+                voice.list_voices()
         finally:
-            ks._eleven_cache.update(time=0, voices=[])
+            voice._eleven_cache.update(time=0, voices=[])
         self.assertEqual(len(self.requests_made), 1)  # the second list comes from the cache
         req, timeout = self.requests_made[0]
         self.assertEqual((req.full_url, timeout), ("https://api.elevenlabs.io/v1/voices", 15))
@@ -260,13 +277,13 @@ class TestVoiceServices(unittest.TestCase):
     def test_eleven_ignores_pitch(self):
         clear_database()
         calls = []
-        with mock.patch.dict(ks.PROVIDERS, {"eleven": lambda *a: calls.append(a) or b"x"}):
+        with mock.patch.dict(voice.PROVIDERS, {"eleven": lambda *a: calls.append(a) or b"x"}):
             text = "Wspólny cache %f" % time.time()
-            self.assertEqual(ks.synthesize(text, "eleven:v", 1.5, 0.7), (b"x", False))
-            self.assertEqual(ks.synthesize(text, "eleven:v", 1.0, 1.0), (b"x", True))
+            self.assertEqual(voice.synthesize(text, "eleven:v", 1.5, 0.7), (b"x", False))
+            self.assertEqual(voice.synthesize(text, "eleven:v", 1.0, 1.0), (b"x", True))
         self.assertEqual(calls, [(text, "v", 1.0, 1.0)])
-        self.assertEqual(ks.monthly_usage()["tts_eleven"], len(text))
-        self.assertEqual([f for f in os.listdir(ks.CACHE_DIR) if f.endswith(".tmp")], [])
+        self.assertEqual(database.monthly_usage()["tts_eleven"], len(text))
+        self.assertEqual([f for f in os.listdir(paths.CACHE_DIR) if f.endswith(".tmp")], [])
 
 
 class TestAppTexts(unittest.TestCase):
@@ -274,14 +291,14 @@ class TestAppTexts(unittest.TestCase):
         use_test_settings()
         clear_database()
         self.messages = []
-        original = ks.ask_claude
-        self.addCleanup(setattr, ks, "ask_claude", original)
-        ks.ask_claude = lambda system, messages, model, key: (
+        original = claude.ask_claude
+        self.addCleanup(setattr, claude, "ask_claude", original)
+        claude.ask_claude = lambda system, messages, model, key: (
             self.messages.append(messages) or ({"tekst": " ", "emocja": "x"}, 1, 1)
         )
 
     def test_notes_and_default_reply(self):
-        d = ks.chat("", "zagaduje")
+        d = conversation.chat("", "zagaduje")
         self.assertEqual(
             self.messages[0][-1]["content"],
             "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
@@ -304,26 +321,26 @@ class TestAppTexts(unittest.TestCase):
             (d["tekst"], d["emocja"], d["kosteczka"], d["czeka_na_odpowiedz"]),
             ("Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?", "spokoj", False, False),
         )
-        ks.chat("", "zagadka", new=True)
+        conversation.chat("", "zagadka", new=True)
         self.assertEqual(
             self.messages[1][-1]["content"], "[Notatka] Dziecko wybrało grę: Zagadka. Zacznij ją."
         )
-        html = ks.export_html()
+        html = pages.export_html()
         self.assertIn("<div class='m n'><div class='t'>Aplikacja · ", html)
         self.assertIn(" · Ksenia zagaduje</div>Dziecko od dłuższej chwili", html)
         self.assertIn("<div class='m k'><div class='t'>Ksenia · ", html)
         self.assertNotIn("[Notatka]", html)
         self.assertEqual(
-            [message["rola"] for message in ks.parent_messages()],
+            [message["rola"] for message in reports.parent_messages()],
             ["notatka", "ksenia", "notatka", "ksenia"],
         )
-        self.assertEqual(ks.chat_days()[0]["messages"], 2)
-        self.assertEqual(ks.messages_today(), 2)
+        self.assertEqual(reports.chat_days()[0]["messages"], 2)
+        self.assertEqual(limits.messages_today(), 2)
 
     def test_reply_when_unavailable(self):
         t = time.time()
-        ks.set_state("zabawa", {"start": None, "ostatnio": None, "przerwa_do": t + 600})
-        d = ks.chat("Hej")
+        database.set_state("zabawa", {"start": None, "ostatnio": None, "przerwa_do": t + 600})
+        d = conversation.chat("Hej")
         back = time.strftime("%H:%M", time.localtime(t + 600))
         message = "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back
         self.assertEqual(
@@ -343,10 +360,10 @@ class TestAppTexts(unittest.TestCase):
         )
 
     def test_break_after_play_and_resume(self):
-        ks.SETTINGS.update(zabawa_max_min=1, przerwa_min=10)
+        settings.SETTINGS.update(zabawa_max_min=1, przerwa_min=10)
         t = time.time()
-        ks.check_availability(t, activity=True)
-        s = ks.check_availability(t + 61, activity=True)
+        limits.check_availability(t, activity=True)
+        s = limits.check_availability(t + 61, activity=True)
         back = time.strftime("%H:%M", time.localtime(t + 661))
         self.assertEqual(
             (s["reason"], s["message"]),
@@ -355,45 +372,45 @@ class TestAppTexts(unittest.TestCase):
                 "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back,
             ),
         )
-        ks.resume()
+        limits.resume()
         self.assertEqual(
-            ks.get_state("zabawa"), {"start": None, "ostatnio": None, "przerwa_do": None}
+            database.get_state("zabawa"), {"start": None, "ostatnio": None, "przerwa_do": None}
         )
 
     def test_pin_lock_durations(self):
-        ks._pin_attempts.clear()
-        self.addCleanup(ks._pin_attempts.clear)
+        auth._pin_attempts.clear()
+        self.addCleanup(auth._pin_attempts.clear)
         with mock.patch.object(time, "time", return_value=1000.0):
             durations = []
             for _ in range(10):
-                ks.record_bad_pin("ip")
-                durations.append(ks.pin_lock_remaining("ip"))
+                auth.record_bad_pin("ip")
+                durations.append(auth.pin_lock_remaining("ip"))
         self.assertEqual(durations, [0, 0, 0, 0, 60, 120, 240, 480, 900, 900])
 
 
 class TestReplyModel(unittest.TestCase):
     def test_schema_keys_and_emotions(self):
-        schema = ks.REPLY_SCHEMA
+        schema = claude.REPLY_SCHEMA
         self.assertEqual(
             set(schema["required"]), {"tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"}
         )
-        self.assertEqual(schema["properties"]["emocja"]["enum"], list(ks.EMOTIONS))
+        self.assertEqual(schema["properties"]["emocja"]["enum"], list(claude.EMOTIONS))
         self.assertFalse(schema["additionalProperties"])
         self.assertNotIn("title", schema)
 
     def test_valid_reply(self):
-        r = ks.parse_reply(ks.ksenia_reply(" Hau! ", "radosc", True, True))
+        r = claude.parse_reply(claude.ksenia_reply(" Hau! ", "radosc", True, True))
         self.assertEqual(
             (r.tekst, r.emocja, r.kosteczka, r.czeka_na_odpowiedz), ("Hau!", "radosc", True, True)
         )
 
     def test_odd_reply_gets_safe_values(self):
-        r = ks.parse_reply({"tekst": "", "emocja": "zlosc", "kosteczka": None})
+        r = claude.parse_reply({"tekst": "", "emocja": "zlosc", "kosteczka": None})
         self.assertTrue(r.tekst.startswith("Hau!"))
         self.assertEqual(r.emocja, "spokoj")
         self.assertFalse(r.kosteczka)
         self.assertFalse(r.czeka_na_odpowiedz)
-        self.assertEqual(ks.parse_reply(None).emocja, "spokoj")
+        self.assertEqual(claude.parse_reply(None).emocja, "spokoj")
 
 
 class TestUtils(unittest.TestCase):
@@ -411,8 +428,8 @@ class TestUtils(unittest.TestCase):
             self.assertEqual(f.read(), b"stare")
 
     def test_lan_address_without_network(self):
-        with mock.patch.object(ks, "outbound_address", side_effect=OSError):
-            self.assertEqual(ks.lan_address(), "127.0.0.1")
+        with mock.patch.object(network, "outbound_address", side_effect=OSError):
+            self.assertEqual(network.lan_address(), "127.0.0.1")
 
 
 if __name__ == "__main__":
