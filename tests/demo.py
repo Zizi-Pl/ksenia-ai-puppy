@@ -16,9 +16,15 @@ settings.init(tempfile.mkdtemp(prefix="ksenia_demo_"))
 
 REPLIES = itertools.cycle(
     [
-        ("Hau! To świetne pytanie. Jak myślisz, skąd AI wie tak dużo?", "zamyslenie", False, True),
         (
-            "Brawo! Siedem razy osiem to pięćdziesiąt sześć. Dostajesz kosteczkę!",
+            "Liście żółkną, bo jesienią drzewo przestaje robić zielony chlorofil. "
+            "Wtedy widać żółte barwniki, które były w liściu cały czas.",
+            "zamyslenie",
+            False,
+            True,
+        ),
+        (
+            "Brawo, trafione! Siedem razy osiem to pięćdziesiąt sześć. Masz kosteczkę!",
             "duma",
             True,
             True,

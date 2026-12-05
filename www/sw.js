@@ -1,7 +1,7 @@
 // Ksenia's service worker: allows adding Ksenia to the home screen as an app.
 // Always asks the server (Ksenia needs the computer anyway); when there is no server,
 // shows the saved page with icons so the screen is not blank.
-const CACHE = 'ksenia-v4';
+const CACHE = 'ksenia-v5';
 const SHELL = ['/', '/ksenia.css', '/ksenia.js', '/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
