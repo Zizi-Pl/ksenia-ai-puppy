@@ -168,7 +168,8 @@ class TestServer(unittest.TestCase):
     def test_prompt_is_factual(self):
         prompt = ks.SYSTEM_PROMPT
         self.assertIn("PYTANIA DO AI", prompt)
-        self.assertIn("Bez komplementów", prompt)
+        self.assertIn("Chwal za to, co dziecko zrobiło", prompt)
+        self.assertIn("porównanie", prompt)
         self.assertNotIn("chwal za wysiłek", prompt)
 
     def test_context_and_sessions(self):

@@ -15,7 +15,7 @@ import ksenia_server as ks  # noqa: E402
 
 REPLIES = itertools.cycle([
     ("Liście żółkną, bo jesienią drzewo przestaje robić zielony chlorofil. Wtedy widać żółte barwniki, które były w liściu cały czas.", "zamyslenie", False, True),
-    ("Zgadza się, siedem razy osiem to pięćdziesiąt sześć. Kosteczka dla ciebie.", "duma", True, True),
+    ("Brawo, trafione! Siedem razy osiem to pięćdziesiąt sześć. Masz kosteczkę!", "duma", True, True),
     ("Ojej, naprawdę? Tego się nie spodziewałam!", "zdziwienie", False, True),
     ("Hau hau! Ale super zabawa!", "radosc", False, False),
     ("Szkoda, że jest ci smutno. Może przytulisz się do mamy?", "smutek", False, False),
