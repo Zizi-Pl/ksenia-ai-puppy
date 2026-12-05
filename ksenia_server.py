@@ -1827,6 +1827,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self._error(400, "Niepoprawne dane.")
 
+        if u.path in ("/api/presence", "/api/chat", "/api/tts"):
+            self._remember_tablet()
+
         if u.path == "/api/tts":
             text = str(data.get("tekst", "")).strip()[:MAX_TTS_TEXT]
             voice = str(data.get("glos", "")) or SETTINGS.get("glos_domyslny", "")
@@ -1873,9 +1876,6 @@ class Handler(BaseHTTPRequestHandler):
                 record_error("Błąd serwera: %r" % e)
                 return self._server_error(e)
             return self._send(200, result)
-
-        if u.path in ("/api/presence", "/api/chat", "/api/tts"):
-            self._remember_tablet()
 
         if u.path == "/api/presence":
             # every minute the tablet reports that Ksenia's screen is on – it counts towards play time
