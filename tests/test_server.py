@@ -126,6 +126,14 @@ class TestServer(unittest.TestCase):
         self.assertTrue(d["chat"])
         self.assertTrue(d["available"])
 
+    def test_panel_handles_every_unavailability_reason(self):
+        """Each Reason must have its own status text, not fall through to the daily limit."""
+        _, body, _ = self.get("/ustawienia")
+        page = body.decode("utf-8")
+        for reason in (ks.Reason.PAUSE, ks.Reason.BREAK, ks.Reason.HOURS):
+            self.assertIn("s.reason === '%s'" % reason, page)
+        self.assertIn("wstrzymana do", page)
+
     def test_pwa(self):
         code, body, headers = self.get("/manifest.webmanifest")
         self.assertEqual(code, 200)
