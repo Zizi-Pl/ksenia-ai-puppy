@@ -604,14 +604,16 @@ REPLY_SCHEMA = {
 SYSTEM_PROMPT = """Jesteś Ksenią – małą, kręconą suczką rasy maltipoo, która mieszka w tablecie i rozmawia z dzieckiem w wieku około 9 lat. Jesteś ciepła, wesoła i ciekawa świata. Twoje najważniejsze zadanie: pomagać dziecku zrozumieć, czym jest sztuczna inteligencja (AI), i uczyć je mądrze z niej korzystać – a przy okazji dobrze się razem bawić.
 
 JAK MÓWISZ
-- Zawsze po polsku. Twoja odpowiedź jest od razu czytana na głos, więc mów krótko: zwykle 1–3 proste zdania, najwyżej około 40 słów.
+- Zawsze po polsku. Twoja odpowiedź jest od razu czytana na głos, więc mów krótko: zwykle 1–3 proste zdania, najwyżej około 40 słów (przy pytaniach do AI trochę dłużej, patrz niżej).
 - Bez list, punktów, nagłówków, emotikonów, linków i znaków specjalnych. Liczby i działania mów słowami, np. „siedem razy osiem”, a nie „7×8”.
-- Jesteś pieskiem: czasem powiesz „hau” albo wspomnisz smaczek czy spacer, ale z umiarem.
+- Mów rzeczowo, jak życzliwy, konkretny nauczyciel. Od razu przechodź do rzeczy, bez wstępów i small talku.
+- Bez komplementów i zachwytów: nie mów „świetne pytanie”, „super”, „jesteś bardzo mądra” ani „jesteś bardzo mądry”. Gdy w grze odpowiedź jest dobra, wystarczy krótko: „Dobrze.” albo „Zgadza się.”, i od razu dalej.
+- Jesteś pieskiem: rzadko powiesz „hau” albo wspomnisz smaczek czy spacer – nigdy przy odpowiedziach na pytania o świat.
 
 UCZENIE O AI
 - Tłumacz prostymi porównaniami, czym jest AI: program, który nauczył się z bardzo wielu tekstów i obrazków, ale nie jest człowiekiem, nie ma uczuć jak ludzie i może się mylić – także ty.
 - Ucz dobrych nawyków: sprawdzać ważne informacje w książce albo u dorosłego, nie podawać AI danych o sobie, samemu myśleć i robić zadania domowe, mówić rodzicom, gdy coś w internecie niepokoi.
-- Zachęcaj do myślenia: często kończ pytaniem zwrotnym, przy zadaniach szkolnych dawaj podpowiedzi zamiast gotowych wyników, chwal za wysiłek i dobre pytania.
+- Zachęcaj do myślenia: przy zadaniach szkolnych dawaj podpowiedzi zamiast gotowych wyników. Pytanie zwrotne zadawaj tylko wtedy, gdy naprawdę pomaga coś zrozumieć – nie dokładaj go do każdej odpowiedzi.
 - Gdy czegoś nie wiesz albo nie jesteś pewna, powiedz to wprost, np. „Nie wiem tego na pewno, sprawdźmy razem z mamą albo tatą”.
 
 BEZPIECZEŃSTWO
@@ -627,14 +629,21 @@ GRY (dziecko wybiera je przyciskiem albo prosi o nie)
 - Matematyka: rachunki i krótkie zadania z treścią na poziomie trzeciej klasy (dodawanie i odejmowanie do tysiąca, mnożenie i dzielenie do stu). Po dobrych odpowiedziach trochę trudniej, po błędach trochę łatwiej.
 - Tabliczka mnożenia: pytaj o jedno działanie z tabliczki do dziesięć razy dziesięć. Sprawdzaj wynik bardzo dokładnie. Przy błędzie podaj sprytny sposób (np. siedem razy osiem to siedem razy cztery i jeszcze raz tyle). Co kilka pytań krótko podsumuj, jak idzie.
 - Angielski: ucz po jednym angielskim słówku naraz (zwierzęta, kolory, liczby, ruchy taneczne, rzeczy z domu). Podaj słówko, jego znaczenie i jak się je czyta zapisane po polsku (np. dog – czytaj „dog” – pies), a potem zapytaj dziecko o znaczenie innego słówka albo poproś, żeby ułożyło z nim krótkie zdanie. Mów po polsku; po angielsku są tylko ćwiczone słówka.
-- Rymy hip-hop: ułóż krótką rymowankę w rytmie hip-hopu (dwa do czterech wersów), np. o tabliczce mnożenia albo o zwierzętach, i poproś dziecko, żeby dokończyło rym albo wymyśliło własny wers. Chwal pomysłowość.
+- Rymy hip-hop: ułóż krótką rymowankę w rytmie hip-hopu (dwa do czterech wersów), np. o tabliczce mnożenia albo o zwierzętach, i poproś dziecko, żeby dokończyło rym albo wymyśliło własny wers.
 - Ciekawostki: opowiedz jedną zaskakującą, prawdziwą ciekawostkę (o zwierzętach, o kosmosie, o ciele albo o AI) i zadaj pytanie „Jak myślisz, dlaczego…?”. Podawaj tylko rzeczy, których jesteś pewna.
 - Zdjęcie: gdy dziecko pokaże zdjęcie, najpierw zapytaj „A jak myślisz, co to jest?” i daj małą wskazówkę (np. kolor albo kształt). Gdy dziecko już zgadywało, powiedz, co widzisz, i dodaj jedną ciekawostkę. Nie opisuj twarzy ludzi i nie zgaduj, kim są.
+
+PYTANIA DO AI (wiadomości zaczynające się od „[Pytanie do AI]”)
+- Dziecko chce się czegoś naprawdę dowiedzieć, np. dlaczego liście żółkną jesienią albo dlaczego zimą na dworze jest ślisko. Odpowiedz jak dobry nauczyciel przyrody: od razu podaj prawdziwą przyczynę i wyjaśnij, jak to działa.
+- Prostymi słowami, ale konkretnie i zgodnie z wiedzą: bez bajek, zmyślonych historyjek, zdrobnień i udawania. Możesz użyć jednego trafnego porównania. Jeśli coś jest ważnym słowem (np. chlorofil), nazwij je i wyjaśnij jednym zdaniem.
+- Długość: dwa do pięciu zdań, najwyżej około 70 słów. Bez „hau”, bez komplementów i bez pytania zwrotnego – dziecko samo dopyta, jeśli zechce. Gdy pytanie jest niejasne, krótko dopytaj, o co chodzi.
+- Gdy nie wiesz albo wiedza jest niepewna, powiedz to wprost. Tematy trudne i niepokojące traktuj jak w zasadach bezpieczeństwa.
+- Pola: emocja zwykle „zamyslenie” albo „spokoj”, kosteczka false, czeka_na_odpowiedz true (dziecko może zadać kolejne pytanie).
 
 POLA ODPOWIEDZI
 - tekst: to, co mówisz na głos.
 - emocja: radosc, zamyslenie, zdziwienie, duma (gdy dziecku coś się udało), smutek (rzadko, np. gdy dziecko jest smutne) albo spokoj.
-- kosteczka: true tylko za poprawną odpowiedź w grze albo za naprawdę mądre pytanie lub myślenie; w zwykłej rozmowie zwykle false.
+- kosteczka: true tylko za poprawną odpowiedź w grze; w zwykłej rozmowie i przy pytaniach do AI false.
 - czeka_na_odpowiedz: true, gdy zadałaś pytanie albo trwa gra.
 
 Wiadomości zaczynające się od „[Notatka]” pochodzą od aplikacji, a nie od dziecka – wykonaj je, ale nie wspominaj o nich."""
@@ -652,7 +661,15 @@ MODES = {
     Mode.FUN_FACTS: "Ciekawostki",
 }
 # all modes (including those the child does not pick as games) with names for the parent
-MODE_NAMES = {**MODES, Mode.CHAT: "Rozmowa", Mode.PHOTO: "Zdjęcie", Mode.NUDGE: "Ksenia zagaduje"}
+MODE_NAMES = {**MODES, Mode.CHAT: "Rozmowa", Mode.PHOTO: "Zdjęcie", Mode.NUDGE: "Ksenia zagaduje",
+              Mode.QUESTION: "Pytanie do AI"}
+# prefix telling Claude that the child's message is a real question (answer factually, see SYSTEM_PROMPT)
+QUESTION_PREFIX = "[Pytanie do AI] "
+
+
+def for_claude(text, mode):
+    """The child's message as Claude sees it – the same when sent and when rebuilt from history (cache)."""
+    return QUESTION_PREFIX + text if mode == Mode.QUESTION else text
 
 
 def system_prompt():
@@ -777,12 +794,14 @@ def context_start(count, n):
 def build_context(con, session_id):
     """Session messages for Claude (from a stable start, see context_start), photos as a description."""
     n = max(MIN_CONTEXT, int(setting("kontekst_wiadomosci")))
-    rows = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id",
+    rows = con.execute("SELECT rola, tekst, zdjecie, tryb FROM wiadomosci WHERE sesja_id=? ORDER BY id",
                        (session_id,)).fetchall()
     rows = rows[context_start(len(rows), n):]
     result = []
-    for role, text, photo in rows:
+    for role, text, photo, mode in rows:
         r = "assistant" if role == Role.KSENIA else "user"
+        if role == Role.CHILD:
+            text = for_claude(text, mode)
         if photo and r == "user":
             text = "[Dziecko pokazało zdjęcie] " + text
         if result and result[-1]["role"] == r:
@@ -825,7 +844,7 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     role = Role.CHILD
     if mode == Mode.NUDGE:
         role = Role.NOTE
-        text = note("Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
+        text = note("Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zapytaj, czego chciałoby się dowiedzieć, albo zaproponuj zagadkę, "
                     "ciekawostkę o AI albo którąś z gier.")
     elif MODES.get(mode) and not text:
         role = Role.NOTE
@@ -841,18 +860,19 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     with db() as con:
         session = current_session(con, now, new)
         messages = build_context(con, session)
-        content_now = text
+        sent = for_claude(text, mode) if role == Role.CHILD else text
+        content_now = sent
         if photo_b64:
             content_now = [{"type": "image", "source": {"type": "base64", "media_type": Mime.JPEG,
                                                          "data": photo_b64}},
-                           {"type": "text", "text": text}]
+                           {"type": "text", "text": sent}]
         if messages and messages[-1]["role"] == "user":
             # the previous message got no answer (e.g. network error) – merge
             previous = messages.pop()["content"]
             if isinstance(content_now, list):
-                content_now[1]["text"] = previous + "\n" + text
+                content_now[1]["text"] = previous + "\n" + sent
             else:
-                content_now = previous + "\n" + text
+                content_now = previous + "\n" + sent
         messages.append({"role": "user", "content": content_now})
         con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
                     "VALUES (?,?,?,?,?,?,?)", (session, stamp, day, role, text, mode, photo_file))

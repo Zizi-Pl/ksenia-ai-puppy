@@ -216,7 +216,8 @@ class TestAppTexts(unittest.TestCase):
         d = ks.chat("", "zagaduje")
         self.assertEqual(self.messages[0][-1]["content"],
                          "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
-                         "zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier.")
+                         "zapytaj, czego chciałoby się dowiedzieć, albo zaproponuj zagadkę, "
+                         "ciekawostkę o AI albo którąś z gier.")
         self.assertEqual(list(d), ["ok", "tekst", "emocja", "kosteczka", "czeka_na_odpowiedz", "kosteczki",
                                    "sesja", "availability"])
         self.assertEqual((d["tekst"], d["emocja"], d["kosteczka"], d["czeka_na_odpowiedz"]),

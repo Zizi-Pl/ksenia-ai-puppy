@@ -31,6 +31,7 @@ class Mode:
     ENGLISH = "angielski"
     RHYMES = "rymy"
     FUN_FACTS = "ciekawostki"
+    QUESTION = "pytanie"                     # "Zapytaj AI": the child asks a real question, factual answer
     NUDGE = "zagaduje"                       # Ksenia starts talking by herself when it is quiet
     PHOTO = "zdjecie"
 

@@ -142,6 +142,10 @@
   .games button.eng { background:#f1ecff; color:#4b2f8f; }
   .games button.hip { background:#ffe9f0; color:#8a2248; }
   .games button.fact { background:#fff4d6; color:#7a5200; }
+  .games button.ask { grid-column:1 / -1; background:linear-gradient(90deg,#2563eb,#3b82f6); color:#fff; font-size:19px; }
+  .askchip { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:800; font-size:14px;
+             color:#1e4f86; background:#e8f3ff; border-radius:12px; padding:6px 6px 6px 12px; }
+  .askchip button { font:inherit; border:none; border-radius:10px; background:#fff; color:#1e4f86; padding:6px 10px; }
   .games button:active { transform:scale(.95); }
   .games button:disabled, .speak:disabled { opacity:.45; }
   .mic { flex:1; min-width:0; font:inherit; font-weight:900; font-size:22px; color:#fff; border:none; border-radius:22px;
@@ -374,6 +378,7 @@
       <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
     </div>
     <img id="photoPrev" class="photoprev" alt="Zdjęcie dla Kseni" style="display:none">
+    <div id="askChip" class="askchip" style="display:none">❓ Pytania do AI – pytaj śmiało <button id="askOff" type="button">Koniec pytań</button></div>
     <div class="row">
       <input id="txt" type="text" maxlength="200" placeholder="Wpisz, co ma powiedzieć Ksenia...">
       <button id="talk" class="speak">🗣️ Powiedz to!</button>
@@ -381,6 +386,7 @@
     <div id="gamesBox" style="display:none">
       <div class="label">Pobawmy się!</div>
       <div class="games">
+        <button class="ask" data-mode="pytanie">❓ Zapytaj AI</button>
         <button data-mode="zagadka">🧩 Zagadka</button>
         <button data-mode="quiz_ai">🤖 Quiz o AI</button>
         <button data-mode="prawda_falsz">✅ Prawda czy fałsz?</button>
@@ -1021,7 +1027,7 @@ async function ask(text, mode, photo) {
   setMood('think');
   txt.value = '';
   try {
-    const body = { tekst: text, tryb: mode || 'rozmowa' };
+    const body = { tekst: text, tryb: mode || askMode || 'rozmowa' };
     if (photo) body.zdjecie = photo;
     const d = await api('/api/chat', body);
     setMood('');
@@ -1049,8 +1055,30 @@ function onTalk() {
 }
 talkBtn.onclick = onTalk;
 txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onTalk(); } });
-document.querySelectorAll('.games button').forEach(b => b.onclick = () => ask('', b.dataset.mode));
+// --- "Ask AI": the child asks real questions; answers are factual (mode 'pytanie' on the server) ---
+const ASK_MODE = 'pytanie';
+const askChip = document.getElementById('askChip');
+let askMode = null;
+function setAskMode(on) {
+  askMode = on ? ASK_MODE : null;
+  askChip.style.display = on ? '' : 'none';
+  txt.placeholder = on ? 'Zadaj pytanie, np. dlaczego liście żółkną?' : 'Zapytaj Ksenię o coś…';
+}
+function startQuestions() {
+  if (busy || !available) return;
+  unlockAudio();
+  setAskMode(true);
+  listenAfter = true;                                // after the prompt the microphone listens by itself
+  speak('O co chcesz zapytać? Powiedz albo napisz.');
+}
+document.getElementById('askOff').onclick = () => { setAskMode(false); say('Dobrze. W co się pobawimy? 🐶'); };
+document.querySelectorAll('.games button').forEach(b => b.onclick = () => {
+  if (b.dataset.mode === ASK_MODE) { startQuestions(); return; }
+  setAskMode(false);
+  ask('', b.dataset.mode);
+});
 newChat.onclick = async () => {
+  setAskMode(false);
   try { await api('/api/new_conversation', {}); } catch (e) {}
   say('Hau! Zaczynamy od nowa. O czym pogadamy? 🐶');
 };
