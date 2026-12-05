@@ -69,11 +69,14 @@ class TestServer(unittest.TestCase):
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.tts_calls = []
 
-        def tts(ctx, text, voice, pitch, rate):
-            cls.tts_calls.append(text)
-            return b"ID3-udawane-mp3-" + text.encode("utf-8")
+        class FakeAzure(voice.TtsProvider):
+            name = "azure"
 
-        voice.PROVIDERS["azure"] = tts
+            def synthesize(self, text, voice_name, pitch, rate):
+                cls.tts_calls.append(text)
+                return b"ID3-udawane-mp3-" + text.encode("utf-8")
+
+        cls.ctx.tts_providers["azure"] = FakeAzure(cls.ctx.settings)
 
     @classmethod
     def tearDownClass(cls):

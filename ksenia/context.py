@@ -14,7 +14,7 @@ from ksenia.network import Connection, TabletTracker
 from ksenia.paths import Paths
 from ksenia.providers import ChatProvider
 from ksenia.settings import Settings
-from ksenia.voice import VoiceListCache
+from ksenia.voice import TtsProvider, VoiceListCache, build_providers
 
 
 class AppContext:
@@ -26,6 +26,9 @@ class AppContext:
         self.tablet = TabletTracker()
         self.connection = Connection()
         self.voice_cache = VoiceListCache()
+        # Providers capture this Settings object and rely on replace() mutating it in place,
+        # so nothing may assign ctx.settings.
+        self.tts_providers: dict[str, TtsProvider] = build_providers(settings, self.voice_cache)
         self.last_error: dict = {
             "time": None,
             "text": "",

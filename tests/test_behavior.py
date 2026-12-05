@@ -50,6 +50,22 @@ def clear_database(ctx):
             con.execute("DELETE FROM " + t)
 
 
+class FakeTts(voice.TtsProvider):
+    """A TTS provider that records its calls and returns fixed audio."""
+
+    def __init__(self, name, changes_pitch=True, calls=None):
+        self.name = name
+        self.changes_pitch = changes_pitch
+        self.calls = [] if calls is None else calls
+
+    def list_voices(self):
+        return []
+
+    def synthesize(self, text, voice, pitch, rate):
+        self.calls.append((text, voice, pitch, rate))
+        return b"x"
+
+
 class TestSavingSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -176,7 +192,8 @@ class TestVoiceServices(unittest.TestCase):
     def test_azure_tts(self):
         with mock.patch.object(voice, "_http", self._http):
             self.assertEqual(
-                voice.azure_tts(self.ctx, "a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3"
+                self.ctx.tts_providers["azure"].synthesize("a<b", "pl-PL-ZofiaNeural", 1.35, 0.9),
+                b"mp3",
             )
         req, timeout = self.requests_made[0]
         self.assertEqual(
@@ -200,7 +217,7 @@ class TestVoiceServices(unittest.TestCase):
 
     def test_eleven_tts(self):
         with mock.patch.object(voice, "_http", self._http):
-            voice.eleven_tts(self.ctx, "Hau", "glos1", 1.0, 1.0)
+            self.ctx.tts_providers["eleven"].synthesize("Hau", "glos1", 1.0, 1.0)
         req, timeout = self.requests_made[0]
         self.assertEqual(
             req.full_url,
@@ -244,11 +261,11 @@ class TestVoiceServices(unittest.TestCase):
         self.ctx.settings.values.update(azure_klucz="", elevenlabs_klucz="")
         for call, message in (
             (
-                lambda: voice.azure_tts(self.ctx, "a", "g", 1, 1),
+                lambda: self.ctx.tts_providers["azure"].synthesize("a", "g", 1, 1),
                 "Brak klucza Azure w ustawieniach.",
             ),
             (
-                lambda: voice.eleven_tts(self.ctx, "a", "g", 1, 1),
+                lambda: self.ctx.tts_providers["eleven"].synthesize("a", "g", 1, 1),
                 "Brak klucza ElevenLabs w ustawieniach.",
             ),
             (
@@ -284,18 +301,12 @@ class TestVoiceServices(unittest.TestCase):
     def test_eleven_ignores_pitch(self):
         clear_database(self.ctx)
         calls = []
-        with mock.patch.dict(
-            voice.PROVIDERS,
-            {
-                "eleven": lambda ctx, text, voice, pitch, rate: (
-                    calls.append((ctx, text, voice, pitch, rate)) or b"x"
-                )
-            },
-        ):
+        fake = FakeTts("eleven", changes_pitch=False, calls=calls)
+        with mock.patch.dict(self.ctx.tts_providers, {"eleven": fake}):
             text = "Wspólny cache %f" % time.time()
             self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.5, 0.7), (b"x", False))
             self.assertEqual(voice.synthesize(self.ctx, text, "eleven:v", 1.0, 1.0), (b"x", True))
-        self.assertEqual(calls, [(self.ctx, text, "v", 1.0, 1.0)])
+        self.assertEqual(calls, [(text, "v", 1.0, 1.0)])
         self.assertEqual(self.ctx.database.usage_of_month()["tts_eleven"], len(text))
         self.assertEqual(
             [f for f in os.listdir(self.ctx.paths.cache_dir) if f.endswith(".tmp")], []
