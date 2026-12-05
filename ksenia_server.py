@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Server of Ksenia – a virtual AI puppy assistant for a child.
 
@@ -11,6 +10,7 @@ Runs as a single portable .exe file. It keeps all data in the folder
 
 For tests the data folder can be pointed to with the environment variable KSENIA_DANE.
 """
+
 import codecs
 import hashlib
 import hmac
@@ -28,9 +28,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape
 
-from utils import LOOPBACK_IP, outbound_address, format_time, atomic_write
-from constants import (NOTE_PREFIX, Time, Provider, Emotion, Format, StateKey, Mime, Model, Reason, Role, Stt,
-                       Mode, Wav, Usage)
+from constants import (
+    NOTE_PREFIX,
+    Emotion,
+    Format,
+    Mime,
+    Mode,
+    Model,
+    Provider,
+    Reason,
+    Role,
+    StateKey,
+    Stt,
+    Time,
+    Usage,
+    Wav,
+)
+from utils import LOOPBACK_IP, atomic_write, format_time, outbound_address
 
 VERSION = "2.0"
 
@@ -45,7 +59,7 @@ else:
 DATA_DIR = os.environ.get("KSENIA_DANE") or os.path.join(APP_DIR, "dane")
 CACHE_DIR = os.path.join(DATA_DIR, "cache_glosu")
 CERT_DIR = os.path.join(DATA_DIR, "certyfikaty")
-CERT = {}          # certificate information while HTTPS is running (filled in by start_https)
+CERT: dict = {}  # certificate information while HTTPS is running (filled in by start_https)
 SETTINGS_FILE = os.path.join(DATA_DIR, "ustawienia.json")
 DB_FILE = os.path.join(DATA_DIR, "ksenia.db")
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -53,12 +67,16 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 # Claude models selectable in the panel (prices per million tokens: input / output, USD)
 MODELS = [
     {"id": Model.HAIKU, "name": "Haiku 5.5 – szybki i najtańszy", "price": [0.10, 0.50]},
-    {"id": Model.SONNET, "name": "Sonnet 5.5 – mądrzejszy, ok. 20× droższy", "price": [2.00, 10.00]},
+    {
+        "id": Model.SONNET,
+        "name": "Sonnet 5.5 – mądrzejszy, ok. 20× droższy",
+        "price": [2.00, 10.00],
+    },
     {"id": Model.OPUS, "name": "Opus 5.5 – najmądrzejszy, ok. 40× droższy", "price": [4.00, 20.00]},
 ]
 
 DEFAULTS = {
-    "port": 8765,                    # plain http – certificate page and redirect to https
+    "port": 8765,  # plain http – certificate page and redirect to https
     "port_https": 8443,
     "https": True,
     "pin_rodzica": "",
@@ -69,32 +87,39 @@ DEFAULTS = {
     "elevenlabs_model": "eleven_multilingual_v2",
     "glos_domyslny": "",
     # voice chosen on the tablet – kept on the server so it survives a change of address/browser
-    "glos_tabletu": "",              # e.g. "cloud:azure:pl-PL-ZofiaNeural" or "tab:<tablet voice>"
+    "glos_tabletu": "",  # e.g. "cloud:azure:pl-PL-ZofiaNeural" or "tab:<tablet voice>"
     "glos_wysokosc": 1.35,
     "glos_szybkosc": 1.0,
     # chatting with Claude
     "anthropic_klucz": "",
     "model": Model.HAIKU,
-    "dodatkowe_instrukcje": "",      # empty = INITIAL_INSTRUCTIONS on first run
-    "kontekst_wiadomosci": 10,       # how many recent messages of the conversation go to Claude
-    "nowa_rozmowa_po_min": 30,       # after a gap this long a new conversation starts
+    "dodatkowe_instrukcje": "",  # empty = INITIAL_INSTRUCTIONS on first run
+    "kontekst_wiadomosci": 10,  # how many recent messages of the conversation go to Claude
+    "nowa_rozmowa_po_min": 30,  # after a gap this long a new conversation starts
     # parental limits
     "godzina_od": "07:00",
     "godzina_do": "20:00",
-    "limit_dzienny": 40,             # child's messages per day (0 = no limit)
-    "zabawa_max_min": 30,            # continuous play, then a break (0 = no limit)
+    "limit_dzienny": 40,  # child's messages per day (0 = no limit)
+    "zabawa_max_min": 30,  # continuous play, then a break (0 = no limit)
     "przerwa_min": 30,
-    "zagadywanie": True,             # Ksenia starts talking by herself when it is quiet
+    "zagadywanie": True,  # Ksenia starts talking by herself when it is quiet
     # talking to Ksenia
-    "stt": Stt.BROWSER,              # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
-    "zywa_rozmowa": True,            # after Ksenia asks a question the microphone listens for the answer by itself
+    "stt": Stt.BROWSER,  # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
+    "zywa_rozmowa": True,  # after Ksenia asks a question the microphone listens for the answer by itself
 }
 SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
 API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz")
 MASK_CHAR = "•"
 MASK = MASK_CHAR * 8
-NUMERIC_SETTINGS = ("port", "port_https", "kontekst_wiadomosci", "nowa_rozmowa_po_min", "limit_dzienny",
-                    "zabawa_max_min", "przerwa_min")
+NUMERIC_SETTINGS = (
+    "port",
+    "port_https",
+    "kontekst_wiadomosci",
+    "nowa_rozmowa_po_min",
+    "limit_dzienny",
+    "zabawa_max_min",
+    "przerwa_min",
+)
 
 _lock = threading.Lock()
 
@@ -160,8 +185,8 @@ def http_port():
 
 
 # --- database --------------------------------------------------------------
-_schema_ready = set()
-DB_TIMEOUT_S = 10           # how long we wait while another thread holds the database
+_schema_ready: set = set()
+DB_TIMEOUT_S = 10  # how long we wait while another thread holds the database
 
 
 @contextmanager
@@ -230,8 +255,10 @@ def _create_schema(con):
 def save_history(text, voice, from_cache):
     try:
         with db() as con:
-            con.execute("INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
-                        (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0))
+            con.execute(
+                "INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
+                (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0),
+            )
     except Exception as e:
         print("Błąd zapisu historii:", e)
 
@@ -243,9 +270,11 @@ def add_usage(kind, amount, now=None):
     month = format_time(Format.MONTH, now or time.time())
     try:
         with db() as con:
-            con.execute("INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
-                        "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
-                        (month, kind, int(amount)))
+            con.execute(
+                "INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
+                "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
+                (month, kind, int(amount)),
+            )
     except Exception as e:
         print("Błąd licznika zużycia:", e)
 
@@ -253,7 +282,9 @@ def add_usage(kind, amount, now=None):
 def monthly_usage(month=None):
     month = month or format_time(Format.MONTH)
     with db() as con:
-        return dict(con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (month,)).fetchall())
+        return dict(
+            con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (month,)).fetchall()
+        )
 
 
 def get_state(key, default=None):
@@ -264,7 +295,9 @@ def get_state(key, default=None):
 
 def set_state(key, value):
     with db() as con:
-        con.execute("INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (key, json.dumps(value)))
+        con.execute(
+            "INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (key, json.dumps(value))
+        )
 
 
 # --- voice providers -------------------------------------------------------
@@ -274,14 +307,14 @@ class VoiceError(Exception):
 
 LANGUAGE = "pl-PL"
 SERVICE_TIMEOUT_S = 30
-ELEVEN_TTS_TIMEOUT_S = 60           # synthesising long sentences takes longer
+ELEVEN_TTS_TIMEOUT_S = 60  # synthesising long sentences takes longer
 ELEVEN_LIST_TIMEOUT_S = 15
 ELEVEN_LIST_TTL_S = 10 * Time.SECONDS_PER_MINUTE
 ELEVEN_API = "https://api.elevenlabs.io/v1"
-MAX_ERROR_BODY = 300                # how many characters of a service response we show in the message
-NEUTRAL_VOICE = 1.0                 # “natural” pitch and rate
+MAX_ERROR_BODY = 300  # how many characters of a service response we show in the message
+NEUTRAL_VOICE = 1.0  # “natural” pitch and rate
 VOICE_MIN, VOICE_MAX = 0.5, 2.0
-AZURE_PITCH_PERCENT = 50            # percent of tone change per slider unit
+AZURE_PITCH_PERCENT = 50  # percent of tone change per slider unit
 AZURE_RATE_PERCENT = 100
 
 
@@ -296,7 +329,9 @@ def _http(req, timeout=SERVICE_TIMEOUT_S):
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")[:MAX_ERROR_BODY]
         if e.code in (401, 403):
-            raise VoiceError("Zły klucz lub brak dostępu (%s). Sprawdź klucz w ustawieniach." % e.code)
+            raise VoiceError(
+                "Zły klucz lub brak dostępu (%s). Sprawdź klucz w ustawieniach." % e.code
+            )
         raise VoiceError("Usługa głosu zwróciła błąd %s: %s" % (e.code, body))
     except urllib.error.URLError as e:
         raise VoiceError("Brak połączenia z usługą głosu: %s" % e.reason)
@@ -313,7 +348,10 @@ def _azure_request(service, path, data, key, headers):
     """POST request to the Azure speech service ("tts" or "stt") in the region from the settings."""
     return urllib.request.Request(
         "https://%s.%s.speech.microsoft.com/%s" % (SETTINGS["azure_region"], service, path),
-        data=data, method="POST", headers={"Ocp-Apim-Subscription-Key": key, **headers})
+        data=data,
+        method="POST",
+        headers={"Ocp-Apim-Subscription-Key": key, **headers},
+    )
 
 
 def _eleven_headers(key):
@@ -325,14 +363,24 @@ def azure_tts(text, voice, pitch, rate):
     # slider 1.0 = natural; 1.35 ≈ +18% higher
     pitch_percent = "%+d%%" % round((pitch - NEUTRAL_VOICE) * AZURE_PITCH_PERCENT)
     rate_percent = "%+d%%" % round((rate - NEUTRAL_VOICE) * AZURE_RATE_PERCENT)
-    ssml = ("<speak version='1.0' xml:lang='%s'><voice name='%s'>"
-            "<prosody pitch='%s' rate='%s'>%s</prosody></voice></speak>"
-            % (LANGUAGE, escape(voice, {"'": "&apos;"}), pitch_percent, rate_percent, escape(text)))
-    return _http(_azure_request(
-        "tts", "cognitiveservices/v1", ssml.encode("utf-8"), key,
-        {"Content-Type": Mime.SSML,
-         "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
-         "User-Agent": "KseniaSerwer"}))
+    ssml = (
+        "<speak version='1.0' xml:lang='%s'><voice name='%s'>"
+        "<prosody pitch='%s' rate='%s'>%s</prosody></voice></speak>"
+        % (LANGUAGE, escape(voice, {"'": "&apos;"}), pitch_percent, rate_percent, escape(text))
+    )
+    return _http(
+        _azure_request(
+            "tts",
+            "cognitiveservices/v1",
+            ssml.encode("utf-8"),
+            key,
+            {
+                "Content-Type": Mime.SSML,
+                "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3",
+                "User-Agent": "KseniaSerwer",
+            },
+        )
+    )
 
 
 def eleven_tts(text, voice, pitch, rate):
@@ -340,8 +388,10 @@ def eleven_tts(text, voice, pitch, rate):
     body = json.dumps({"text": text, "model_id": SETTINGS["elevenlabs_model"]}).encode("utf-8")
     req = urllib.request.Request(
         "%s/text-to-speech/%s?output_format=mp3_44100_128" % (ELEVEN_API, voice),
-        data=body, method="POST",
-        headers={**_eleven_headers(key), "Content-Type": Mime.JSON_NO_CHARSET, "Accept": Mime.MP3})
+        data=body,
+        method="POST",
+        headers={**_eleven_headers(key), "Content-Type": Mime.JSON_NO_CHARSET, "Accept": Mime.MP3},
+    )
     return _http(req, timeout=ELEVEN_TTS_TIMEOUT_S)
 
 
@@ -350,13 +400,21 @@ PROVIDERS = {Provider.AZURE: azure_tts, Provider.ELEVEN: eleven_tts}
 
 def azure_stt(wav):
     """Recognises speech in a WAV recording (PCM 16 kHz mono). Returns the recognised text ('' for silence)."""
-    key = _required_key("azure_klucz",
-                        "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.")
+    key = _required_key(
+        "azure_klucz",
+        "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.",
+    )
     req = _azure_request(
-        "stt", "speech/recognition/conversation/cognitiveservices/v1?language=%s&format=simple&profanity=masked"
-        % LANGUAGE, wav, key,
-        {"Content-Type": "audio/wav; codecs=audio/pcm; samplerate=%d" % Wav.SAMPLE_RATE_HZ,
-         "Accept": Mime.JSON_NO_CHARSET})
+        "stt",
+        "speech/recognition/conversation/cognitiveservices/v1?language=%s&format=simple&profanity=masked"
+        % LANGUAGE,
+        wav,
+        key,
+        {
+            "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=%d" % Wav.SAMPLE_RATE_HZ,
+            "Accept": Mime.JSON_NO_CHARSET,
+        },
+    )
     reply = json.loads(_http(req) or b"{}")
     status = reply.get("RecognitionStatus")
     if status == "Success":
@@ -379,17 +437,28 @@ def list_voices():
     if SETTINGS["azure_klucz"]:
         for voice in SETTINGS["azure_glosy"]:
             name = voice.replace(LANGUAGE + "-", "").replace("Neural", "")
-            voices.append({"id": Provider.AZURE + Provider.SEPARATOR + voice, "name": name + " (Azure)",
-                           "pitch": True})
+            voices.append(
+                {
+                    "id": Provider.AZURE + Provider.SEPARATOR + voice,
+                    "name": name + " (Azure)",
+                    "pitch": True,
+                }
+            )
     if SETTINGS["elevenlabs_klucz"]:
         if time.time() - _eleven_cache["time"] > ELEVEN_LIST_TTL_S:
             try:
-                req = urllib.request.Request(ELEVEN_API + "/voices",
-                                             headers=_eleven_headers(SETTINGS["elevenlabs_klucz"]))
+                req = urllib.request.Request(
+                    ELEVEN_API + "/voices", headers=_eleven_headers(SETTINGS["elevenlabs_klucz"])
+                )
                 data = json.loads(_http(req, timeout=ELEVEN_LIST_TIMEOUT_S))
-                _eleven_cache["voices"] = [{"id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
-                                            "name": v["name"] + " (ElevenLabs)",
-                                            "pitch": False} for v in data.get("voices", [])]
+                _eleven_cache["voices"] = [
+                    {
+                        "id": Provider.ELEVEN + Provider.SEPARATOR + v["voice_id"],
+                        "name": v["name"] + " (ElevenLabs)",
+                        "pitch": False,
+                    }
+                    for v in data.get("voices", [])
+                ]
                 _eleven_cache["time"] = time.time()
             except Exception as e:
                 print("ElevenLabs – nie pobrano listy głosów:", e)
@@ -404,10 +473,11 @@ def synthesize(text, voice, pitch, rate):
     provider, name = voice.split(Provider.SEPARATOR, 1)
     if provider not in PROVIDERS:
         raise VoiceError("Nieznany dostawca głosu.")
-    if provider == Provider.ELEVEN:   # ElevenLabs does not change pitch – do not split the cache
+    if provider == Provider.ELEVEN:  # ElevenLabs does not change pitch – do not split the cache
         pitch = rate = NEUTRAL_VOICE
-    key = hashlib.sha256(json.dumps([text, voice, round(pitch, 2), round(rate, 2)])
-                         .encode("utf-8")).hexdigest()
+    key = hashlib.sha256(
+        json.dumps([text, voice, round(pitch, 2), round(rate, 2)]).encode("utf-8")
+    ).hexdigest()
     path = os.path.join(CACHE_DIR, key + ".mp3")
     if os.path.exists(path):
         with open(path, "rb") as f:
@@ -415,7 +485,7 @@ def synthesize(text, voice, pitch, rate):
     audio = PROVIDERS[provider](text, name, pitch, rate)
     if not audio:
         raise VoiceError("Usługa zwróciła puste nagranie.")
-    add_usage(Usage.TTS_PREFIX + provider, len(text))            # count only what really went to the service
+    add_usage(Usage.TTS_PREFIX + provider, len(text))  # count only what really went to the service
     with atomic_write(path) as f:
         f.write(audio)
     return audio, False
@@ -424,7 +494,7 @@ def synthesize(text, voice, pitch, rate):
 # --- limits: hours, daily limit, play time ----------------------------------
 MAX_PARENT_PAUSE_MIN = Time.MINUTES_PER_DAY
 MAX_EXTRA_MIN = 10 * Time.MINUTES_PER_HOUR
-MIN_NATURAL_BREAK_S = 5 * Time.SECONDS_PER_MINUTE      # a shorter silence never resets the play counter
+MIN_NATURAL_BREAK_S = 5 * Time.SECONDS_PER_MINUTE  # a shorter silence never resets the play counter
 
 
 def _minutes_of_day(hhmm):
@@ -438,8 +508,10 @@ def _minutes_of_day(hhmm):
 def messages_today(now=None):
     day = format_time(Format.DATE, now or time.time())
     with db() as con:
-        return con.execute("SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN (?,?)",
-                           (day, *Role.FROM_CHILD)).fetchone()[0]
+        return con.execute(
+            "SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN (?,?)",
+            (day, *Role.FROM_CHILD),
+        ).fetchone()[0]
 
 
 def _empty_play():
@@ -454,8 +526,12 @@ def _play_state():
 def _report_break(result, until):
     """Writes into a check_availability result the break that follows playing for too long."""
     when = format_time(Format.HOUR_MINUTE, until)
-    result.update(available=False, reason=Reason.BREAK, back_at=when,
-                  message="Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % when)
+    result.update(
+        available=False,
+        reason=Reason.BREAK,
+        back_at=when,
+        message="Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % when,
+    )
 
 
 def pause(minutes=None, now=None):
@@ -464,7 +540,9 @@ def pause(minutes=None, now=None):
     if minutes:
         until = now + minutes * Time.SECONDS_PER_MINUTE
     else:
-        start = _minutes_of_day(SETTINGS.get("godzina_od")) or _minutes_of_day(DEFAULTS["godzina_od"])
+        start = _minutes_of_day(SETTINGS.get("godzina_od")) or _minutes_of_day(
+            DEFAULTS["godzina_od"]
+        )
         lt = time.localtime(now + Time.SECONDS_PER_DAY)
         hour, minute = divmod(start, Time.MINUTES_PER_HOUR)
         until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, minute, 0, 0, 0, -1))
@@ -487,15 +565,21 @@ def add_minutes(minutes, now=None):
     if play_s:
         if play.get("przerwa_do") and now < play["przerwa_do"] or not play.get("start"):
             # during a break (or with no play in progress): exactly this many minutes remain
-            play.update(start=now - play_s + minutes * Time.SECONDS_PER_MINUTE, ostatnio=now, przerwa_do=None)
+            play.update(
+                start=now - play_s + minutes * Time.SECONDS_PER_MINUTE,
+                ostatnio=now,
+                przerwa_do=None,
+            )
         else:
-            play["start"] = play["start"] + minutes * Time.SECONDS_PER_MINUTE  # during play: move the end by this many minutes
+            play["start"] = (
+                play["start"] + minutes * Time.SECONDS_PER_MINUTE
+            )  # during play: move the end by this many minutes
             play["ostatnio"] = now
         set_state(StateKey.PLAY, play)
     return check_availability(now)
 
 
-TABLET = {"ip": None, "time": 0}      # last seen tablet (for the tray icon)
+TABLET = {"ip": None, "time": 0}  # last seen tablet (for the tray icon)
 
 
 def check_availability(now=None, activity=False):
@@ -513,26 +597,41 @@ def check_availability(now=None, activity=False):
         is_tomorrow = time.localtime(paused_until).tm_yday != time.localtime(now).tm_yday
         back_time = format_time(Format.HOUR_MINUTE, paused_until)
         when = ("jutro o %s" if is_tomorrow else "o %s") % back_time
-        result.update(available=False, reason=Reason.PAUSE, back_at=back_time,
-                      message="Teraz mam przerwę i odpoczywam. Wrócę %s! Hau!" % when)
+        result.update(
+            available=False,
+            reason=Reason.PAUSE,
+            back_at=back_time,
+            message="Teraz mam przerwę i odpoczywam. Wrócę %s! Hau!" % when,
+        )
         return result
 
     # 1. availability hours
-    start, end = _minutes_of_day(config.get("godzina_od")), _minutes_of_day(config.get("godzina_do"))
+    start, end = (
+        _minutes_of_day(config.get("godzina_od")),
+        _minutes_of_day(config.get("godzina_do")),
+    )
     lt = time.localtime(now)
     m = lt.tm_hour * Time.MINUTES_PER_HOUR + lt.tm_min
     if start is not None and end is not None and start != end:
         in_window = start <= m < end if start < end else (m >= start or m < end)
         if not in_window:
-            result.update(available=False, reason=Reason.HOURS, back_at=config["godzina_od"],
-                          message="Teraz śpię i odpoczywam. Przyjdź do mnie o %s! Hau!" % config["godzina_od"])
+            result.update(
+                available=False,
+                reason=Reason.HOURS,
+                back_at=config["godzina_od"],
+                message="Teraz śpię i odpoczywam. Przyjdź do mnie o %s! Hau!"
+                % config["godzina_od"],
+            )
             return result
 
     # 2. daily message limit
     limit = int_setting("limit_dzienny")
     if limit and messages_today(now) >= limit:
-        result.update(available=False, reason=Reason.LIMIT,
-                      message="Na dzisiaj już się nagadałyśmy. Pobawimy się jutro! Hau!")
+        result.update(
+            available=False,
+            reason=Reason.LIMIT,
+            message="Na dzisiaj już się nagadałyśmy. Pobawimy się jutro! Hau!",
+        )
         return result
 
     # 3. continuous play time and break
@@ -544,7 +643,11 @@ def check_availability(now=None, activity=False):
         return result
     if play_s and activity:
         # a longer natural break (at least as long as the required one) resets the play counter
-        if not play.get("start") or not play.get("ostatnio") or now - play["ostatnio"] >= max(break_s, MIN_NATURAL_BREAK_S):
+        if (
+            not play.get("start")
+            or not play.get("ostatnio")
+            or now - play["ostatnio"] >= max(break_s, MIN_NATURAL_BREAK_S)
+        ):
             play["start"] = now
         play["ostatnio"] = now
         play["przerwa_do"] = None
@@ -556,7 +659,9 @@ def check_availability(now=None, activity=False):
                 return result
         set_state(StateKey.PLAY, play)
     if play_s and play.get("start"):
-        result["play_left_min"] = max(0, round((play["start"] + play_s - now) / Time.SECONDS_PER_MINUTE))
+        result["play_left_min"] = max(
+            0, round((play["start"] + play_s - now) / Time.SECONDS_PER_MINUTE)
+        )
     return result
 
 
@@ -574,9 +679,9 @@ MODELS_WITH_FALLBACK = (Model.OPUS, Model.SONNET)  # identifier prefixes
 FALLBACK_MODEL_BETA = "server-side-fallback-2026-07-01"
 ANTHROPIC_KEY_PREFIX = "sk-ant-"
 BAD_KEY_PREFIX_MESSAGE = "Klucz Anthropic powinien zaczynać się od %s." % ANTHROPIC_KEY_PREFIX
-PHOTO_QUESTION = "Co to jest?"                    # when the child shows a photo without words
+PHOTO_QUESTION = "Co to jest?"  # when the child shows a photo without words
 MIN_CONTEXT = 2
-CONTEXT_MULTIPLIER = 3                            # the context grows from N to this many × N messages
+CONTEXT_MULTIPLIER = 3  # the context grows from N to this many × N messages
 MAX_CHILD_TEXT = 500
 
 
@@ -589,13 +694,20 @@ def note(text):
     """A message from the app rather than from the child."""
     return NOTE_PREFIX + " " + text
 
+
 REPLY_SCHEMA = {
     "type": "object",
     "properties": {
         "tekst": {"type": "string", "description": "To, co Ksenia mówi na głos."},
         "emocja": {"type": "string", "enum": EMOTIONS},
-        "kosteczka": {"type": "boolean", "description": "Nagroda za dobrą odpowiedź lub mądre myślenie."},
-        "czeka_na_odpowiedz": {"type": "boolean", "description": "Czy Ksenia zadała pytanie i czeka na odpowiedź."},
+        "kosteczka": {
+            "type": "boolean",
+            "description": "Nagroda za dobrą odpowiedź lub mądre myślenie.",
+        },
+        "czeka_na_odpowiedz": {
+            "type": "boolean",
+            "description": "Czy Ksenia zadała pytanie i czeka na odpowiedź.",
+        },
     },
     "required": ["tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"],
     "additionalProperties": False,
@@ -659,7 +771,10 @@ def system_prompt():
     text = SYSTEM_PROMPT
     extra = str(SETTINGS.get("dodatkowe_instrukcje") or "").strip()
     if extra:
-        text += "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n" + extra
+        text += (
+            "\n\nDODATKOWE INSTRUKCJE OD RODZICA (mają pierwszeństwo przed grami, ale nie przed bezpieczeństwem):\n"
+            + extra
+        )
     return text
 
 
@@ -669,6 +784,7 @@ def ask_claude(system, messages, model, key):
     Tests replace this function – no real key is needed.
     """
     import anthropic  # imported here so the server starts faster
+
     client = anthropic.Anthropic(api_key=key, timeout=CLAUDE_TIMEOUT_S, max_retries=CLAUDE_RETRIES)
     params = dict(
         model=model,
@@ -684,8 +800,9 @@ def ask_claude(system, messages, model, key):
     try:
         if model.startswith(MODELS_WITH_FALLBACK):
             # on refusal the API itself tries another model
-            response = client.beta.messages.create(betas=[FALLBACK_MODEL_BETA],
-                                                   fallbacks="default", **params)
+            response = client.beta.messages.create(
+                betas=[FALLBACK_MODEL_BETA], fallbacks="default", **params
+            )
         else:
             response = client.messages.create(**params)
     except anthropic.AuthenticationError:
@@ -710,8 +827,15 @@ def ask_claude(system, messages, model, key):
     tokens_out = u.output_tokens or 0
     cache = {"write": cache_write, "read": cache_read}
     if response.stop_reason == "refusal":
-        return (ksenia_reply("Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
-                             awaits_reply=True), tokens_in, tokens_out, cache)
+        return (
+            ksenia_reply(
+                "Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?",
+                awaits_reply=True,
+            ),
+            tokens_in,
+            tokens_out,
+            cache,
+        )
     text = next((b.text for b in response.content if b.type == "text"), "")
     try:
         data = json.loads(text)
@@ -729,12 +853,16 @@ def check_anthropic_key(key, model):
     if not key.startswith(ANTHROPIC_KEY_PREFIX):
         raise ChatError(BAD_KEY_PREFIX_MESSAGE)
     import anthropic
-    client = anthropic.Anthropic(api_key=key, timeout=KEY_CHECK_TIMEOUT_S,
-                                 max_retries=KEY_CHECK_RETRIES)
+
+    client = anthropic.Anthropic(
+        api_key=key, timeout=KEY_CHECK_TIMEOUT_S, max_retries=KEY_CHECK_RETRIES
+    )
     try:
         m = client.models.retrieve(model)
     except anthropic.AuthenticationError:
-        raise ChatError("Anthropic nie przyjął tego klucza (401). Utwórz nowy klucz na console.anthropic.com → API Keys.")
+        raise ChatError(
+            "Anthropic nie przyjął tego klucza (401). Utwórz nowy klucz na console.anthropic.com → API Keys."
+        )
     except anthropic.PermissionDeniedError:
         raise ChatError("Klucz jest poprawny, ale nie ma dostępu do modelu %s." % model)
     except anthropic.NotFoundError:
@@ -743,19 +871,25 @@ def check_anthropic_key(key, model):
         raise ChatError("Brak połączenia z Anthropic – sprawdź internet na tym komputerze.")
     except anthropic.APIStatusError as e:
         raise ChatError("Anthropic odpowiedział błędem %s." % e.status_code)
-    return "Klucz działa, model %s jest dostępny. (Środki na koncie sprawdzisz na console.anthropic.com → Billing.)" % (
-        getattr(m, "display_name", None) or model)
+    return (
+        "Klucz działa, model %s jest dostępny. (Środki na koncie sprawdzisz na console.anthropic.com → Billing.)"
+        % (getattr(m, "display_name", None) or model)
+    )
 
 
 def current_session(con, now, new=False):
     idle_limit = int(setting("nowa_rozmowa_po_min")) * Time.SECONDS_PER_MINUTE
-    row = con.execute("SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1").fetchone()
+    row = con.execute(
+        "SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1"
+    ).fetchone()
     if row and not new and not row[2] and now - row[1] < idle_limit:
         return row[0]
     if row and not row[2]:
         con.execute("UPDATE sesje SET zamknieta=1 WHERE id=?", (row[0],))
-    cur = con.execute("INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
-                      (format_time(Format.DATE_TIME, now), now))
+    cur = con.execute(
+        "INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
+        (format_time(Format.DATE_TIME, now), now),
+    )
     return cur.lastrowid
 
 
@@ -777,9 +911,10 @@ def context_start(count, n):
 def build_context(con, session_id):
     """Session messages for Claude (from a stable start, see context_start), photos as a description."""
     n = max(MIN_CONTEXT, int(setting("kontekst_wiadomosci")))
-    rows = con.execute("SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id",
-                       (session_id,)).fetchall()
-    rows = rows[context_start(len(rows), n):]
+    rows = con.execute(
+        "SELECT rola, tekst, zdjecie FROM wiadomosci WHERE sesja_id=? ORDER BY id", (session_id,)
+    ).fetchall()
+    rows = rows[context_start(len(rows), n) :]
     result = []
     for role, text, photo in rows:
         r = "assistant" if role == Role.KSENIA else "user"
@@ -819,14 +954,21 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
 
     availability = check_availability(now, activity=True)
     if not availability["available"]:
-        return {"ok": False, "unavailable": True, **ksenia_reply(availability["message"]), "availability": availability}
+        return {
+            "ok": False,
+            "unavailable": True,
+            **ksenia_reply(availability["message"]),
+            "availability": availability,
+        }
 
     # text sent to Claude and saved in history
     role = Role.CHILD
     if mode == Mode.NUDGE:
         role = Role.NOTE
-        text = note("Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
-                    "ciekawostkę o AI albo którąś z gier.")
+        text = note(
+            "Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: zaproponuj zagadkę, "
+            "ciekawostkę o AI albo którąś z gier."
+        )
     elif MODES.get(mode) and not text:
         role = Role.NOTE
         text = note("Dziecko wybrało grę: %s. Zacznij ją." % MODES[mode])
@@ -843,9 +985,13 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         messages = build_context(con, session)
         content_now = text
         if photo_b64:
-            content_now = [{"type": "image", "source": {"type": "base64", "media_type": Mime.JPEG,
-                                                         "data": photo_b64}},
-                           {"type": "text", "text": text}]
+            content_now = [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": Mime.JPEG, "data": photo_b64},
+                },
+                {"type": "text", "text": text},
+            ]
         if messages and messages[-1]["role"] == "user":
             # the previous message got no answer (e.g. network error) – merge
             previous = messages.pop()["content"]
@@ -854,23 +1000,42 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
             else:
                 content_now = previous + "\n" + text
         messages.append({"role": "user", "content": content_now})
-        con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
-                    "VALUES (?,?,?,?,?,?,?)", (session, stamp, day, role, text, mode, photo_file))
+        con.execute(
+            "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, zdjecie) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (session, stamp, day, role, text, mode, photo_file),
+        )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session))
 
     claude_result = ask_claude(system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
     cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
-    reply_text = str(data.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
+    reply_text = (
+        str(data.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
+    )
     emotion = data.get("emocja") if data.get("emocja") in EMOTIONS else Emotion.CALM
     bone = bool(data.get("kosteczka"))
     awaits = bool(data.get("czeka_na_odpowiedz"))
 
     with db() as con:
-        con.execute("INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
-                    "tokeny_wy, model, cache_odczyt, cache_zapis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (session, format_time(Format.DATE_TIME), day, Role.KSENIA, reply_text, mode, emotion,
-                     tokens_in, tokens_out, model, cache["read"], cache["write"]))
+        con.execute(
+            "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, tokeny_we, "
+            "tokeny_wy, model, cache_odczyt, cache_zapis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                session,
+                format_time(Format.DATE_TIME),
+                day,
+                Role.KSENIA,
+                reply_text,
+                mode,
+                emotion,
+                tokens_in,
+                tokens_out,
+                model,
+                cache["read"],
+                cache["write"],
+            ),
+        )
         con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (time.time(), session))
     add_usage(Usage.CLAUDE_IN, tokens_in, now)
     add_usage(Usage.CLAUDE_OUT, tokens_out, now)
@@ -880,8 +1045,13 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     if bone:
         bones += 1
         set_state(StateKey.BONES, bones)
-    return {"ok": True, **ksenia_reply(reply_text, emotion, bone, awaits), "kosteczki": bones,
-            "sesja": session, "availability": check_availability()}
+    return {
+        "ok": True,
+        **ksenia_reply(reply_text, emotion, bone, awaits),
+        "kosteczki": bones,
+        "sesja": session,
+        "availability": check_availability(),
+    }
 
 
 PHOTOS_DIR = os.path.join(DATA_DIR, "zdjecia")
@@ -893,6 +1063,7 @@ def save_photo(b64, now=None):
     """Checks and saves a JPEG photo from the tablet. Returns (clean_base64, relative_path)."""
     import base64
     import binascii
+
     if not isinstance(b64, str):
         raise ChatError("Niepoprawne zdjęcie.")
     if b64.startswith("data:"):
@@ -907,7 +1078,10 @@ def save_photo(b64, now=None):
         raise ChatError("Zdjęcie jest za duże.")
     when = now or time.time()
     day = format_time(Format.DATE, when)
-    name = "%s_%s.jpg" % (format_time(Format.FILENAME_TIME, when), hashlib.sha256(data).hexdigest()[:8])
+    name = "%s_%s.jpg" % (
+        format_time(Format.FILENAME_TIME, when),
+        hashlib.sha256(data).hexdigest()[:8],
+    )
     os.makedirs(os.path.join(PHOTOS_DIR, day), exist_ok=True)
     with open(os.path.join(PHOTOS_DIR, day, name), "wb") as f:
         f.write(data)
@@ -923,7 +1097,10 @@ def photo_path(relative):
     return p
 
 
-LAST_ERROR = {"time": None, "text": ""}        # for the parent: the real reason behind „coś mi nie wyszło”
+LAST_ERROR = {
+    "time": None,
+    "text": "",
+}  # for the parent: the real reason behind „coś mi nie wyszło”
 
 
 def record_error(text):
@@ -938,33 +1115,35 @@ def end_sessions():
 
 def tablet_status():
     s = check_availability()
-    s.update({
-        "version": VERSION,
-        "chat": bool(SETTINGS.get("anthropic_klucz")),
-        "cloud_voices": bool(SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]),
-        "pin": bool(SETTINGS.get("pin_rodzica")),
-        "zagadywanie": bool(SETTINGS.get("zagadywanie")),
-        "stt": setting("stt"),
-        "stt_azure": bool(SETTINGS["azure_klucz"]),
-        "zywa_rozmowa": bool(SETTINGS.get("zywa_rozmowa")),
-        "glos": SETTINGS.get("glos_tabletu") or "",
-        "wysokosc": SETTINGS.get("glos_wysokosc", DEFAULTS["glos_wysokosc"]),
-        "szybkosc": SETTINGS.get("glos_szybkosc", DEFAULTS["glos_szybkosc"]),
-        "kosteczki": bone_count(),
-        "messages_today": messages_today(),
-        "limit_dzienny": int_setting("limit_dzienny"),
-    })
+    s.update(
+        {
+            "version": VERSION,
+            "chat": bool(SETTINGS.get("anthropic_klucz")),
+            "cloud_voices": bool(SETTINGS["azure_klucz"] or SETTINGS["elevenlabs_klucz"]),
+            "pin": bool(SETTINGS.get("pin_rodzica")),
+            "zagadywanie": bool(SETTINGS.get("zagadywanie")),
+            "stt": setting("stt"),
+            "stt_azure": bool(SETTINGS["azure_klucz"]),
+            "zywa_rozmowa": bool(SETTINGS.get("zywa_rozmowa")),
+            "glos": SETTINGS.get("glos_tabletu") or "",
+            "wysokosc": SETTINGS.get("glos_wysokosc", DEFAULTS["glos_wysokosc"]),
+            "szybkosc": SETTINGS.get("glos_szybkosc", DEFAULTS["glos_szybkosc"]),
+            "kosteczki": bone_count(),
+            "messages_today": messages_today(),
+            "limit_dzienny": int_setting("limit_dzienny"),
+        }
+    )
     return s
 
 
 # --- parent panel: PIN login ------------------------------------------------
-TOKENS = {}                 # token → valid until (time); in memory only, a restart logs out
+TOKENS: dict = {}  # token → valid until (time); in memory only, a restart logs out
 TOKEN_TTL_S = 12 * Time.SECONDS_PER_HOUR
-_pin_attempts = {}          # ip → [number of bad attempts, locked until]
+_pin_attempts: dict = {}  # ip → [number of bad attempts, locked until]
 PIN_MIN_DIGITS, PIN_MAX_DIGITS = 4, 8
 BAD_PIN_FORMAT_MESSAGE = "PIN to od %d do %d cyfr." % (PIN_MIN_DIGITS, PIN_MAX_DIGITS)
-PIN_ATTEMPTS_BEFORE_LOCK = 5                      # the lock starts at this many bad attempts
-PIN_FIRST_LOCK_S = Time.SECONDS_PER_MINUTE        # twice as long with each further attempt
+PIN_ATTEMPTS_BEFORE_LOCK = 5  # the lock starts at this many bad attempts
+PIN_FIRST_LOCK_S = Time.SECONDS_PER_MINUTE  # twice as long with each further attempt
 PIN_MAX_LOCK_S = 15 * Time.SECONDS_PER_MINUTE
 
 
@@ -998,7 +1177,9 @@ def record_bad_pin(ip):
     # after 5 bad attempts a 1 minute pause, then longer and longer (up to 15 minutes)
     until = 0
     if n >= PIN_ATTEMPTS_BEFORE_LOCK:
-        until = time.time() + min(PIN_MAX_LOCK_S, PIN_FIRST_LOCK_S * 2 ** (n - PIN_ATTEMPTS_BEFORE_LOCK))
+        until = time.time() + min(
+            PIN_MAX_LOCK_S, PIN_FIRST_LOCK_S * 2 ** (n - PIN_ATTEMPTS_BEFORE_LOCK)
+        )
     _pin_attempts[ip] = (n, until)
 
 
@@ -1007,7 +1188,7 @@ def record_good_pin(ip):
 
 
 # --- parent panel: conversations, usage, export ------------------------------
-MAX_MESSAGES = 5000                # most messages in one response and in an export
+MAX_MESSAGES = 5000  # most messages in one response and in an export
 DEFAULT_MESSAGES = 1000
 MAX_HISTORY, DEFAULT_HISTORY = 500, 100
 MAX_PREVIOUS_MONTH_ROWS = 60
@@ -1019,10 +1200,19 @@ def chat_days():
             "SELECT dzien, SUM(rola IN (?,?)), SUM(zdjecie IS NOT NULL), COUNT(DISTINCT sesja_id), "
             # characters 12–16 of the czas column are hour and minute
             "MIN(substr(czas,12,5)), MAX(substr(czas,12,5)) FROM wiadomosci GROUP BY dzien ORDER BY dzien DESC",
-            Role.FROM_CHILD).fetchall()
-    return [{"dzien": day, "messages": message_count or 0, "photos": photo_count or 0, "conversations": session_count,
-             "from": first_time, "to": last_time}
-            for day, message_count, photo_count, session_count, first_time, last_time in rows]
+            Role.FROM_CHILD,
+        ).fetchall()
+    return [
+        {
+            "dzien": day,
+            "messages": message_count or 0,
+            "photos": photo_count or 0,
+            "conversations": session_count,
+            "from": first_time,
+            "to": last_time,
+        }
+        for day, message_count, photo_count, session_count, first_time, last_time in rows
+    ]
 
 
 def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None):
@@ -1030,22 +1220,37 @@ def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=No
     limit = _clamp(limit, 1, MAX_MESSAGES)
     conditions, args = [], []
     if day:
-        conditions.append("dzien = ?"); args.append(day)
+        conditions.append("dzien = ?")
+        args.append(day)
     if date_from:
-        conditions.append("dzien >= ?"); args.append(date_from)
+        conditions.append("dzien >= ?")
+        args.append(date_from)
     if date_to:
-        conditions.append("dzien <= ?"); args.append(date_to)
-    sql = ("SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
-           "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(conditions) if conditions else ""))
+        conditions.append("dzien <= ?")
+        args.append(date_to)
+    sql = (
+        "SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
+        "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(conditions) if conditions else "")
+    )
     with db() as con:
         rows = con.execute(sql, args + [limit]).fetchall()[::-1]
-    return [{"id": message_id, "sesja": session_id, "czas": stamp, "rola": role, "tekst": text, "tryb": mode,
-             "emocja": emotion, "zdjecie": photo}
-            for message_id, session_id, stamp, role, text, mode, emotion, photo in rows]
+    return [
+        {
+            "id": message_id,
+            "sesja": session_id,
+            "czas": stamp,
+            "rola": role,
+            "tekst": text,
+            "tryb": mode,
+            "emocja": emotion,
+            "zdjecie": photo,
+        }
+        for message_id, session_id, stamp, role, text, mode, emotion, photo in rows
+    ]
 
 
-AZURE_TTS_FREE = 500_000           # characters per month on the F0 plan
-AZURE_STT_FREE_S = 5 * Time.SECONDS_PER_HOUR         # seconds per month on the F0 plan
+AZURE_TTS_FREE = 500_000  # characters per month on the F0 plan
+AZURE_STT_FREE_S = 5 * Time.SECONDS_PER_HOUR  # seconds per month on the F0 plan
 # Anthropic pricing: prices in MODELS are per million tokens; cache read and cache write (5 min) as a fraction
 # of the input price
 TOKENS_PER_PRICE = 1e6
@@ -1062,44 +1267,63 @@ def usage_report():
     u = monthly_usage(month)
     price = model_price(SETTINGS.get("model"), MODELS[0]["price"])
     with db() as con:
-        by_model = con.execute("SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
-                               "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
-                               "GROUP BY model", (Role.KSENIA, month)).fetchall()
-        earlier = con.execute("SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
-                              "ORDER BY miesiac DESC LIMIT ?",
-                              (month, MAX_PREVIOUS_MONTH_ROWS)).fetchall()
+        by_model = con.execute(
+            "SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
+            "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
+            "GROUP BY model",
+            (Role.KSENIA, month),
+        ).fetchall()
+        earlier = con.execute(
+            "SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
+            "ORDER BY miesiac DESC LIMIT ?",
+            (month, MAX_PREVIOUS_MONTH_ROWS),
+        ).fetchall()
     cost = 0.0
     for model, tokens_in, tokens_out, cache_read, cache_write in by_model:
         price_in, price_out = model_price(model, price)
         tokens_in, cache_read, cache_write = tokens_in or 0, cache_read or 0, cache_write or 0
         regular = max(0, tokens_in - cache_read - cache_write)
-        input_cost_tokens = regular + CACHE_WRITE_MULTIPLIER * cache_write + CACHE_READ_MULTIPLIER * cache_read
-        cost += input_cost_tokens / TOKENS_PER_PRICE * price_in + (tokens_out or 0) / TOKENS_PER_PRICE * price_out
+        input_cost_tokens = (
+            regular + CACHE_WRITE_MULTIPLIER * cache_write + CACHE_READ_MULTIPLIER * cache_read
+        )
+        cost += (
+            input_cost_tokens / TOKENS_PER_PRICE * price_in
+            + (tokens_out or 0) / TOKENS_PER_PRICE * price_out
+        )
     previous_months = {}
     for earlier_month, kind, amount in earlier:
         previous_months.setdefault(earlier_month, {})[kind] = amount
     return {
         "miesiac": month,
-        "tts_azure_znaki": u.get(Usage.TTS_AZURE, 0), "tts_azure_limit": AZURE_TTS_FREE,
+        "tts_azure_znaki": u.get(Usage.TTS_AZURE, 0),
+        "tts_azure_limit": AZURE_TTS_FREE,
         "tts_eleven_znaki": u.get(Usage.TTS_ELEVEN, 0),
-        "stt_azure_s": u.get(Usage.STT_AZURE_S, 0), "stt_azure_limit_s": AZURE_STT_FREE_S,
-        "claude_we": u.get(Usage.CLAUDE_IN, 0), "claude_wy": u.get(Usage.CLAUDE_OUT, 0),
+        "stt_azure_s": u.get(Usage.STT_AZURE_S, 0),
+        "stt_azure_limit_s": AZURE_STT_FREE_S,
+        "claude_we": u.get(Usage.CLAUDE_IN, 0),
+        "claude_wy": u.get(Usage.CLAUDE_OUT, 0),
         "claude_cost_usd": round(cost, 6),
         "claude_cache_odczyt": u.get(Usage.CLAUDE_CACHE_READ, 0),
         "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
-        "messages_today": messages_today(), "limit_dzienny": int_setting("limit_dzienny"),
+        "messages_today": messages_today(),
+        "limit_dzienny": int_setting("limit_dzienny"),
         "kosteczki": bone_count(),
         "availability": check_availability(),
         "last_error": LAST_ERROR if LAST_ERROR["time"] else None,
-        "previous": [{"miesiac": earlier_month, **v} for earlier_month, v in sorted(previous_months.items(), reverse=True)],
+        "previous": [
+            {"miesiac": earlier_month, **v}
+            for earlier_month, v in sorted(previous_months.items(), reverse=True)
+        ],
     }
 
 
 def _html_head(title, style):
     """Start of a standalone page generated by the server, including the opening <body>."""
-    return ("<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<title>%s</title><style>%s</style></head><body>" % (title, style))
+    return (
+        "<!DOCTYPE html><html lang='pl'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<title>%s</title><style>%s</style></head><body>" % (title, style)
+    )
 
 
 EXPORT_STYLE = (
@@ -1108,7 +1332,8 @@ EXPORT_STYLE = (
     ".s{color:#a57a45;font-size:12px;margin:14px 0 6px}.m{margin:6px 0;padding:8px 12px;border-radius:14px;"
     "max-width:85%;width:fit-content}.d{background:#e8f3ff;margin-left:auto}.k{background:#fdf0d8}.n{background:#f3f3f3;"
     "color:#777;font-style:italic;font-size:13px}.t{font-size:11px;color:#a57a45}"
-    "img{max-width:260px;border-radius:10px;display:block;margin-top:6px}")
+    "img{max-width:260px;border-radius:10px;display:block;margin-top:6px}"
+)
 # role → (CSS class, caption) in the export
 ROLE_LOOK = {Role.CHILD: ("d", "Dziecko"), Role.KSENIA: ("k", "Ksenia")}
 APP_LOOK = ("n", "Aplikacja")
@@ -1121,7 +1346,8 @@ CONNECT_STYLE = (
     ".qr svg{width:260px;height:260px}a{color:#c46a10;font-weight:700;word-break:break-all}"
     "p.hint{color:#a57a45;font-size:14px;max-width:660px;text-align:center}"
     ".warn{background:#fff1f2;color:#be123c;border:1px solid #fecdd3;border-radius:14px;padding:10px 14px;"
-    "max-width:660px;font-weight:700}")
+    "max-width:660px;font-weight:700}"
+)
 
 CERT_INSTALL_PATH = "/instaluj-certyfikat"
 CONNECT_PATH = "/polacz"
@@ -1131,11 +1357,18 @@ def export_html(date_from=None, date_to=None):
     """A single HTML file with conversations and photos (photos embedded), to open in a browser."""
     import base64
     from html import escape as h
+
     messages = parent_messages(limit=MAX_MESSAGES, date_from=date_from, date_to=date_to)
-    parts = [_html_head("Ksenia – rozmowy", EXPORT_STYLE),
-             "<h1>🐾 Ksenia – rozmowy</h1><p class='t'>Wygenerowano %s%s.</p>" % (
-                  format_time(Format.DATE_HOUR_MINUTE),
-                  (" · zakres %s – %s" % (h(date_from or "początek"), h(date_to or "dziś"))) if date_from or date_to else "")]
+    parts = [
+        _html_head("Ksenia – rozmowy", EXPORT_STYLE),
+        "<h1>🐾 Ksenia – rozmowy</h1><p class='t'>Wygenerowano %s%s.</p>"
+        % (
+            format_time(Format.DATE_HOUR_MINUTE),
+            (" · zakres %s – %s" % (h(date_from or "początek"), h(date_to or "dziś")))
+            if date_from or date_to
+            else "",
+        ),
+    ]
     day = session = None
     for message in messages:
         if _date_of(message["czas"]) != day:
@@ -1151,13 +1384,21 @@ def export_html(date_from=None, date_to=None):
         if message["rola"] == Role.NOTE:
             text = text.replace(note(""), "")
         block = "<div class='m %s'><div class='t'>%s · %s%s%s</div>%s" % (
-            css_class, label, h(_time_of(message["czas"])), (" · " + h(mode)) if mode else "",
-            (" · " + h(message["emocja"])) if message.get("emocja") else "", h(text))
+            css_class,
+            label,
+            h(_time_of(message["czas"])),
+            (" · " + h(mode)) if mode else "",
+            (" · " + h(message["emocja"])) if message.get("emocja") else "",
+            h(text),
+        )
         if message["zdjecie"]:
             p = photo_path(message["zdjecie"])
             if p:
                 with open(p, "rb") as f:
-                    block += "<img alt='zdjęcie' src='data:%s;base64,%s'>" % (Mime.JPEG, base64.b64encode(f.read()).decode())
+                    block += "<img alt='zdjęcie' src='data:%s;base64,%s'>" % (
+                        Mime.JPEG,
+                        base64.b64encode(f.read()).decode(),
+                    )
         parts.append(block + "</div>")
     if not messages:
         parts.append("<p>Brak rozmów w tym okresie.</p>")
@@ -1170,8 +1411,10 @@ def ksenia_urls():
     ip = lan_address()
     port = http_port()
     if CERT.get("port"):
-        return ("https://%s:%d/" % (ip, CERT["port"]),
-                "http://%s:%d%s" % (ip, port, CERT_INSTALL_PATH))
+        return (
+            "https://%s:%d/" % (ip, CERT["port"]),
+            "http://%s:%d%s" % (ip, port, CERT_INSTALL_PATH),
+        )
     return "http://%s:%d/" % (ip, port), None
 
 
@@ -1182,33 +1425,43 @@ def qr_svg(text):
     except ImportError:
         return ""
     import io
+
     buf = io.BytesIO()
-    qrcode.make(text, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=12, border=2).save(buf)
+    qrcode.make(text, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=12, border=2).save(
+        buf
+    )
     svg = buf.getvalue().decode("utf-8")
-    return svg[svg.find("<svg"):]
+    return svg[svg.find("<svg") :]
 
 
-HTTPS_ERROR = {"text": ""}    # why HTTPS did not start (shown to the parent)
+HTTPS_ERROR = {"text": ""}  # why HTTPS did not start (shown to the parent)
 
 
 def connect_html():
     """Page with QR codes: the tablet scans one with its camera and opens Ksenia (or the certificate page) at once."""
     from html import escape as h
+
     ksenia, cert = ksenia_urls()
     warning = ""
     if not cert:
-        warning = ("<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
-                   "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
-                   % (" – " + h(HTTPS_ERROR["text"]) if HTTPS_ERROR["text"] else ""))
+        warning = (
+            "<p class='warn'>⚠️ Bezpieczne połączenie (https) nie działa%s. Bez niego mikrofon i aparat "
+            "na tablecie nie zadziałają. Szczegóły: menu ikonki Kseni → Dziennik.</p>"
+            % (" – " + h(HTTPS_ERROR["text"]) if HTTPS_ERROR["text"] else "")
+        )
     cards = [("1. Najpierw certyfikat (tylko raz)", cert)] if cert else []
     cards.append(("%sOtwórz Ksenię" % ("2. " if cert else ""), ksenia))
     blocks = "".join(
         "<section><h2>%s</h2><div class='qr'>%s</div><p><a href='%s'>%s</a></p></section>"
-        % (h(t), qr_svg(a), h(a), h(a)) for t, a in cards)
-    return (_html_head("Ksenia – połącz tablet", CONNECT_STYLE) +
-            "<h1>📱 Połącz tablet z Ksenią</h1>%s<p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
-            "i zeskanuj kod. Tablet musi być w tej samej sieci Wi-Fi co ten komputer.</p>"
-            "<div class='row'>%s</div></body></html>" % (warning, blocks))
+        % (h(t), qr_svg(a), h(a), h(a))
+        for t, a in cards
+    )
+    return (
+        _html_head("Ksenia – połącz tablet", CONNECT_STYLE)
+        + "<h1>📱 Połącz tablet z Ksenią</h1>%s<p class='hint'>Na tablecie otwórz aparat (albo Obiektyw Google w Chrome) "
+        "i zeskanuj kod. Tablet musi być w tej samej sieci Wi-Fi co ten komputer.</p>"
+        "<div class='row'>%s</div></body></html>" % (warning, blocks)
+    )
 
 
 # --- HTTP server -----------------------------------------------------------
@@ -1220,8 +1473,17 @@ def www_file(name):
     return None
 
 
-CONTENT_TYPES = {".html": Mime.HTML, ".js": Mime.JAVASCRIPT, ".css": Mime.CSS, ".png": Mime.PNG, ".ico": Mime.ICON,
-                 ".svg": Mime.SVG, ".json": Mime.JSON, ".webmanifest": Mime.MANIFEST, ".jpg": Mime.JPEG}
+CONTENT_TYPES = {
+    ".html": Mime.HTML,
+    ".js": Mime.JAVASCRIPT,
+    ".css": Mime.CSS,
+    ".png": Mime.PNG,
+    ".ico": Mime.ICON,
+    ".svg": Mime.SVG,
+    ".json": Mime.JSON,
+    ".webmanifest": Mime.MANIFEST,
+    ".jpg": Mime.JPEG,
+}
 
 MAX_REQUEST = 100_000
 MAX_PHOTO_REQUEST = 6_000_000
@@ -1230,7 +1492,7 @@ MAX_VOICE_ID = 300
 MAX_RECORDING_S = 30
 MAX_RECORDING_B = Wav.HEADER_B + Wav.BYTES_PER_SECOND * MAX_RECORDING_S
 API_PREFIX = "/api/"
-TOMORROW = "tomorrow"            # /api/pause: break until tomorrow instead of a number of minutes
+TOMORROW = "tomorrow"  # /api/pause: break until tomorrow instead of a number of minutes
 
 
 # --- saving settings from the parent panel ----------------------------------
@@ -1238,11 +1500,11 @@ class SettingsError(Exception):
     """A value from the parent panel that cannot be saved."""
 
 
-_UNCHANGED = object()            # field omitted – the current value stays
+_UNCHANGED = object()  # field omitted – the current value stays
 
 
 def _clean_key(name, v):
-    v = "".join(str(v).split())    # without spaces and newlines picked up when copying
+    v = "".join(str(v).split())  # without spaces and newlines picked up when copying
     if MASK_CHAR in v:
         # key pasted next to the mask dots – keep only what was pasted
         v = v.replace(MASK_CHAR, "")
@@ -1254,7 +1516,11 @@ def _clean_key(name, v):
 
 
 def _azure_voice_list(name, v):
-    return [voice.strip() for voice in (v if isinstance(v, list) else str(v).split(",")) if voice.strip()]
+    return [
+        voice.strip()
+        for voice in (v if isinstance(v, list) else str(v).split(","))
+        if voice.strip()
+    ]
 
 
 def _non_negative_int(name, v):
@@ -1306,7 +1572,11 @@ SETTING_VALIDATORS = {
 
 def merge_settings(current, data):
     """New settings after applying the changes from the panel. Raises SettingsError (then nothing should be saved)."""
-    if "pin_rodzica" in data and data["pin_rodzica"] != MASK and not valid_pin(str(data["pin_rodzica"])):
+    if (
+        "pin_rodzica" in data
+        and data["pin_rodzica"] != MASK
+        and not valid_pin(str(data["pin_rodzica"]))
+    ):
         raise SettingsError(BAD_PIN_FORMAT_MESSAGE)
     new_settings = dict(current)
     for k in DEFAULTS:
@@ -1357,7 +1627,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _attachment(self, body, content_type, name):
         """A response the browser saves as a file."""
-        return self._send(200, body, content_type, {"Content-Disposition": 'attachment; filename="%s"' % name})
+        return self._send(
+            200, body, content_type, {"Content-Disposition": 'attachment; filename="%s"' % name}
+        )
 
     def _json(self, limit=MAX_REQUEST):
         n = int(self.headers.get("Content-Length") or 0)
@@ -1378,7 +1650,9 @@ class Handler(BaseHTTPRequestHandler):
         """True if the request has a valid parent token. Otherwise sends 403 and returns False."""
         if token_valid(self._token(q, data)):
             return True
-        self._error(403, "Zaloguj się PIN-em rodzica.", login=True, set_pin=not SETTINGS.get("pin_rodzica"))
+        self._error(
+            403, "Zaloguj się PIN-em rodzica.", login=True, set_pin=not SETTINGS.get("pin_rodzica")
+        )
         return False
 
     # GET
@@ -1405,11 +1679,20 @@ class Handler(BaseHTTPRequestHandler):
             self._remember_tablet()
             return self._send(200, tablet_status())
         if u.path == "/api/voices":
-            return self._send(200, {"voices": list_voices(), "domyslny": SETTINGS.get("glos_domyslny", "")})
+            return self._send(
+                200, {"voices": list_voices(), "domyslny": SETTINGS.get("glos_domyslny", "")}
+            )
         if u.path == "/api/models":
             return self._send(200, MODELS)
-        if u.path in ("/api/settings", "/api/history", "/api/conversations", "/api/days", "/api/usage",
-                      "/api/export", "/api/photo") and not self._parent(q):
+        if u.path in (
+            "/api/settings",
+            "/api/history",
+            "/api/conversations",
+            "/api/days",
+            "/api/usage",
+            "/api/export",
+            "/api/photo",
+        ) and not self._parent(q):
             return
         if u.path == "/api/settings":
             shown = {k: (MASK if k in SECRET_SETTINGS and v else v) for k, v in SETTINGS.items()}
@@ -1417,13 +1700,24 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/history":
             limit = _clamp(int(q.get("limit", [""])[0] or DEFAULT_HISTORY), 1, MAX_HISTORY)
             with db() as con:
-                rows = con.execute("SELECT czas, tekst, glos, z_pamieci FROM historia "
-                                   "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-            return self._send(200, [{"czas": stamp, "tekst": text, "glos": voice, "z_pamieci": bool(from_cache)}
-                                    for stamp, text, voice, from_cache in rows])
+                rows = con.execute(
+                    "SELECT czas, tekst, glos, z_pamieci FROM historia ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return self._send(
+                200,
+                [
+                    {"czas": stamp, "tekst": text, "glos": voice, "z_pamieci": bool(from_cache)}
+                    for stamp, text, voice, from_cache in rows
+                ],
+            )
         if u.path == "/api/conversations":
-            return self._send(200, parent_messages(q.get("day", [""])[0] or None,
-                                                   int(q.get("limit", [""])[0] or DEFAULT_MESSAGES)))
+            return self._send(
+                200,
+                parent_messages(
+                    q.get("day", [""])[0] or None, int(q.get("limit", [""])[0] or DEFAULT_MESSAGES)
+                ),
+            )
         if u.path == "/api/days":
             return self._send(200, chat_days())
         if u.path == "/api/usage":
@@ -1431,7 +1725,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/export":
             date_from, date_to = q.get("from", [""])[0], q.get("to", [""])[0]
             html = export_html(date_from or None, date_to or None)
-            return self._attachment(html, Mime.HTML, "ksenia-rozmowy-%s.html" % format_time(Format.DATE))
+            return self._attachment(
+                html, Mime.HTML, "ksenia-rozmowy-%s.html" % format_time(Format.DATE)
+            )
         if u.path == "/api/photo":
             p = photo_path(q.get("file", [""])[0])
             if not p:
@@ -1450,7 +1746,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _host(self):
         host = (self.headers.get("Host") or "").strip()
-        if host.startswith("["):                       # bracketed IPv6
+        if host.startswith("["):  # bracketed IPv6
             return host.split("]")[0] + "]"
         return host.rsplit(":", 1)[0] if host else lan_address()
 
@@ -1461,9 +1757,15 @@ class Handler(BaseHTTPRequestHandler):
     def _cert_info(self):
         if not CERT:
             return {"https": False}
-        return {"https": True, "secure_connection": bool(getattr(self.server, "secure", False)),
-                "https_url": self._https_url() + "/", "fingerprint": CERT.get("fingerprint"),
-                "valid_until": CERT.get("ca_valid_until"), "addresses": CERT.get("ips"), "names": CERT.get("hosts")}
+        return {
+            "https": True,
+            "secure_connection": bool(getattr(self.server, "secure", False)),
+            "https_url": self._https_url() + "/",
+            "fingerprint": CERT.get("fingerprint"),
+            "valid_until": CERT.get("ca_valid_until"),
+            "addresses": CERT.get("ips"),
+            "names": CERT.get("hosts"),
+        }
 
     def _plain_http_with_https(self):
         """True for a request on the plain http port while https is running."""
@@ -1475,7 +1777,12 @@ class Handler(BaseHTTPRequestHandler):
         are answered earlier, in do_GET, because the tablet needs them before it trusts the certificate."""
         if not (self._plain_http_with_https() and u.path.startswith(API_PREFIX)):
             return False
-        self._error(403, "To połączenie nie jest szyfrowane. Otwórz Ksenię przez https: " + self._https_url() + "/")
+        self._error(
+            403,
+            "To połączenie nie jest szyfrowane. Otwórz Ksenię przez https: "
+            + self._https_url()
+            + "/",
+        )
         return True
 
     def _redirect_to_https(self, u):
@@ -1519,7 +1826,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 pitch = float(data.get("wysokosc", NEUTRAL_VOICE))
                 rate = float(data.get("szybkosc", NEUTRAL_VOICE))
-                pitch, rate = _clamp(pitch, VOICE_MIN, VOICE_MAX), _clamp(rate, VOICE_MIN, VOICE_MAX)
+                pitch, rate = (
+                    _clamp(pitch, VOICE_MIN, VOICE_MAX),
+                    _clamp(rate, VOICE_MIN, VOICE_MAX),
+                )
                 audio, from_cache = synthesize(text, voice, pitch, rate)
             except VoiceError as e:
                 return self._error(502, str(e))
@@ -1533,17 +1843,23 @@ class Handler(BaseHTTPRequestHandler):
                 b64 = photo_file = None
                 if data.get("zdjecie"):
                     if not check_availability()["available"]:
-                        b64 = None              # she will not chat anyway – do not save the photo
+                        b64 = None  # she will not chat anyway – do not save the photo
                     else:
                         b64, photo_file = save_photo(data["zdjecie"])
                 mode = Mode.PHOTO if photo_file else str(data.get("tryb") or Mode.CHAT)
-                result = chat(str(data.get("tekst") or ""), mode, photo_b64=b64, photo_file=photo_file,
-                              new=bool(data.get("new")))
+                result = chat(
+                    str(data.get("tekst") or ""),
+                    mode,
+                    photo_b64=b64,
+                    photo_file=photo_file,
+                    new=bool(data.get("new")),
+                )
             except ChatError as e:
                 record_error(str(e))
                 return self._error(502, str(e))
             except Exception as e:
                 import traceback
+
                 traceback.print_exc()
                 record_error("Błąd serwera: %r" % e)
                 return self._server_error(e)
@@ -1585,19 +1901,31 @@ class Handler(BaseHTTPRequestHandler):
             save_settings(SETTINGS)
             return self._send(200, {"token": new_token()})
 
-        if u.path in ("/api/settings", "/api/clear_cache", "/api/unblock", "/api/logout",
-                      "/api/check_key", "/api/pause", "/api/add_minutes") and not self._parent(data=data):
+        if u.path in (
+            "/api/settings",
+            "/api/clear_cache",
+            "/api/unblock",
+            "/api/logout",
+            "/api/check_key",
+            "/api/pause",
+            "/api/add_minutes",
+        ) and not self._parent(data=data):
             return
 
         if u.path == "/api/pause":
             # break set by the parent: a number of minutes or "tomorrow"
             m = data.get("minutes")
             try:
-                minutes = None if m in (None, "", TOMORROW) else _clamp(int(m), 1, MAX_PARENT_PAUSE_MIN)
+                minutes = (
+                    None if m in (None, "", TOMORROW) else _clamp(int(m), 1, MAX_PARENT_PAUSE_MIN)
+                )
             except (TypeError, ValueError):
                 return self._error(400, "Podaj liczbę minut.")
             paused_until = pause(minutes)
-            return self._ok(until=format_time(Format.HOUR_MINUTE, paused_until), availability=check_availability())
+            return self._ok(
+                until=format_time(Format.HOUR_MINUTE, paused_until),
+                availability=check_availability(),
+            )
 
         if u.path == "/api/add_minutes":
             try:
@@ -1642,7 +1970,8 @@ class Handler(BaseHTTPRequestHandler):
             n = 0
             for f in os.listdir(CACHE_DIR):
                 try:
-                    os.remove(os.path.join(CACHE_DIR, f)); n += 1
+                    os.remove(os.path.join(CACHE_DIR, f))
+                    n += 1
                 except OSError:
                     pass
             return self._ok(removed=n)
@@ -1654,7 +1983,9 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n <= Wav.HEADER_B or n > MAX_RECORDING_B:
             self.rfile.read(min(n, MAX_RECORDING_B))
-            return self._error(400, "Nagranie jest puste albo za długie (najwyżej %d sekund)." % MAX_RECORDING_S)
+            return self._error(
+                400, "Nagranie jest puste albo za długie (najwyżej %d sekund)." % MAX_RECORDING_S
+            )
         wav = self.rfile.read(n)
         if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
             return self._error(400, "To nie jest nagranie WAV.")
@@ -1672,7 +2003,7 @@ LOOPBACK_PREFIX = "127."
 ALL_INTERFACES = "0.0.0.0"
 DEFAULT_HTTPS_PORT = 443
 FALLBACK_HTTPS_PORTS = (8444, 9443, 10443, 18443, 28443)
-WINDOWS_PORT_BUSY = (10048, 10013)       # WSAEADDRINUSE, WSAEACCES
+WINDOWS_PORT_BUSY = (10048, 10013)  # WSAEADDRINUSE, WSAEACCES
 TLS_HANDSHAKE_TIMEOUT_S = 15
 TLS_REQUEST_TIMEOUT_S = 60
 MAX_LOG_B = 1_000_000
@@ -1687,11 +2018,13 @@ def lan_address():
 
 class HttpServer(ThreadingHTTPServer):
     """On Windows SO_REUSEADDR lets two Ksenias take the same port – the second window should report an error."""
+
     allow_reuse_address = os.name != "nt"
 
 
 class HttpsServer(HttpServer):
     """HTTPS server: encryption is negotiated in the request thread so a slow tablet does not block others."""
+
     secure = True
 
     def __init__(self, address, handler, ssl_context):
@@ -1702,7 +2035,7 @@ class HttpsServer(HttpServer):
         request.settimeout(TLS_HANDSHAKE_TIMEOUT_S)
         try:
             secure_sock = self.ssl_context.wrap_socket(request, server_side=True)
-        except (OSError, ValueError):       # e.g. the tablet does not trust the certificate yet
+        except (OSError, ValueError):  # e.g. the tablet does not trust the certificate yet
             return
         try:
             secure_sock.settimeout(TLS_REQUEST_TIMEOUT_S)
@@ -1719,6 +2052,7 @@ class HttpsServer(HttpServer):
 def start_https(https_port, directory=None):
     """Prepares the certificates and returns the HTTPS server (or None when that is impossible)."""
     import ssl
+
     try:
         import certificates
     except ImportError:
@@ -1740,8 +2074,10 @@ def start_https(https_port, directory=None):
     if srv is None:
         raise OSError("żaden port HTTPS nie jest wolny (%s)" % "; ".join(errors))
     if errors:
-        print("  Port %d był zajęty lub zablokowany przez Windows – HTTPS działa na porcie %d."
-              % (https_port, srv.server_address[1]))
+        print(
+            "  Port %d był zajęty lub zablokowany przez Windows – HTTPS działa na porcie %d."
+            % (https_port, srv.server_address[1])
+        )
     CERT.clear()
     CERT.update(info)
     CERT["port"] = srv.server_address[1]
@@ -1759,7 +2095,9 @@ def log_to_file():
             os.replace(LOG_FILE, previous_log)
         if os.path.exists(LOG_FILE):
             with open(LOG_FILE, "rb") as old:
-                if old.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8:     # old log without the marker – set it aside
+                if (
+                    old.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8
+                ):  # old log without the marker – set it aside
                     old.close()
                     os.replace(LOG_FILE, previous_log)
         # utf-8-sig: a BOM at the start of the file so that Notepad shows Polish characters
@@ -1778,7 +2116,7 @@ def start_servers():
     srv_https = None
     if not SETTINGS.get("https", True):
         HTTPS_ERROR["text"] = 'wyłączone w ustawieniach: "https": false w dane\\ustawienia.json'
-        print("  Uwaga: HTTPS jest wyłączone w ustawieniach (\"https\": false).")
+        print('  Uwaga: HTTPS jest wyłączone w ustawieniach ("https": false).')
     else:
         try:
             srv_https = start_https(https_port)
@@ -1791,11 +2129,17 @@ def start_servers():
                 https_port = srv_https.server_address[1]
         except Exception as e:
             import traceback
+
             traceback.print_exc()
-            HTTPS_ERROR["text"] = ("port %d jest zajęty przez inny program" % https_port
-                                   if isinstance(e, OSError) and getattr(e, "winerror", None) in WINDOWS_PORT_BUSY
-                                   else str(e))
-            print("  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają." % HTTPS_ERROR["text"])
+            HTTPS_ERROR["text"] = (
+                "port %d jest zajęty przez inny program" % https_port
+                if isinstance(e, OSError) and getattr(e, "winerror", None) in WINDOWS_PORT_BUSY
+                else str(e)
+            )
+            print(
+                "  Uwaga: HTTPS nie wystartowało (%s). Mikrofon i aparat nie zadziałają."
+                % HTTPS_ERROR["text"]
+            )
     ip = lan_address()
     print("=" * 64)
     print("  Ksenia – serwer działa (wersja %s)" % VERSION)
@@ -1826,6 +2170,7 @@ def start_servers():
 def message_box(text, title="Ksenia"):
     try:
         import ctypes
+
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)
     except Exception:
         print(text)
@@ -1833,7 +2178,9 @@ def message_box(text, title="Ksenia"):
 
 def main():
     """By default: tray icon, no console window. With --konsola: a window with messages."""
-    console = "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
+    console = (
+        "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)
+    )
     use_tray = not console
     if use_tray:
         try:
@@ -1843,7 +2190,7 @@ def main():
     if use_tray or sys.stdout is None:
         log_to_file()
     else:
-        try:   # messages visible in the window immediately, Polish characters without mojibake
+        try:  # messages visible in the window immediately, Polish characters without mojibake
             sys.stdout.reconfigure(line_buffering=True, errors="replace")
         except Exception:
             pass
@@ -1852,14 +2199,16 @@ def main():
     except OSError as e:
         print("Nie mogę uruchomić serwera: %s" % e)
         if use_tray or sys.stdin is None:
-            message_box("Ksenia już działa – jej ikonka (piesek) jest w zasobniku obok zegara.\n\n"
-                        "Jeśli jej tam nie ma, inny program zajął port Kseni.")
+            message_box(
+                "Ksenia już działa – jej ikonka (piesek) jest w zasobniku obok zegara.\n\n"
+                "Jeśli jej tam nie ma, inny program zajął port Kseni."
+            )
         else:
             print("Najczęściej oznacza to, że Ksenia już działa w innym oknie.")
             input("Naciśnij Enter, aby zamknąć…")
         return
     if use_tray:
-        tray_module.run(srv, srv_https)              # blocks until „Zakończ” in the icon menu
+        tray_module.run(srv, srv_https)  # blocks until „Zakończ” in the icon menu
         return
     print("  Zamknij to okno, aby wyłączyć serwer.")
     try:

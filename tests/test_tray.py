@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 """Tests of the functions used by the tray icon: parent pause, QR page, icons, status."""
+
 import os
 import sys
 import time
@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402,F401  (must precede ksenia_server)
+
 import ksenia_server as ks  # noqa: E402
 import tray  # noqa: E402
 
@@ -46,8 +47,14 @@ class TestTray(unittest.TestCase):
     def test_chat_during_pause_skips_claude(self):
         calls = []
         original = ks.ask_claude
-        ks.ask_claude = lambda *a: calls.append(a) or ({"tekst": "x", "emocja": "spokoj",
-                                                        "kosteczka": False, "czeka_na_odpowiedz": False}, 1, 1)
+        ks.ask_claude = lambda *a: (
+            calls.append(a)
+            or (
+                {"tekst": "x", "emocja": "spokoj", "kosteczka": False, "czeka_na_odpowiedz": False},
+                1,
+                1,
+            )
+        )
         ks.SETTINGS["anthropic_klucz"] = "sk-test"
         try:
             ks.pause(15)
@@ -62,17 +69,19 @@ class TestTray(unittest.TestCase):
         t = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
         for minute in range(0, 30, 5):
             ks.check_availability(t + minute * 60, activity=True)
-        self.assertFalse(ks.check_availability(t + 30 * 60, activity=True)["available"])     # break
-        s = ks.add_minutes(15, t + 31 * 60)                                                  # the parent grants 15 min
+        self.assertFalse(ks.check_availability(t + 30 * 60, activity=True)["available"])  # break
+        s = ks.add_minutes(15, t + 31 * 60)  # the parent grants 15 min
         self.assertTrue(s["available"])
         self.assertEqual(s["play_left_min"], 15)
         self.assertTrue(ks.check_availability(t + 40 * 60, activity=True)["available"])
-        self.assertFalse(ks.check_availability(t + 47 * 60, activity=True)["available"])     # the 15 min have passed
+        self.assertFalse(
+            ks.check_availability(t + 47 * 60, activity=True)["available"]
+        )  # the 15 min have passed
         # during play: adding moves the end
         ks.resume()
         ks.check_availability(t + 100 * 60, activity=True)
         s = ks.add_minutes(10, t + 110 * 60)
-        self.assertEqual(s["play_left_min"], 30)             # 20 left + 10
+        self.assertEqual(s["play_left_min"], 30)  # 20 left + 10
         # adding minutes also ends the parent's pause
         ks.pause(60, t + 111 * 60)
         self.assertTrue(ks.add_minutes(5, t + 112 * 60)["available"])
@@ -86,7 +95,7 @@ class TestTray(unittest.TestCase):
         for paused in (False, True):
             im = tray.draw_icon(paused, 64)
             self.assertEqual(im.size, (64, 64))
-            self.assertEqual(im.getpixel((32, 4))[2] > 150, True)      # blue ring at the top
+            self.assertEqual(im.getpixel((32, 4))[2] > 150, True)  # blue ring at the top
         self.assertNotEqual(tray.draw_icon(False).tobytes(), tray.draw_icon(True).tobytes())
 
     def test_menu_texts(self):
@@ -112,6 +121,7 @@ class TestTray(unittest.TestCase):
     def test_qr_page_as_html(self):
         import http.client
         import threading
+
         srv = ks.ThreadingHTTPServer(("127.0.0.1", 0), ks.Handler)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
@@ -119,10 +129,11 @@ class TestTray(unittest.TestCase):
             c.request("GET", "/polacz")
             r = c.getresponse()
             self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
-            self.assertIn("https) nie działa".encode(), r.read())          # without https – warning
+            self.assertIn("https) nie działa".encode(), r.read())  # without https – warning
             c.close()
         finally:
-            srv.shutdown(); srv.server_close()
+            srv.shutdown()
+            srv.server_close()
 
     def test_autostart_command(self):
         self.assertIn("ksenia_server.py", tray._startup_command())

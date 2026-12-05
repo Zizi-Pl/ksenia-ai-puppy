@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
 """
 Ksenia's icon in the Windows tray (next to the clock). Ksenia runs without a console window;
 she can only be closed from this icon's menu.
 """
+
 import os
 import sys
 import threading
@@ -13,8 +13,8 @@ import pystray
 from PIL import Image, ImageDraw
 
 import ksenia_server as ks
+from constants import Format, Reason, Time
 from utils import format_time
-from constants import Time, Format, Reason
 
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "Ksenia"
@@ -25,10 +25,10 @@ WHITE = (255, 255, 255, 255)
 CREAM = (250, 240, 222, 255)
 TRANSPARENT = (0, 0, 0, 0)
 
-NAME = "Ksenia"                        # icon name and notification title
+NAME = "Ksenia"  # icon name and notification title
 ICON_SIZE = 256
 TRAY_ICON_SIZE = 64
-MAX_TOOLTIP = 127                      # Windows shows at most this many characters in the tooltip
+MAX_TOOLTIP = 127  # Windows shows at most this many characters in the tooltip
 TABLET_CONNECTED_S = 2 * Time.SECONDS_PER_MINUTE
 REFRESH_S = 20
 
@@ -90,12 +90,16 @@ def draw_icon(paused=False, size=ICON_SIZE):
 def _startup_command():
     if getattr(sys, "frozen", False):
         return '"%s"' % sys.executable
-    return '"%s" "%s"' % (sys.executable.replace("python.exe", "pythonw.exe"), os.path.abspath(ks.__file__))
+    return '"%s" "%s"' % (
+        sys.executable.replace("python.exe", "pythonw.exe"),
+        os.path.abspath(ks.__file__),
+    )
 
 
 def autostart_enabled():
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY) as k:
             return bool(winreg.QueryValueEx(k, AUTOSTART_NAME)[0])
     except OSError:
@@ -104,6 +108,7 @@ def autostart_enabled():
 
 def set_autostart(enable):
     import winreg
+
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if enable:
             winreg.SetValueEx(k, AUTOSTART_NAME, 0, winreg.REG_SZ, _startup_command())
@@ -204,6 +209,7 @@ class Tray:
             until = ks.pause(minutes)
             self.refresh()
             self.notify("Ksenia ma przerwę do %s." % format_time(Format.HOUR_MINUTE, until))
+
         return action
 
     def resume(self, *_):
@@ -240,19 +246,25 @@ class Tray:
             M(lambda _: tablet_text(), None, **inactive),
             M(lambda _: messages_text(), None, **inactive),
             Sep,
-            M("⏸️ Przerwa dla dziecka", pystray.Menu(
-                M("15 minut", self.pause(15)),
-                M("30 minut", self.pause(30)),
-                M("1 godzina", self.pause(60)),
-                M("Do jutra", self.pause(None)),
-                Sep,
-                M("▶️ Wznów teraz", self.resume),
-            )),
+            M(
+                "⏸️ Przerwa dla dziecka",
+                pystray.Menu(
+                    M("15 minut", self.pause(15)),
+                    M("30 minut", self.pause(30)),
+                    M("1 godzina", self.pause(60)),
+                    M("Do jutra", self.pause(None)),
+                    Sep,
+                    M("▶️ Wznów teraz", self.resume),
+                ),
+            ),
             Sep,
             M("📁 Folder danych", open_folder),
             M("📄 Dziennik", open_log),
-            M("🚀 Uruchamiaj razem z Windows", self.toggle_autostart,
-              checked=lambda _: autostart_enabled()),
+            M(
+                "🚀 Uruchamiaj razem z Windows",
+                self.toggle_autostart,
+                checked=lambda _: autostart_enabled(),
+            ),
             Sep,
             M("❌ Zakończ Ksenię", self.quit_app),
         )
@@ -274,12 +286,17 @@ class Tray:
         icon.visible = True
         self.refresh()
         ksenia, cert = ks.ksenia_urls()
-        print("Zasobnik: ikonka gotowa, Ksenia pod %s%s" % (ksenia, "" if cert else " (bez https: %s)" % ks.HTTPS_ERROR["text"]))
+        print(
+            "Zasobnik: ikonka gotowa, Ksenia pod %s%s"
+            % (ksenia, "" if cert else " (bez https: %s)" % ks.HTTPS_ERROR["text"])
+        )
         if cert:
             self.notify("Ksenia działa. Na tablecie: %s" % ksenia)
         else:
-            self.notify("Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
-                        % (ks.HTTPS_ERROR["text"] or "wyłączone"))
+            self.notify(
+                "Ksenia działa, ale bez https (%s) – mikrofon i aparat nie zadziałają. Zajrzyj do dziennika."
+                % (ks.HTTPS_ERROR["text"] or "wyłączone")
+            )
         threading.Thread(target=self._refresh_loop, daemon=True).start()
 
     def run(self):
@@ -290,6 +307,6 @@ def run(srv, srv_https):
     Tray(srv, srv_https).run()
 
 
-if __name__ == "__main__":       # icon preview
+if __name__ == "__main__":  # icon preview
     draw_icon(False).save("icon-tray.png")
     draw_icon(True).save("icon-tray-pause.png")

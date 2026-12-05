@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """Points the server at a throwaway data folder. Every test module imports this before ksenia_server.
 
 Any KSENIA_DANE inherited from the shell is deliberately overwritten: the tests delete database rows
 and rewrite the settings file, so they must never see a real data folder.
 """
+
 import atexit
 import os
 import shutil
