@@ -282,16 +282,12 @@ def history(h, q):
     if limit is None:
         return
     limit = voice._clamp(limit, 1, reports.MAX_HISTORY)
-    with database.db() as con:
-        rows = con.execute(
-            "SELECT czas, tekst, glos, z_pamieci FROM historia ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+    entries = database.current().history(limit)
     h._send(
         200,
         [
-            {"czas": stamp, "tekst": text, "glos": voice, "z_pamieci": bool(from_cache)}
-            for stamp, text, voice, from_cache in rows
+            {"czas": e.time, "tekst": e.text, "glos": e.voice, "z_pamieci": e.from_cache}
+            for e in entries
         ],
     )
 

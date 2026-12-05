@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from constants import Format, Role, Time, Usage
+from constants import Format, Time, Usage
 from ksenia import conversation, database, limits, openai_compat, settings, voice
 from utils import format_time
 
@@ -14,57 +14,34 @@ MAX_PREVIOUS_MONTH_ROWS = 60
 
 
 def chat_days():
-    with database.db() as con:
-        rows = con.execute(
-            "SELECT dzien, SUM(rola IN (?,?)), SUM(zdjecie IS NOT NULL), COUNT(DISTINCT sesja_id), "
-            # characters 12–16 of the czas column are hour and minute
-            "MIN(substr(czas,12,5)), MAX(substr(czas,12,5)) FROM wiadomosci GROUP BY dzien ORDER BY dzien DESC",
-            Role.FROM_CHILD,
-        ).fetchall()
     return [
         {
-            "dzien": day,
-            "messages": message_count or 0,
-            "photos": photo_count or 0,
-            "conversations": session_count,
-            "from": first_time,
-            "to": last_time,
+            "dzien": d.day,
+            "messages": d.messages,
+            "photos": d.photos,
+            "conversations": d.conversations,
+            "from": d.first_time,
+            "to": d.last_time,
         }
-        for day, message_count, photo_count, session_count, first_time, last_time in rows
+        for d in database.current().chat_days()
     ]
 
 
 def parent_messages(day=None, limit=DEFAULT_MESSAGES, date_from=None, date_to=None):
     """Messages in time order (for a day or a range of days)."""
     limit = voice._clamp(limit, 1, MAX_MESSAGES)
-    conditions, args = [], []
-    if day:
-        conditions.append("dzien = ?")
-        args.append(day)
-    if date_from:
-        conditions.append("dzien >= ?")
-        args.append(date_from)
-    if date_to:
-        conditions.append("dzien <= ?")
-        args.append(date_to)
-    sql = (
-        "SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
-        "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(conditions) if conditions else "")
-    )
-    with database.db() as con:
-        rows = con.execute(sql, args + [limit]).fetchall()[::-1]
     return [
         {
-            "id": message_id,
-            "sesja": session_id,
-            "czas": stamp,
-            "rola": role,
-            "tekst": text,
-            "tryb": mode,
-            "emocja": emotion,
-            "zdjecie": photo,
+            "id": m.id,
+            "sesja": m.session_id,
+            "czas": m.time,
+            "rola": m.role,
+            "tekst": m.text,
+            "tryb": m.mode,
+            "emocja": m.emotion,
+            "zdjecie": m.photo,
         }
-        for message_id, session_id, stamp, role, text, mode, emotion, photo in rows
+        for m in database.current().messages(day, date_from, date_to, limit)
     ]
 
 
@@ -90,33 +67,26 @@ def usage_report():
     month = format_time(Format.MONTH)
     u = database.monthly_usage(month)
     price = model_price(settings.SETTINGS.get("model"), settings.MODELS[0]["price"])
-    with database.db() as con:
-        by_model = con.execute(
-            "SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
-            "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
-            "GROUP BY model",
-            (Role.KSENIA, month),
-        ).fetchall()
-        earlier = con.execute(
-            "SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
-            "ORDER BY miesiac DESC LIMIT ?",
-            (month, MAX_PREVIOUS_MONTH_ROWS),
-        ).fetchall()
+    by_model, earlier = database.current().usage_report_rows(month, MAX_PREVIOUS_MONTH_ROWS)
     cost = 0.0
-    for model, tokens_in, tokens_out, cache_read, cache_write in by_model:
-        price_in, price_out = model_price(model, price)
-        tokens_in, cache_read, cache_write = tokens_in or 0, cache_read or 0, cache_write or 0
+    for usage in by_model:
+        price_in, price_out = model_price(usage.model, price)
+        tokens_in, cache_read, cache_write = (
+            usage.tokens_in or 0,
+            usage.cache_read or 0,
+            usage.cache_write or 0,
+        )
         regular = max(0, tokens_in - cache_read - cache_write)
         input_cost_tokens = (
             regular + CACHE_WRITE_MULTIPLIER * cache_write + CACHE_READ_MULTIPLIER * cache_read
         )
         cost += (
             input_cost_tokens / TOKENS_PER_PRICE * price_in
-            + (tokens_out or 0) / TOKENS_PER_PRICE * price_out
+            + (usage.tokens_out or 0) / TOKENS_PER_PRICE * price_out
         )
     previous_months: dict[str, dict[str, Any]] = {}
-    for earlier_month, kind, amount in earlier:
-        previous_months.setdefault(earlier_month, {})[kind] = amount
+    for row in earlier:
+        previous_months.setdefault(row.month, {})[row.kind] = row.amount
     return {
         "miesiac": month,
         "tts_azure_znaki": u.get(Usage.TTS_AZURE, 0),

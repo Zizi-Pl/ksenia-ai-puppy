@@ -151,7 +151,7 @@ def init(data_dir=None):
     """
     paths.choose_data_dir(data_dir)
     os.makedirs(paths.required(paths.CACHE_DIR), exist_ok=True)
-    database._schema_ready.clear()
+    database.reset()
     loaded = load_settings()
     SETTINGS.clear()
     SETTINGS.update(loaded)

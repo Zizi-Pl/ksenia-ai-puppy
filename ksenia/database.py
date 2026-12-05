@@ -3,33 +3,85 @@
 import json
 import sqlite3
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
 
-from constants import Format
+from constants import Format, Role
 from ksenia import paths
 from utils import format_time
 
-# --- database --------------------------------------------------------------
-_schema_ready: set = set()
 DB_TIMEOUT_S = 10  # how long we wait while another thread holds the database
 
 
-@contextmanager
-def db():
-    """Database connection: commits the changes and always closes the file (important on Windows)."""
-    paths.require_init()
-    con = sqlite3.connect(paths.required(paths.DB_FILE), timeout=DB_TIMEOUT_S)
-    try:
-        if paths.required(paths.DB_FILE) not in _schema_ready:
-            _create_schema(con)
-            _schema_ready.add(paths.required(paths.DB_FILE))
-        yield con
-        con.commit()
-    except BaseException:
-        con.rollback()
-        raise
-    finally:
-        con.close()
+@dataclass
+class StoredMessage:
+    """A row of `wiadomosci` as the conversation and the parent panel see it."""
+
+    id: int
+    session_id: int
+    time: str
+    role: str
+    text: str
+    mode: str
+    emotion: str | None
+    photo: str | None
+
+
+@dataclass
+class NewMessage:
+    """A message to store. The token fields and the model are filled in for Ksenia's replies only."""
+
+    session_id: int
+    time: str
+    day: str
+    role: str
+    text: str
+    mode: str
+    emotion: str | None = None
+    photo: str | None = None
+    tokens_in: int = 0
+    tokens_out: int = 0
+    model: str | None = None
+    cache_read: int = 0
+    cache_write: int = 0
+
+
+@dataclass
+class DayStats:
+    day: str
+    messages: int
+    photos: int
+    conversations: int
+    first_time: str
+    last_time: str
+
+
+@dataclass
+class HistoryEntry:
+    time: str
+    text: str
+    voice: str | None
+    from_cache: bool
+
+
+@dataclass
+class ModelUsage:
+    """Tokens of Ksenia's replies for one model."""
+
+    model: str | None
+    tokens_in: int
+    tokens_out: int
+    cache_read: int
+    cache_write: int
+
+
+@dataclass
+class MonthUsage:
+    month: str
+    kind: str
+    amount: int
 
 
 def _create_schema(con):
@@ -78,49 +130,298 @@ def _create_schema(con):
             con.execute("ALTER TABLE wiadomosci ADD COLUMN %s INTEGER DEFAULT 0" % k)
 
 
+class Transaction:
+    """Named queries on one open connection. Everything done through it is committed together."""
+
+    def __init__(self, con: sqlite3.Connection):
+        self._con = con
+
+    # --- sessions ---
+    def current_session(self, now: float, idle_limit_s: float, new: bool = False) -> int:
+        """The open session if it was active recently, otherwise a new one (closing the old one)."""
+        row = self._con.execute(
+            "SELECT id, ostatnia, zamknieta FROM sesje ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if row and not new and not row[2] and now - row[1] < idle_limit_s:
+            return row[0]
+        if row and not row[2]:
+            self._con.execute("UPDATE sesje SET zamknieta=1 WHERE id=?", (row[0],))
+        cur = self._con.execute(
+            "INSERT INTO sesje (poczatek, ostatnia) VALUES (?,?)",
+            (format_time(Format.DATE_TIME, now), now),
+        )
+        return cur.lastrowid  # type: ignore[return-value]
+
+    def close_sessions(self) -> None:
+        self._con.execute("UPDATE sesje SET zamknieta=1 WHERE zamknieta=0")
+
+    def touch_session(self, session_id: int, now: float) -> None:
+        self._con.execute("UPDATE sesje SET ostatnia=? WHERE id=?", (now, session_id))
+
+    # --- messages ---
+    def add_message(self, message: NewMessage) -> None:
+        self._con.execute(
+            "INSERT INTO wiadomosci (sesja_id, czas, dzien, rola, tekst, tryb, emocja, zdjecie, "
+            "tokeny_we, tokeny_wy, model, cache_odczyt, cache_zapis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                message.session_id,
+                message.time,
+                message.day,
+                message.role,
+                message.text,
+                message.mode,
+                message.emotion,
+                message.photo,
+                message.tokens_in,
+                message.tokens_out,
+                message.model,
+                message.cache_read,
+                message.cache_write,
+            ),
+        )
+
+    def session_messages(self, session_id: int) -> list[StoredMessage]:
+        rows = self._con.execute(
+            "SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci "
+            "WHERE sesja_id=? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+        return [StoredMessage(*row) for row in rows]
+
+    def messages(
+        self, day=None, date_from=None, date_to=None, limit: int = 1000
+    ) -> list[StoredMessage]:
+        """The newest `limit` messages of a day or a range of days, in time order."""
+        conditions: list[str] = []
+        args: list[Any] = []
+        for column, value in (
+            ("dzien = ?", day),
+            ("dzien >= ?", date_from),
+            ("dzien <= ?", date_to),
+        ):
+            if value:
+                conditions.append(column)
+                args.append(value)
+        sql = (
+            "SELECT id, sesja_id, czas, rola, tekst, tryb, emocja, zdjecie FROM wiadomosci %s "
+            "ORDER BY id DESC LIMIT ?" % ("WHERE " + " AND ".join(conditions) if conditions else "")
+        )
+        rows = self._con.execute(sql, args + [limit]).fetchall()[::-1]
+        return [StoredMessage(*row) for row in rows]
+
+    def messages_from_child(self, day: str) -> int:
+        return self._con.execute(
+            "SELECT COUNT(*) FROM wiadomosci WHERE dzien=? AND rola IN (?,?)",
+            (day, *Role.FROM_CHILD),
+        ).fetchone()[0]
+
+    def days(self) -> list[DayStats]:
+        rows = self._con.execute(
+            "SELECT dzien, SUM(rola IN (?,?)), SUM(zdjecie IS NOT NULL), COUNT(DISTINCT sesja_id), "
+            # characters 12–16 of the czas column are hour and minute
+            "MIN(substr(czas,12,5)), MAX(substr(czas,12,5)) FROM wiadomosci GROUP BY dzien ORDER BY dzien DESC",
+            Role.FROM_CHILD,
+        ).fetchall()
+        return [
+            DayStats(day, n or 0, photos or 0, sessions, first, last)
+            for day, n, photos, sessions, first, last in rows
+        ]
+
+    def reply_usage_by_model(self, month: str) -> list[ModelUsage]:
+        rows = self._con.execute(
+            "SELECT model, SUM(tokeny_we), SUM(tokeny_wy), SUM(cache_odczyt), "
+            "SUM(cache_zapis) FROM wiadomosci WHERE rola=? AND substr(dzien,1,7)=? "
+            "GROUP BY model",
+            (Role.KSENIA, month),
+        ).fetchall()
+        return [ModelUsage(*row) for row in rows]
+
+    # --- speech history ---
+    def add_history(self, text: str, voice: str, from_cache: bool) -> None:
+        self._con.execute(
+            "INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
+            (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0),
+        )
+
+    def history(self, limit: int) -> list[HistoryEntry]:
+        rows = self._con.execute(
+            "SELECT czas, tekst, glos, z_pamieci FROM historia ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [HistoryEntry(t, text, voice, bool(cached)) for t, text, voice, cached in rows]
+
+    # --- usage counters ---
+    def usage_add(self, month: str, kind: str, amount: int) -> None:
+        self._con.execute(
+            "INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
+            "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
+            (month, kind, amount),
+        )
+
+    def usage_of_month(self, month: str) -> dict[str, int]:
+        return dict(
+            self._con.execute(
+                "SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (month,)
+            ).fetchall()
+        )
+
+    def usage_before(self, month: str, limit: int) -> list[MonthUsage]:
+        rows = self._con.execute(
+            "SELECT miesiac, rodzaj, ilosc FROM zuzycie WHERE miesiac<>? "
+            "ORDER BY miesiac DESC LIMIT ?",
+            (month, limit),
+        ).fetchall()
+        return [MonthUsage(*row) for row in rows]
+
+    # --- small state values (JSON) ---
+    def get_state(self, key: str, default=None):
+        row = self._con.execute("SELECT wartosc FROM stan WHERE klucz=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def set_state(self, key: str, value) -> None:
+        self._con.execute(
+            "INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (key, json.dumps(value))
+        )
+
+
+class Database:
+    """One SQLite file: the connection, the schema and the named queries.
+
+    Every connection is closed after use (important on Windows). Single queries are methods
+    of this class; several steps that must commit together use `transaction()`.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self._schema_ready = False
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        """Raw connection: commits the changes and always closes the file."""
+        con = sqlite3.connect(self.path, timeout=DB_TIMEOUT_S)
+        try:
+            if not self._schema_ready:
+                _create_schema(con)
+                self._schema_ready = True
+            yield con
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[Transaction]:
+        with self.connect() as con:
+            yield Transaction(con)
+
+    # --- single queries ---
+    def messages_today(self, day: str) -> int:
+        with self.transaction() as tx:
+            return tx.messages_from_child(day)
+
+    def chat_days(self) -> list[DayStats]:
+        with self.transaction() as tx:
+            return tx.days()
+
+    def messages(self, day=None, date_from=None, date_to=None, limit: int = 1000):
+        with self.transaction() as tx:
+            return tx.messages(day, date_from, date_to, limit)
+
+    def close_sessions(self) -> None:
+        with self.transaction() as tx:
+            tx.close_sessions()
+
+    def history(self, limit: int) -> list[HistoryEntry]:
+        with self.transaction() as tx:
+            return tx.history(limit)
+
+    def save_history(self, text, voice, from_cache) -> None:
+        try:
+            with self.transaction() as tx:
+                tx.add_history(text, voice, from_cache)
+        except Exception as e:
+            print("Błąd zapisu historii:", e)
+
+    def usage_add(self, kind: str, amount, now=None) -> None:
+        """Monthly counter, e.g. 'tts_azure' (characters), 'claude_we' / 'claude_wy' (tokens)."""
+        if not amount:
+            return
+        month = format_time(Format.MONTH, now or time.time())
+        try:
+            with self.transaction() as tx:
+                tx.usage_add(month, kind, int(amount))
+        except Exception as e:
+            print("Błąd licznika zużycia:", e)
+
+    def usage_of_month(self, month=None) -> dict[str, int]:
+        with self.transaction() as tx:
+            return tx.usage_of_month(month or format_time(Format.MONTH))
+
+    def usage_report_rows(self, month: str, earlier_limit: int):
+        """Reply tokens per model this month and the counters of earlier months, in one snapshot."""
+        with self.transaction() as tx:
+            return tx.reply_usage_by_model(month), tx.usage_before(month, earlier_limit)
+
+    def get_state(self, key: str, default=None):
+        with self.transaction() as tx:
+            return tx.get_state(key, default)
+
+    def set_state(self, key: str, value) -> None:
+        with self.transaction() as tx:
+            tx.set_state(key, value)
+
+    def increment_state(self, key: str, by: int = 1) -> int:
+        """Adds to a numeric state value (missing = 0) atomically and returns the new total."""
+        with self.connect() as con:
+            con.execute("BEGIN IMMEDIATE")  # take the write lock before reading
+            tx = Transaction(con)
+            total = int(tx.get_state(key, 0)) + by
+            tx.set_state(key, total)
+            return total
+
+
+# --- the database of the current data folder -----------------------------------
+_current: Database | None = None
+
+
+def current() -> Database:
+    """The Database for the data folder chosen by settings.init() (one object per file)."""
+    global _current
+    paths.require_init()
+    path = paths.required(paths.DB_FILE)
+    if _current is None or _current.path != path:
+        _current = Database(path)
+    return _current
+
+
+def reset() -> None:
+    """Forgets the current Database (a new data folder was chosen); the schema is checked again."""
+    global _current
+    _current = None
+
+
+def db():
+    """Raw connection to the current database (tests and one-off scripts)."""
+    return current().connect()
+
+
+# Shortcuts used across the app
 def save_history(text, voice, from_cache):
-    try:
-        with db() as con:
-            con.execute(
-                "INSERT INTO historia (czas, tekst, glos, z_pamieci) VALUES (?,?,?,?)",
-                (format_time(Format.DATE_TIME), text, voice, 1 if from_cache else 0),
-            )
-    except Exception as e:
-        print("Błąd zapisu historii:", e)
+    current().save_history(text, voice, from_cache)
 
 
 def add_usage(kind, amount, now=None):
-    """Monthly counter, e.g. 'tts_azure' (characters), 'claude_we' / 'claude_wy' (tokens)."""
-    if not amount:
-        return
-    month = format_time(Format.MONTH, now or time.time())
-    try:
-        with db() as con:
-            con.execute(
-                "INSERT INTO zuzycie (miesiac, rodzaj, ilosc) VALUES (?,?,?) "
-                "ON CONFLICT(miesiac, rodzaj) DO UPDATE SET ilosc = ilosc + excluded.ilosc",
-                (month, kind, int(amount)),
-            )
-    except Exception as e:
-        print("Błąd licznika zużycia:", e)
+    current().usage_add(kind, amount, now)
 
 
 def monthly_usage(month=None):
-    month = month or format_time(Format.MONTH)
-    with db() as con:
-        return dict(
-            con.execute("SELECT rodzaj, ilosc FROM zuzycie WHERE miesiac=?", (month,)).fetchall()
-        )
+    return current().usage_of_month(month)
 
 
 def get_state(key, default=None):
-    with db() as con:
-        row = con.execute("SELECT wartosc FROM stan WHERE klucz=?", (key,)).fetchone()
-    return json.loads(row[0]) if row else default
+    return current().get_state(key, default)
 
 
 def set_state(key, value):
-    with db() as con:
-        con.execute(
-            "INSERT OR REPLACE INTO stan (klucz, wartosc) VALUES (?,?)", (key, json.dumps(value))
-        )
+    current().set_state(key, value)
