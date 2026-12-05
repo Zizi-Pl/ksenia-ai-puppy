@@ -214,8 +214,16 @@ Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pol
 
 ## Testy i tryb pokazowy (dla programisty)
 
-- `uv run python -m unittest discover -s tests` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu.
-- `uv run python tests/demo.py` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+Wszystko uruchamia się przez uv (na Windows, macOS i Linuksie tak samo) jednym poleceniem `uv run dev.py <zadanie>`:
+
+- `uv run dev.py test` – testy serwera. Claude i usługi głosu są w nich podstawione, więc nie trzeba kluczy ani internetu. Można dodać filtr lub nazwę testu, np. `uv run dev.py test -k chat`.
+- `uv run dev.py demo` – serwer z udawanym Claude na `http://localhost:8799`, do oglądania animacji i gier bez kosztów.
+- `uv run dev.py run --konsola` – prawdziwy serwer (dane w folderze `dane`).
+- `uv run dev.py check` – Ruff (lint, format) i mypy, jak w hookach git; `uv run dev.py fix` naprawia to, co Ruff umie naprawić, i formatuje kod.
+- `uv run dev.py hooks` – instaluje hooki git (opisane niżej).
+- `uv run dev.py build` – testy i budowanie `Ksenia.exe` (to samo co `build.bat`). Samo `uv run dev.py` wypisuje listę zadań.
+
+Dawne polecenia (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) nadal działają.
 
 ## Sprawdzanie kodu (hooki git)
 

@@ -16,16 +16,22 @@ Language rules:
 ## Commands
 
 ```sh
-uv sync                                                      # create .venv and install deps (uv run does it automatically)
-uv run python -m unittest discover -s tests                      # all tests (Claude/TTS stubbed; no keys or internet)
-uv run python -m unittest tests.test_server.TestServer.test_pages   # single test
-uv run python -m unittest discover -s tests -k chat                    # tests matching a substring
-uv run python tests/demo.py                                      # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
-uv run python ksenia_server.py --konsola                         # real server, ports 8765 (http) / 8443 (https)
-uv run build.py                                          # Windows only: test, PyInstaller -> Ksenia/Ksenia.exe
+uv sync                                       # create .venv and install deps (uv run does it automatically)
+uv run dev.py                                 # list the tasks below (dev.py is the single entry point; extra args pass through)
+uv run dev.py test                            # all tests (Claude/TTS stubbed; no keys or internet)
+uv run dev.py test tests.test_server.TestServer.test_pages   # single test
+uv run dev.py test -k chat                    # tests matching a substring
+uv run dev.py demo                            # fake-Claude server on http://localhost:8799 (KSENIA_PORT overrides)
+uv run dev.py run --konsola                   # real server, ports 8765 (http) / 8443 (https)
+uv run dev.py check                           # ruff check + ruff format --check + mypy
+uv run dev.py fix                             # ruff --fix + ruff format
+uv run dev.py hooks                           # install the git hooks
+uv run dev.py build                           # test, PyInstaller -> Ksenia/Ksenia.exe (same as uv run build.py / build.bat)
 ```
 
-Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run ruff check . && uv run ruff format . && uv run mypy` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
+The older direct commands (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) still work. Keep `dev.py` in step if you add a dev task.
+
+Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run dev.py fix` and `uv run dev.py check` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
 
 **Importing `ksenia_server` has side effects**: it creates the data folder and writes `ustawienia.json`. Set `KSENIA_DANE` to a temp directory *before* the import (as the tests and `demo.py` do), otherwise `./dane` is created in the repo.
 
