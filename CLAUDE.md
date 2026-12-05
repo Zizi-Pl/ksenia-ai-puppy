@@ -25,7 +25,7 @@ uv run python ksenia_server.py --konsola                         # real server, 
 uv run build.py                                          # Windows only: test, PyInstaller -> Ksenia/Ksenia.exe
 ```
 
-No linter or formatter is configured.
+Ruff (lint + format) and mypy are configured in `pyproject.toml`; `.pre-commit-config.yaml` runs Ruff on commit and mypy + tests on push (`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`). Run `uv run ruff check . && uv run ruff format . && uv run mypy` before pushing. `tests/test_tray.py` cannot import `pystray` on headless Linux (pre-existing).
 
 **Importing `ksenia_server` has side effects**: it creates the data folder and writes `ustawienia.json`. Set `KSENIA_DANE` to a temp directory *before* the import (as the tests and `demo.py` do), otherwise `./dane` is created in the repo.
 

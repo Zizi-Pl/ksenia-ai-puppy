@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Ksenia's shared constants. The classes are plain collections of named strings and numbers (not Enum), so the
 values go into JSON, the database and messages exactly as written here.
@@ -13,14 +12,16 @@ NOTE_PREFIX = "[Notatka]"
 
 class Role:
     """Who wrote a message (column wiadomosci.rola)."""
+
     CHILD = "dziecko"
     KSENIA = "ksenia"
-    NOTE = "notatka"                         # from the app
-    FROM_CHILD = (CHILD, NOTE)               # count towards the daily limit
+    NOTE = "notatka"  # from the app
+    FROM_CHILD = (CHILD, NOTE)  # count towards the daily limit
 
 
 class Mode:
     """Kind of conversation: ordinary, a game or an event from the app (column wiadomosci.tryb)."""
+
     CHAT = "rozmowa"
     RIDDLE = "zagadka"
     AI_QUIZ = "quiz_ai"
@@ -31,7 +32,7 @@ class Mode:
     ENGLISH = "angielski"
     RHYMES = "rymy"
     FUN_FACTS = "ciekawostki"
-    NUDGE = "zagaduje"                       # Ksenia starts talking by herself when it is quiet
+    NUDGE = "zagaduje"  # Ksenia starts talking by herself when it is quiet
     PHOTO = "zdjecie"
 
 
@@ -47,14 +48,16 @@ class Emotion:
 
 class Reason:
     """Why Ksenia is unavailable right now."""
-    PAUSE = "pauza"                          # break set by the parent
+
+    PAUSE = "pauza"  # break set by the parent
     HOURS = "godziny"
     LIMIT = "limit"
-    BREAK = "przerwa"                        # after playing for too long
+    BREAK = "przerwa"  # after playing for too long
 
 
 class StateKey:
     """Keys in the stan table."""
+
     PARENT_PAUSE = "pauza_rodzica"
     PLAY = "zabawa"
     BONES = "kosteczki"
@@ -62,6 +65,7 @@ class StateKey:
 
 class Provider:
     """Cloud voice providers – the first part of a voice identifier "provider:name"."""
+
     AZURE = "azure"
     ELEVEN = "eleven"
     SEPARATOR = ":"
@@ -69,6 +73,7 @@ class Provider:
 
 class Stt:
     """Speech recognition method (the "stt" setting)."""
+
     BROWSER = "przegladarka"
     AZURE = "azure"
     ALL = (BROWSER, AZURE)
@@ -76,7 +81,8 @@ class Stt:
 
 class Usage:
     """Kinds of monthly counters (column zuzycie.rodzaj)."""
-    TTS_PREFIX = "tts_"                      # + voice provider
+
+    TTS_PREFIX = "tts_"  # + voice provider
     TTS_AZURE = TTS_PREFIX + Provider.AZURE
     TTS_ELEVEN = TTS_PREFIX + Provider.ELEVEN
     STT_AZURE_S = "stt_azure_s"
@@ -88,6 +94,7 @@ class Usage:
 
 class Model:
     """Claude model identifiers."""
+
     HAIKU = "claude-haiku-5-5"
     SONNET = "claude-sonnet-5-5"
     OPUS = "claude-opus-5-5"
@@ -95,6 +102,7 @@ class Model:
 
 class Format:
     """Date and time formats for strftime."""
+
     DATE = "%Y-%m-%d"
     DATE_TIME = "%Y-%m-%d %H:%M:%S"
     DATE_HOUR_MINUTE = "%Y-%m-%d %H:%M"
@@ -114,6 +122,7 @@ class Time:
 
 class Wav:
     """Recording from the tablet: PCM 16 kHz, 16 bit, mono."""
+
     HEADER_B = 44
     SAMPLE_RATE_HZ = 16000
     BYTES_PER_SECOND = SAMPLE_RATE_HZ * 2

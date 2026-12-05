@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
 """Tests pinning down details of behaviour: settings validation, requests to voice services, texts from the app.
 
 The services are stubbed – no keys or internet needed.
 """
+
 import json
 import os
 import sys
@@ -16,6 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolation  # noqa: E402,F401  (must precede ksenia_server)
+
 import ksenia_server as ks  # noqa: E402
 import utils  # noqa: E402
 
@@ -52,8 +53,12 @@ class TestSavingSettings(unittest.TestCase):
         self.token = ks.new_token()
 
     def save(self, data):
-        req = urllib.request.Request(self.url + "/api/settings", data=json.dumps(data).encode("utf-8"),
-                                     headers={"X-Token": self.token}, method="POST")
+        req = urllib.request.Request(
+            self.url + "/api/settings",
+            data=json.dumps(data).encode("utf-8"),
+            headers={"X-Token": self.token},
+            method="POST",
+        )
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, json.loads(r.read())
@@ -62,15 +67,37 @@ class TestSavingSettings(unittest.TestCase):
                 return e.code, json.loads(e.read())
 
     def test_value_conversions(self):
-        code, d = self.save({
-            "azure_glosy": " a , ,b ", "limit_dzienny": -5, "przerwa_min": "", "zabawa_max_min": None,
-            "port": "9000", "zagadywanie": "tak", "zywa_rozmowa": "nie", "https": 1,
-            "glos_domyslny": "g" * 400, "glos_tabletu": 12, "glos_wysokosc": "0.1", "glos_szybkosc": 1.234,
-            "azure_klucz": " ab c\n", "elevenlabs_klucz": "••xy z", "nieznane": "x"})
+        code, d = self.save(
+            {
+                "azure_glosy": " a , ,b ",
+                "limit_dzienny": -5,
+                "przerwa_min": "",
+                "zabawa_max_min": None,
+                "port": "9000",
+                "zagadywanie": "tak",
+                "zywa_rozmowa": "nie",
+                "https": 1,
+                "glos_domyslny": "g" * 400,
+                "glos_tabletu": 12,
+                "glos_wysokosc": "0.1",
+                "glos_szybkosc": 1.234,
+                "azure_klucz": " ab c\n",
+                "elevenlabs_klucz": "••xy z",
+                "nieznane": "x",
+            }
+        )
         self.assertEqual((code, d), (200, {"ok": True}))
         settings = ks.SETTINGS
         self.assertEqual(settings["azure_glosy"], ["a", "b"])
-        self.assertEqual((settings["limit_dzienny"], settings["przerwa_min"], settings["zabawa_max_min"], settings["port"]), (0, 30, 30, 9000))
+        self.assertEqual(
+            (
+                settings["limit_dzienny"],
+                settings["przerwa_min"],
+                settings["zabawa_max_min"],
+                settings["port"],
+            ),
+            (0, 30, 30, 9000),
+        )
         self.assertIs(settings["zagadywanie"], True)
         self.assertIs(settings["zywa_rozmowa"], False)
         self.assertIs(settings["https"], True)
@@ -90,24 +117,33 @@ class TestSavingSettings(unittest.TestCase):
 
     def test_error_messages(self):
         for data, message in (
-                ({"pin_rodzica": "123456789"}, "PIN to od 4 do 8 cyfr."),
-                ({"pin_rodzica": "abcd"}, "PIN to od 4 do 8 cyfr."),
-                ({"anthropic_klucz": "zly"},
-                 "Klucz Anthropic powinien zaczynać się od sk-ant-. Sprawdź, czy wkleiłeś cały klucz."),
-                ({"limit_dzienny": "dużo"}, "Pole limit_dzienny musi być liczbą."),
-                ({"glos_wysokosc": []}, "Wysokość i szybkość głosu to liczby."),
-                ({"godzina_od": "7"}, "Godzinę wpisz jako GG:MM, np. 07:00."),
-                ({"stt": "x"}, "Nieznany sposób rozpoznawania mowy.")):
+            ({"pin_rodzica": "123456789"}, "PIN to od 4 do 8 cyfr."),
+            ({"pin_rodzica": "abcd"}, "PIN to od 4 do 8 cyfr."),
+            (
+                {"anthropic_klucz": "zly"},
+                "Klucz Anthropic powinien zaczynać się od sk-ant-. Sprawdź, czy wkleiłeś cały klucz.",
+            ),
+            ({"limit_dzienny": "dużo"}, "Pole limit_dzienny musi być liczbą."),
+            ({"glos_wysokosc": []}, "Wysokość i szybkość głosu to liczby."),
+            ({"godzina_od": "7"}, "Godzinę wpisz jako GG:MM, np. 07:00."),
+            ({"stt": "x"}, "Nieznany sposób rozpoznawania mowy."),
+        ):
             self.assertEqual(self.save(data), (400, {"error": message}), data)
 
     def test_error_order_and_no_partial_save(self):
         before = dict(ks.SETTINGS)
         # the PIN is checked first, then the fields in DEFAULTS order
-        self.assertEqual(self.save({"port": "x", "pin_rodzica": "1"})[1]["error"], "PIN to od 4 do 8 cyfr.")
-        self.assertEqual(self.save({"stt": "x", "godzina_od": "x", "port": "x", "model": "m"})[1]["error"],
-                         "Pole port musi być liczbą.")
-        self.assertEqual(self.save({"stt": "x", "godzina_od": "x", "model": "m"})[1]["error"],
-                         "Godzinę wpisz jako GG:MM, np. 07:00.")
+        self.assertEqual(
+            self.save({"port": "x", "pin_rodzica": "1"})[1]["error"], "PIN to od 4 do 8 cyfr."
+        )
+        self.assertEqual(
+            self.save({"stt": "x", "godzina_od": "x", "port": "x", "model": "m"})[1]["error"],
+            "Pole port musi być liczbą.",
+        )
+        self.assertEqual(
+            self.save({"stt": "x", "godzina_od": "x", "model": "m"})[1]["error"],
+            "Godzinę wpisz jako GG:MM, np. 07:00.",
+        )
         self.assertEqual(ks.SETTINGS, before)
 
 
@@ -125,25 +161,41 @@ class TestVoiceServices(unittest.TestCase):
         with mock.patch.object(ks, "_http", self._http):
             self.assertEqual(ks.azure_tts("a<b", "pl-PL-ZofiaNeural", 1.35, 0.9), b"mp3")
         req, timeout = self.requests_made[0]
-        self.assertEqual(req.full_url, "https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1")
+        self.assertEqual(
+            req.full_url, "https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1"
+        )
         self.assertEqual((req.get_method(), timeout), ("POST", 30))
-        self.assertEqual(req.data.decode("utf-8"),
-                         "<speak version='1.0' xml:lang='pl-PL'><voice name='pl-PL-ZofiaNeural'>"
-                         "<prosody pitch='+18%' rate='-10%'>a&lt;b</prosody></voice></speak>")
-        self.assertEqual(dict(req.header_items()), {
-            "Ocp-apim-subscription-key": "az", "Content-type": "application/ssml+xml",
-            "X-microsoft-outputformat": "audio-24khz-48kbitrate-mono-mp3", "User-agent": "KseniaSerwer"})
+        self.assertEqual(
+            req.data.decode("utf-8"),
+            "<speak version='1.0' xml:lang='pl-PL'><voice name='pl-PL-ZofiaNeural'>"
+            "<prosody pitch='+18%' rate='-10%'>a&lt;b</prosody></voice></speak>",
+        )
+        self.assertEqual(
+            dict(req.header_items()),
+            {
+                "Ocp-apim-subscription-key": "az",
+                "Content-type": "application/ssml+xml",
+                "X-microsoft-outputformat": "audio-24khz-48kbitrate-mono-mp3",
+                "User-agent": "KseniaSerwer",
+            },
+        )
 
     def test_eleven_tts(self):
         with mock.patch.object(ks, "_http", self._http):
             ks.eleven_tts("Hau", "glos1", 1.0, 1.0)
         req, timeout = self.requests_made[0]
-        self.assertEqual(req.full_url,
-                         "https://api.elevenlabs.io/v1/text-to-speech/glos1?output_format=mp3_44100_128")
+        self.assertEqual(
+            req.full_url,
+            "https://api.elevenlabs.io/v1/text-to-speech/glos1?output_format=mp3_44100_128",
+        )
         self.assertEqual((req.get_method(), timeout), ("POST", 60))
-        self.assertEqual(json.loads(req.data), {"text": "Hau", "model_id": "eleven_multilingual_v2"})
-        self.assertEqual(dict(req.header_items()),
-                         {"Xi-api-key": "el", "Content-type": "application/json", "Accept": "audio/mpeg"})
+        self.assertEqual(
+            json.loads(req.data), {"text": "Hau", "model_id": "eleven_multilingual_v2"}
+        )
+        self.assertEqual(
+            dict(req.header_items()),
+            {"Xi-api-key": "el", "Content-type": "application/json", "Accept": "audio/mpeg"},
+        )
 
     def test_azure_stt(self):
         self.reply = b'{"RecognitionStatus": "Success", "DisplayText": " Hej "}'
@@ -155,21 +207,31 @@ class TestVoiceServices(unittest.TestCase):
             with self.assertRaisesRegex(ks.VoiceError, r"Azure nie rozpoznał mowy \(None\)\."):
                 ks.azure_stt(b"wav")
         req, timeout = self.requests_made[0]
-        self.assertEqual(req.full_url,
-                         "https://westeurope.stt.speech.microsoft.com/speech/recognition/conversation/"
-                         "cognitiveservices/v1?language=pl-PL&format=simple&profanity=masked")
+        self.assertEqual(
+            req.full_url,
+            "https://westeurope.stt.speech.microsoft.com/speech/recognition/conversation/"
+            "cognitiveservices/v1?language=pl-PL&format=simple&profanity=masked",
+        )
         self.assertEqual((req.data, timeout), (b"wav", 30))
-        self.assertEqual(dict(req.header_items()), {
-            "Ocp-apim-subscription-key": "az", "Accept": "application/json",
-            "Content-type": "audio/wav; codecs=audio/pcm; samplerate=16000"})
+        self.assertEqual(
+            dict(req.header_items()),
+            {
+                "Ocp-apim-subscription-key": "az",
+                "Accept": "application/json",
+                "Content-type": "audio/wav; codecs=audio/pcm; samplerate=16000",
+            },
+        )
 
     def test_missing_keys(self):
         ks.SETTINGS.update(azure_klucz="", elevenlabs_klucz="")
         for call, message in (
-                (lambda: ks.azure_tts("a", "g", 1, 1), "Brak klucza Azure w ustawieniach."),
-                (lambda: ks.eleven_tts("a", "g", 1, 1), "Brak klucza ElevenLabs w ustawieniach."),
-                (lambda: ks.azure_stt(b""),
-                 "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.")):
+            (lambda: ks.azure_tts("a", "g", 1, 1), "Brak klucza Azure w ustawieniach."),
+            (lambda: ks.eleven_tts("a", "g", 1, 1), "Brak klucza ElevenLabs w ustawieniach."),
+            (
+                lambda: ks.azure_stt(b""),
+                "Brak klucza Azure w ustawieniach – rozpoznawanie mowy przez serwer nie działa.",
+            ),
+        ):
             with self.assertRaises(ks.VoiceError) as caught:
                 call()
             self.assertEqual(str(caught.exception), message)
@@ -180,13 +242,17 @@ class TestVoiceServices(unittest.TestCase):
         ks._eleven_cache["time"] = 0
         try:
             with mock.patch.object(ks, "_http", self._http):
-                self.assertEqual(ks.list_voices(), [
-                    {"id": "azure:pl-PL-ZofiaNeural", "name": "Zofia (Azure)", "pitch": True},
-                    {"id": "eleven:v1", "name": "Ala (ElevenLabs)", "pitch": False}])
+                self.assertEqual(
+                    ks.list_voices(),
+                    [
+                        {"id": "azure:pl-PL-ZofiaNeural", "name": "Zofia (Azure)", "pitch": True},
+                        {"id": "eleven:v1", "name": "Ala (ElevenLabs)", "pitch": False},
+                    ],
+                )
                 ks.list_voices()
         finally:
             ks._eleven_cache.update(time=0, voices=[])
-        self.assertEqual(len(self.requests_made), 1)                 # the second list comes from the cache
+        self.assertEqual(len(self.requests_made), 1)  # the second list comes from the cache
         req, timeout = self.requests_made[0]
         self.assertEqual((req.full_url, timeout), ("https://api.elevenlabs.io/v1/voices", 15))
         self.assertEqual(dict(req.header_items()), {"Xi-api-key": "el"})
@@ -210,25 +276,47 @@ class TestAppTexts(unittest.TestCase):
         self.messages = []
         original = ks.ask_claude
         self.addCleanup(setattr, ks, "ask_claude", original)
-        ks.ask_claude = lambda system, messages, model, key: self.messages.append(messages) or ({"tekst": " ", "emocja": "x"}, 1, 1)
+        ks.ask_claude = lambda system, messages, model, key: (
+            self.messages.append(messages) or ({"tekst": " ", "emocja": "x"}, 1, 1)
+        )
 
     def test_notes_and_default_reply(self):
         d = ks.chat("", "zagaduje")
-        self.assertEqual(self.messages[0][-1]["content"],
-                         "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
-                         "zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier.")
-        self.assertEqual(list(d), ["ok", "tekst", "emocja", "kosteczka", "czeka_na_odpowiedz", "kosteczki",
-                                   "sesja", "availability"])
-        self.assertEqual((d["tekst"], d["emocja"], d["kosteczka"], d["czeka_na_odpowiedz"]),
-                         ("Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?", "spokoj", False, False))
+        self.assertEqual(
+            self.messages[0][-1]["content"],
+            "[Notatka] Dziecko od dłuższej chwili nic nie mówi. Zagadnij je krótko: "
+            "zaproponuj zagadkę, ciekawostkę o AI albo którąś z gier.",
+        )
+        self.assertEqual(
+            list(d),
+            [
+                "ok",
+                "tekst",
+                "emocja",
+                "kosteczka",
+                "czeka_na_odpowiedz",
+                "kosteczki",
+                "sesja",
+                "availability",
+            ],
+        )
+        self.assertEqual(
+            (d["tekst"], d["emocja"], d["kosteczka"], d["czeka_na_odpowiedz"]),
+            ("Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?", "spokoj", False, False),
+        )
         ks.chat("", "zagadka", new=True)
-        self.assertEqual(self.messages[1][-1]["content"], "[Notatka] Dziecko wybrało grę: Zagadka. Zacznij ją.")
+        self.assertEqual(
+            self.messages[1][-1]["content"], "[Notatka] Dziecko wybrało grę: Zagadka. Zacznij ją."
+        )
         html = ks.export_html()
         self.assertIn("<div class='m n'><div class='t'>Aplikacja · ", html)
         self.assertIn(" · Ksenia zagaduje</div>Dziecko od dłuższej chwili", html)
         self.assertIn("<div class='m k'><div class='t'>Ksenia · ", html)
         self.assertNotIn("[Notatka]", html)
-        self.assertEqual([message["rola"] for message in ks.parent_messages()], ["notatka", "ksenia", "notatka", "ksenia"])
+        self.assertEqual(
+            [message["rola"] for message in ks.parent_messages()],
+            ["notatka", "ksenia", "notatka", "ksenia"],
+        )
         self.assertEqual(ks.chat_days()[0]["messages"], 2)
         self.assertEqual(ks.messages_today(), 2)
 
@@ -238,9 +326,21 @@ class TestAppTexts(unittest.TestCase):
         d = ks.chat("Hej")
         back = time.strftime("%H:%M", time.localtime(t + 600))
         message = "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back
-        self.assertEqual(list(d), ["ok", "unavailable", "tekst", "emocja", "kosteczka", "czeka_na_odpowiedz",
-                                   "availability"])
-        self.assertEqual((d["tekst"], d["emocja"], d["availability"]["back_at"]), (message, "spokoj", back))
+        self.assertEqual(
+            list(d),
+            [
+                "ok",
+                "unavailable",
+                "tekst",
+                "emocja",
+                "kosteczka",
+                "czeka_na_odpowiedz",
+                "availability",
+            ],
+        )
+        self.assertEqual(
+            (d["tekst"], d["emocja"], d["availability"]["back_at"]), (message, "spokoj", back)
+        )
 
     def test_break_after_play_and_resume(self):
         ks.SETTINGS.update(zabawa_max_min=1, przerwa_min=10)
@@ -248,10 +348,17 @@ class TestAppTexts(unittest.TestCase):
         ks.check_availability(t, activity=True)
         s = ks.check_availability(t + 61, activity=True)
         back = time.strftime("%H:%M", time.localtime(t + 661))
-        self.assertEqual((s["reason"], s["message"]),
-                         ("przerwa", "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back))
+        self.assertEqual(
+            (s["reason"], s["message"]),
+            (
+                "przerwa",
+                "Bawimy się już długo, więc idę na krótki spacer. Wróć do mnie o %s! Hau!" % back,
+            ),
+        )
         ks.resume()
-        self.assertEqual(ks.get_state("zabawa"), {"start": None, "ostatnio": None, "przerwa_do": None})
+        self.assertEqual(
+            ks.get_state("zabawa"), {"start": None, "ostatnio": None, "przerwa_do": None}
+        )
 
     def test_pin_lock_durations(self):
         ks._pin_attempts.clear()

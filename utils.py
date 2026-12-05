@@ -1,12 +1,15 @@
-# -*- coding: utf-8 -*-
 """Small helpers shared by Ksenia's modules. Standard library only."""
+
 import os
 import socket
 import time
 from contextlib import contextmanager
 
 LOOPBACK_IP = "127.0.0.1"
-_PROBE_ADDRESS = ("10.255.255.255", 1)           # nothing is sent there – the system only picks a network interface
+_PROBE_ADDRESS = (
+    "10.255.255.255",
+    1,
+)  # nothing is sent there – the system only picks a network interface
 
 
 def outbound_address():

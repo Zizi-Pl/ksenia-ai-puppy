@@ -2,6 +2,7 @@
 
 Run with: uv run build.py [--quiet]
 """
+
 import os
 import shutil
 import subprocess
@@ -22,10 +23,25 @@ def main():
     print()
 
     cmd = [
-        sys.executable, "-m", "PyInstaller", "--onefile", "--clean", "--noconfirm",
-        "--name", "Ksenia", "--icon", "icon.ico", "--noconsole",
-        "--add-data", f"www{SEP}www", "--add-data", f"icon.ico{SEP}.",
-        "--hidden-import", "tray", "--collect-submodules", "anthropic",
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "--onefile",
+        "--clean",
+        "--noconfirm",
+        "--name",
+        "Ksenia",
+        "--icon",
+        "icon.ico",
+        "--noconsole",
+        "--add-data",
+        f"www{SEP}www",
+        "--add-data",
+        f"icon.ico{SEP}.",
+        "--hidden-import",
+        "tray",
+        "--collect-submodules",
+        "anthropic",
     ]
     if sys.platform == "win32":
         cmd += ["--hidden-import", "pystray._win32"]
