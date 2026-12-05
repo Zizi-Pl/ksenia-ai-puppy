@@ -349,6 +349,17 @@ class TestServer(unittest.TestCase):
         day = time.mktime(time.strptime("2026-12-04 10:00", "%Y-%m-%d %H:%M"))
         self.assertTrue(ks.chat("Hej", now=day)["ok"])
 
+    def test_pause_until_tomorrow_ends_at_the_start_hour(self):
+        now = time.mktime((2026, 6, 10, 15, 30, 0, 0, 0, -1))
+        for start, expected in (("00:00", "00:00"), ("09:15", "09:15"), ("", "07:00")):
+            with self.subTest(start=start):
+                ks.SETTINGS["godzina_od"] = start
+                until = ks.pause(now=now)
+                self.assertEqual(
+                    time.strftime("%Y-%m-%d %H:%M", time.localtime(until)),
+                    "2026-06-11 " + expected,
+                )
+
     def test_daily_limit(self):
         ks.SETTINGS["limit_dzienny"] = 2
         self.assertTrue(self.post_json("/api/chat", {"tekst": "1"})[1]["ok"])
