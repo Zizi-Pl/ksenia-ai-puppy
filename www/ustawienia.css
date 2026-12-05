@@ -20,6 +20,9 @@ input:focus, select:focus, textarea:focus { outline:none; border-color:#e59a2f; 
 button { font:inherit; font-weight:800; font-size:15px; border:none; border-radius:12px; padding:11px 16px;
          background:linear-gradient(90deg,#f0a020,#f07a20); color:#fff; cursor:pointer; }
 button.alt { background:#fdeccb; color:#6a4310; }
+a.btnlink { display:inline-block; font-weight:800; font-size:15px; border-radius:12px; padding:11px 16px;
+            text-decoration:none; background:linear-gradient(90deg,#f0a020,#f07a20); color:#fff; }
+a.btnlink.alt { background:#fdeccb; color:#6a4310; }
 .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .chk { display:flex; align-items:center; gap:8px; font-weight:700; margin-top:12px; }
 .chk input { width:auto; }

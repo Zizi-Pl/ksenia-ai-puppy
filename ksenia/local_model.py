@@ -1,4 +1,4 @@
-"""A local model in LM Studio (OpenAI-compatible API): the call, cleaning the reply and the connection check."""
+"""LM Studio and OpenAI (both speak the OpenAI chat API): the call, cleaning the reply and the connection check."""
 
 import http.client
 import json
@@ -18,8 +18,14 @@ from ksenia.claude import (
 
 LOCAL_TIMEOUT_S = 120  # a local model on a home PC can be slow
 LOCAL_MODEL_PREFIX = "lmstudio:"  # value of wiadomosci.model for replies of the local model
+OPENAI_MODEL_PREFIX = "openai:"  # value of wiadomosci.model for OpenAI replies
+OPENAI_URL = "https://api.openai.com/v1"
+OPENAI_TIMEOUT_S = 60
+LM_STUDIO = "LM Studio"
+OPENAI = "OpenAI"
 UNKNOWN_MODEL = "?"
 FALLBACK_TEXT = "Hau! Nie mogę teraz odpowiedzieć. Spróbujemy jeszcze raz?"  # never show the child raw model output
+REFUSAL_TEXT = "Hmm, o tym lepiej porozmawiaj z mamą albo tatą. Pobawimy się w coś innego?"
 MAX_URL_LENGTH = 200
 MAX_LISTED_MODELS = 8
 
@@ -89,40 +95,52 @@ def _local_messages(system, messages):
     return result
 
 
-def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S):
-    """One call to LM Studio. Technical details go to the log, the user gets a Polish message."""
+def _local_request(url, body=None, timeout=LOCAL_TIMEOUT_S, key=None, service=LM_STUDIO):
+    """One call to an OpenAI-compatible API (LM Studio or OpenAI). Technical details go to the log, the user gets
+    a Polish message."""
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8") if body is not None else None,
         method="POST" if body is not None else "GET",
-        headers={"Content-Type": "application/json"},
+        headers=headers,
     )
+    too_slow = "%s odpowiada zbyt wolno. Spróbuj za chwilę." % service
+    if service == LM_STUDIO:
+        too_slow = "LM Studio odpowiada zbyt wolno. Model może jeszcze się ładować – spróbuj za chwilę."
+    not_reachable = _NOT_REACHABLE if service == LM_STUDIO else _OPENAI_NOT_REACHABLE
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        print("LM Studio: błąd HTTP %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:200]))
-        raise ChatError(
-            "LM Studio zwróciło błąd (%s). Sprawdź, czy model jest załadowany." % e.code
-        )
+        print("%s: błąd HTTP %s: %s" % (service, e.code, e.read().decode("utf-8", "replace")[:200]))
+        if key and e.code == 401:
+            raise ChatError("Zły klucz %s. Sprawdź go w ustawieniach rodzica." % service)
+        if key and e.code == 429:
+            raise ChatError(
+                "Za dużo pytań naraz albo skończyły się środki na koncie %s." % service
+            )
+        if service == LM_STUDIO:
+            raise ChatError(
+                "LM Studio zwróciło błąd (%s). Sprawdź, czy model jest załadowany." % e.code
+            )
+        raise ChatError("%s zwróciło błąd (%s). Spróbuj za chwilę." % (service, e.code))
     except TimeoutError:
-        raise ChatError(
-            "LM Studio odpowiada zbyt wolno. Model może jeszcze się ładować – spróbuj za chwilę."
-        )
+        raise ChatError(too_slow)
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, socket.timeout)):
-            raise ChatError(
-                "LM Studio odpowiada zbyt wolno. Model może jeszcze się ładować – spróbuj za chwilę."
-            )
-        print("LM Studio: brak połączenia: %s" % e.reason)
-        raise ChatError(_NOT_REACHABLE)
+            raise ChatError(too_slow)
+        print("%s: brak połączenia: %s" % (service, e.reason))
+        raise ChatError(not_reachable)
     except (http.client.HTTPException, OSError) as e:
-        print("LM Studio: błąd połączenia: %s" % e)
-        raise ChatError(_NOT_REACHABLE)
+        print("%s: błąd połączenia: %s" % (service, e))
+        raise ChatError(not_reachable)
     except ValueError:
-        raise ChatError("LM Studio odpowiedziało czymś, co nie jest JSON-em.")
+        raise ChatError("%s odpowiedziało czymś, co nie jest JSON-em." % service)
     if not isinstance(data, dict):
-        raise ChatError("LM Studio odpowiedziało w nieoczekiwany sposób.")
+        raise ChatError("%s odpowiedziało w nieoczekiwany sposób." % service)
     return data
 
 
@@ -131,6 +149,8 @@ _NOT_REACHABLE = (
     "(zakładka Developer → Start Server)."
 )
 
+_OPENAI_NOT_REACHABLE = "Brak połączenia z internetem albo z usługą OpenAI."
+
 
 def ask_local(system, messages, model, base_url):
     """Asks a local model in LM Studio.
@@ -138,33 +158,80 @@ def ask_local(system, messages, model, base_url):
     Returns (reply_dict, tokens_in, tokens_out, cache, model_name); the first three are like ask_claude.
     Tests replace this function – LM Studio is not needed.
     """
+    return _ask_openai_compatible(system, messages, model, base_url, key=None, service=LM_STUDIO)
+
+
+def ask_openai(system, messages, model, key):
+    """Asks OpenAI's API. Returns the same tuple as ask_local.
+
+    Tests replace this function – no real key is needed.
+    """
+    if not key:
+        raise ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
+    return _ask_openai_compatible(system, messages, model, OPENAI_URL, key=key, service=OPENAI)
+
+
+def _ask_openai_compatible(system, messages, model, base_url, key, service):
     body = {
         "messages": _local_messages(system, messages),
-        "max_tokens": MAX_REPLY_TOKENS,
-        "temperature": 0.7,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "odpowiedz_kseni", "strict": True, "schema": REPLY_SCHEMA},
         },
     }
+    if key:
+        # OpenAI: newer models take max_completion_tokens and only the default temperature
+        body["max_completion_tokens"] = MAX_REPLY_TOKENS
+    else:
+        body["max_tokens"] = MAX_REPLY_TOKENS
+        body["temperature"] = 0.7
     if model:
         body["model"] = model
-    data = _local_request(base_url.rstrip("/") + "/chat/completions", body)
+    data = _local_request(
+        base_url.rstrip("/") + "/chat/completions",
+        body,
+        timeout=OPENAI_TIMEOUT_S if key else LOCAL_TIMEOUT_S,
+        key=key,
+        service=service,
+    )
     try:
         choice = data["choices"][0]
-        text = choice["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError):
-        raise ChatError("LM Studio nie zwróciło odpowiedzi.")
+        message = choice["message"]
+        text = message.get("content") or ""
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise ChatError("%s nie zwróciło odpowiedzi." % service)
+    cache = {"write": 0, "read": 0}
+    if message.get("refusal"):
+        reply = ksenia_reply(REFUSAL_TEXT, awaits_reply=True)
+        return reply, 0, 0, cache, str(data.get("model") or model or UNKNOWN_MODEL)
     reply = parse_local_text(text, truncated=choice.get("finish_reason") == "length")
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
     used_model = str(data.get("model") or model or UNKNOWN_MODEL)
-    cache = {"write": 0, "read": 0}
     return (
         reply,
         usage.get("prompt_tokens") or 0,
         usage.get("completion_tokens") or 0,
         cache,
         used_model,
+    )
+
+
+def check_openai(key, model):
+    """Checks the OpenAI key and that the model is available (free – the model list only)."""
+    if not key:
+        raise ChatError("Brak klucza OpenAI.")
+    data = _local_request(
+        OPENAI_URL + "/models", timeout=KEY_CHECK_TIMEOUT_S, key=key, service=OPENAI
+    )
+    entries = data.get("data")
+    names = {m.get("id") for m in entries if isinstance(m, dict)} if isinstance(entries, list) else set()
+    if not model:
+        return "Klucz OpenAI działa. Wpisz jeszcze nazwę modelu."
+    if model not in names:
+        raise ChatError("Klucz OpenAI działa, ale model %s nie jest dostępny." % model)
+    return (
+        "Klucz OpenAI działa, model %s jest dostępny. (Środki sprawdzisz na platform.openai.com.)"
+        % model
     )
 
 

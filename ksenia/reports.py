@@ -78,8 +78,9 @@ CACHE_READ_MULTIPLIER = 0.1
 
 
 def model_price(model, default):
-    if str(model or "").startswith(local_model.LOCAL_MODEL_PREFIX):
-        return [0.0, 0.0]  # a local model in LM Studio costs nothing
+    if str(model or "").startswith((local_model.LOCAL_MODEL_PREFIX, local_model.OPENAI_MODEL_PREFIX)):
+        # LM Studio costs nothing; OpenAI is billed on platform.openai.com (not part of the Claude cost)
+        return [0.0, 0.0]
     return next((m["price"] for m in settings.MODELS if m["id"] == model), default)
 
 
@@ -128,6 +129,8 @@ def usage_report():
         "claude_cache_zapis": u.get(Usage.CLAUDE_CACHE_WRITE, 0),
         "local_in": u.get(Usage.LOCAL_IN, 0),
         "local_out": u.get(Usage.LOCAL_OUT, 0),
+        "openai_in": u.get(Usage.OPENAI_IN, 0),
+        "openai_out": u.get(Usage.OPENAI_OUT, 0),
         "messages_today": limits.messages_today(),
         "limit_dzienny": settings.int_setting("limit_dzienny"),
         "kosteczki": conversation.bone_count(),

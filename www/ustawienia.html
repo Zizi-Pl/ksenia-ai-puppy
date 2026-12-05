@@ -11,6 +11,8 @@
 <main>
   <div class="top">
     <h1>🐾 Ksenia – panel rodzica</h1>
+    <a href="/instaluj-certyfikat" target="_blank" rel="noopener">🔒 Certyfikat dla tabletu</a>
+    <a href="/polacz" target="_blank" rel="noopener">📱 Połącz tablet (QR)</a>
     <a href="/">← Wróć do Kseni</a>
     <button id="logout" class="link" style="display:none">Wyloguj</button>
   </div>
@@ -96,7 +98,17 @@
         <select id="dostawca_ai">
           <option value="claude">Claude (Anthropic, przez internet) – najlepszy polski i bezpieczeństwo</option>
           <option value="lmstudio">Model lokalny w LM Studio na tym komputerze – bez internetu i bez kosztów</option>
+          <option value="openai">OpenAI (ChatGPT, przez internet) – własny klucz OpenAI</option>
         </select>
+        <div id="openaiBox" style="display:none">
+          <label for="openai_klucz">Klucz API OpenAI</label>
+          <input id="openai_klucz" type="text" class="secret" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+          <label for="openai_model">Model OpenAI</label>
+          <input id="openai_model" placeholder="np. gpt-4o-mini">
+          <div class="btns" style="margin-top:8px"><button id="checkOpenai" class="alt" type="button">🔑 Sprawdź klucz i model</button></div>
+          <div id="openaiMsg" class="hint"></div>
+          <div class="hint">Klucz z platform.openai.com → API keys. Koszt rozmów widać na koncie OpenAI (panel Kseni liczy tylko tokeny). Zdjęcia działają z modelami, które rozumieją obrazy.</div>
+        </div>
         <div id="localBox" style="display:none">
           <label for="lmstudio_adres">Adres serwera LM Studio</label>
           <input id="lmstudio_adres" placeholder="http://localhost:1234/v1">
@@ -190,7 +202,11 @@
         </div>
         <div class="hint">Zmiana portów działa po ponownym uruchomieniu Ksenia.exe.</div>
         <label class="chk"><input id="http_dla_tabletu" type="checkbox"> Tablet bez certyfikatu (np. z Family Link): pozwól na ekran dziecka przez zwykłe http</label>
-        <div class="hint">Na tablecie trzeba wtedy raz ustawić Chrome (instrukcja na stronie <b>/instaluj-certyfikat</b>, część „Tablet z Family Link”). Panel rodzica i PIN nadal działają tylko przez https.</div>
+        <div class="hint">Na tablecie trzeba wtedy raz ustawić Chrome (instrukcja na stronie instalacji certyfikatu, część „Tablet z Family Link”). Panel rodzica i PIN nadal działają tylko przez https.</div>
+        <div class="btns" style="margin-top:10px">
+          <a class="btnlink" href="/instaluj-certyfikat" target="_blank" rel="noopener">🔒 Otwórz stronę instalacji certyfikatu</a>
+          <a class="btnlink alt" href="/polacz" target="_blank" rel="noopener">📱 Kody QR dla tabletu</a>
+        </div>
       </section>
 
       <div class="btns">

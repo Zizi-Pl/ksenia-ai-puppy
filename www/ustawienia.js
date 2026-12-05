@@ -1,4 +1,4 @@
-const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
+const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','openai_klucz','openai_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
            'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
@@ -248,10 +248,19 @@ document.querySelectorAll('input.secret').forEach(el => {
   el.addEventListener('blur', () => { if (!el.value && el.dataset.mask) el.value = el.dataset.mask; });
 });
 function showProvider() {
-  const local = $('dostawca_ai').value === 'lmstudio';
-  $('localBox').style.display = local ? '' : 'none';
-  $('claudeBox').style.display = local ? 'none' : '';
+  const p = $('dostawca_ai').value;
+  $('localBox').style.display = p === 'lmstudio' ? '' : 'none';
+  $('openaiBox').style.display = p === 'openai' ? '' : 'none';
+  $('claudeBox').style.display = p === 'claude' ? '' : 'none';
 }
+$('checkOpenai').onclick = async () => {
+  const om = $('openaiMsg'); om.style.color = ''; om.textContent = 'Sprawdzam…';
+  try {
+    const d = await api('/api/check_key', { provider: 'openai', key: $('openai_klucz').value.trim(),
+                                            model: $('openai_model').value.trim() });
+    om.style.color = '#166534'; om.textContent = '✅ ' + d.message;
+  } catch (e) { om.style.color = '#be123c'; om.textContent = '❌ ' + (e.message || 'Nie udało się sprawdzić.'); }
+};
 $('dostawca_ai').addEventListener('change', showProvider);
 $('checkLocal').onclick = async () => {
   const lm = $('localMsg'); lm.style.color = ''; lm.textContent = 'Sprawdzam…';

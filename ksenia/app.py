@@ -168,6 +168,8 @@ def start_servers():
     print("=" * 64)
     if conversation.uses_local_model():
         print("  Rozmowa: lokalny model w LM Studio (%s)." % settings.setting("lmstudio_adres"))
+    elif conversation.uses_openai():
+        print("  Rozmowa: OpenAI (%s)." % settings.setting("openai_model"))
     elif not settings.SETTINGS.get("anthropic_klucz"):
         print("  Brak klucza Anthropic – Ksenia tylko powtarza wpisane zdania.")
     if not (settings.SETTINGS["azure_klucz"] or settings.SETTINGS["elevenlabs_klucz"]):

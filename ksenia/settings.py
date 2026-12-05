@@ -43,6 +43,8 @@ DEFAULTS = {
     "dostawca_ai": AiProvider.CLAUDE,
     "lmstudio_adres": "http://localhost:1234/v1",
     "lmstudio_model": "",  # empty = the model currently loaded in LM Studio
+    "openai_klucz": "",
+    "openai_model": "gpt-4o-mini",
     "dodatkowe_instrukcje": "",  # empty = INITIAL_INSTRUCTIONS on first run
     "kontekst_wiadomosci": 10,  # how many recent messages of the conversation go to Claude
     "nowa_rozmowa_po_min": 30,  # after a gap this long a new conversation starts
@@ -57,8 +59,8 @@ DEFAULTS = {
     "stt": Stt.BROWSER,  # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
     "zywa_rozmowa": True,  # after Ksenia asks a question the microphone listens for the answer by itself
 }
-SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz")
-API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz")
+SECRET_SETTINGS = ("azure_klucz", "elevenlabs_klucz", "pin_rodzica", "anthropic_klucz", "openai_klucz")
+API_KEY_SETTINGS = ("anthropic_klucz", "azure_klucz", "elevenlabs_klucz", "openai_klucz")
 MASK_CHAR = "•"
 MASK = MASK_CHAR * 8
 NUMERIC_SETTINGS = (

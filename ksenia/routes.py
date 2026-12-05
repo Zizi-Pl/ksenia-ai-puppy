@@ -369,6 +369,15 @@ def unblock(h, data):
 
 @post("/api/check_key", access=Access.PARENT)
 def check_key(h, data):
+    if data.get("provider") == AiProvider.OPENAI:
+        key = str(data.get("key") or "").strip()
+        if not key or settings.MASK_CHAR in key:
+            key = settings.SETTINGS.get("openai_klucz") or ""
+        model = str(data.get("model") or settings.setting("openai_model")).strip()
+        try:
+            return h._ok(message=local_model.check_openai(key, model))
+        except claude.ChatError as e:
+            return h._error(400, str(e))
     if data.get("provider") == AiProvider.LM_STUDIO:
         try:
             url = local_model.local_url(data.get("url") or settings.setting("lmstudio_adres"))

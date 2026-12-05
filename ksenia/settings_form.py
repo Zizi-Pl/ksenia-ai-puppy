@@ -98,6 +98,7 @@ SETTING_VALIDATORS = {
     "dostawca_ai": _ai_provider,
     "lmstudio_adres": _local_url,
     "lmstudio_model": _local_model_name,
+    "openai_model": _local_model_name,
 }
 
 

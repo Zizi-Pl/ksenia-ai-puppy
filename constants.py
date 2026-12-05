@@ -85,7 +85,8 @@ class AiProvider:
 
     CLAUDE = "claude"
     LM_STUDIO = "lmstudio"  # a local model in LM Studio (OpenAI-compatible server)
-    ALL = (CLAUDE, LM_STUDIO)
+    OPENAI = "openai"  # OpenAI's API (internet, own key)
+    ALL = (CLAUDE, LM_STUDIO, OPENAI)
 
 
 class Usage:
@@ -101,6 +102,10 @@ class Usage:
     CLAUDE_CACHE_WRITE = "claude_cache_zapis"
     LOCAL_IN = "lokalny_we"  # tokens of the local model (free, for information only)
     LOCAL_OUT = "lokalny_wy"
+    OPENAI_IN = "openai_we"  # OpenAI tokens (the bill is on platform.openai.com)
+    OPENAI_OUT = "openai_wy"
+    OPENAI_IN = "openai_we"                  # OpenAI tokens (the bill is on platform.openai.com)
+    OPENAI_OUT = "openai_wy"
 
 
 class Model:

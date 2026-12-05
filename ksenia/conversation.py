@@ -83,12 +83,27 @@ def uses_local_model():
     return settings.SETTINGS.get("dostawca_ai") == AiProvider.LM_STUDIO
 
 
+def uses_openai():
+    return settings.SETTINGS.get("dostawca_ai") == AiProvider.OPENAI
+
+
+def chat_configured():
+    """Whether the chosen AI can answer (Claude/OpenAI need a key, LM Studio does not)."""
+    if uses_local_model():
+        return True
+    if uses_openai():
+        return bool(settings.SETTINGS.get("openai_klucz"))
+    return bool(settings.SETTINGS.get("anthropic_klucz"))
+
+
 def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=None):
     """The main chat logic. Returns a dictionary to send to the tablet."""
     now = now or time.time()
-    local = uses_local_model()
+    local, openai = uses_local_model(), uses_openai()
     key = settings.SETTINGS.get("anthropic_klucz") or ""
-    if not key and not local:
+    if openai and not settings.SETTINGS.get("openai_klucz"):
+        raise claude.ChatError("Brak klucza OpenAI. Rodzic musi go wpisać w ustawieniach.")
+    if not key and not local and not openai:
         raise claude.ChatError("Brak klucza Anthropic. Rodzic musi go wpisać w ustawieniach.")
     mode = mode if mode in claude.MODE_NAMES else Mode.CHAT
     text = (text or "").strip()[: claude.MAX_CHILD_TEXT]
@@ -156,6 +171,13 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
         )
         used = claude_result[4] if len(claude_result) > 4 else configured
         model = local_model.LOCAL_MODEL_PREFIX + (used or local_model.UNKNOWN_MODEL)
+    elif openai:
+        configured = settings.setting("openai_model")
+        claude_result = local_model.ask_openai(
+            claude.system_prompt(), messages, configured, settings.SETTINGS.get("openai_klucz")
+        )
+        used = claude_result[4] if len(claude_result) > 4 else configured
+        model = local_model.OPENAI_MODEL_PREFIX + (used or local_model.UNKNOWN_MODEL)
     else:
         claude_result = claude.ask_claude(claude.system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
@@ -189,6 +211,9 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     if local:
         database.add_usage(Usage.LOCAL_IN, tokens_in, now)
         database.add_usage(Usage.LOCAL_OUT, tokens_out, now)
+    elif openai:
+        database.add_usage(Usage.OPENAI_IN, tokens_in, now)
+        database.add_usage(Usage.OPENAI_OUT, tokens_out, now)
     else:
         database.add_usage(Usage.CLAUDE_IN, tokens_in, now)
         database.add_usage(Usage.CLAUDE_OUT, tokens_out, now)
@@ -270,7 +295,7 @@ def tablet_status():
     s.update(
         {
             "version": VERSION,
-            "chat": bool(settings.SETTINGS.get("anthropic_klucz")) or uses_local_model(),
+            "chat": chat_configured(),
             "cloud_voices": bool(
                 settings.SETTINGS["azure_klucz"] or settings.SETTINGS["elevenlabs_klucz"]
             ),
