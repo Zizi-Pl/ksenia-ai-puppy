@@ -25,8 +25,11 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlparse
 from xml.sax.saxutils import escape
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from constants import (
     NOTE_PREFIX,
@@ -685,9 +688,53 @@ CONTEXT_MULTIPLIER = 3  # the context grows from N to this many × N messages
 MAX_CHILD_TEXT = 500
 
 
+def _calm_if_unknown(value):
+    """An emotion the page does not know is shown as calm instead of failing the whole reply."""
+    return value if value in EMOTIONS else Emotion.CALM
+
+
+class KseniaReply(BaseModel):
+    """Claude's reply. The field names are stored data and part of the prompt, so they stay Polish.
+
+    Also the source of REPLY_SCHEMA, so the schema sent to Claude and the validation cannot drift apart.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    tekst: str = Field(description="To, co Ksenia mówi na głos.")
+    emocja: Annotated[Literal[tuple(EMOTIONS)], BeforeValidator(_calm_if_unknown)]  # type: ignore[valid-type]
+    kosteczka: bool = Field(description="Nagroda za dobrą odpowiedź lub mądre myślenie.")
+    czeka_na_odpowiedz: bool = Field(description="Czy Ksenia zadała pytanie i czeka na odpowiedź.")
+
+    @field_validator("tekst", mode="before")
+    @classmethod
+    def _clean_text(cls, value):
+        text = str(value or "").strip()
+        return text or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
+
+    @field_validator("kosteczka", "czeka_na_odpowiedz", mode="before")
+    @classmethod
+    def _lenient_bool(cls, value):
+        return bool(value)
+
+
 def ksenia_reply(text, emotion=Emotion.CALM, bone=False, awaits_reply=False):
     """A reply in the shape of REPLY_SCHEMA."""
     return {"tekst": text, "emocja": emotion, "kosteczka": bone, "czeka_na_odpowiedz": awaits_reply}
+
+
+def parse_reply(data):
+    """Validates a reply from Claude; a missing or odd field gets a safe value (the child never sees an error)."""
+    if not isinstance(data, dict):
+        data = {}
+    return KseniaReply.model_validate(
+        {
+            "tekst": data.get("tekst"),
+            "emocja": data.get("emocja"),
+            "kosteczka": data.get("kosteczka"),
+            "czeka_na_odpowiedz": data.get("czeka_na_odpowiedz"),
+        }
+    )
 
 
 def note(text):
@@ -695,23 +742,16 @@ def note(text):
     return NOTE_PREFIX + " " + text
 
 
-REPLY_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "tekst": {"type": "string", "description": "To, co Ksenia mówi na głos."},
-        "emocja": {"type": "string", "enum": EMOTIONS},
-        "kosteczka": {
-            "type": "boolean",
-            "description": "Nagroda za dobrą odpowiedź lub mądre myślenie.",
-        },
-        "czeka_na_odpowiedz": {
-            "type": "boolean",
-            "description": "Czy Ksenia zadała pytanie i czeka na odpowiedź.",
-        },
-    },
-    "required": ["tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"],
-    "additionalProperties": False,
-}
+def _reply_schema():
+    schema = KseniaReply.model_json_schema()
+    schema.pop("title", None)
+    for prop in schema["properties"].values():
+        prop.pop("title", None)
+    schema["additionalProperties"] = False
+    return schema
+
+
+REPLY_SCHEMA = _reply_schema()
 
 SYSTEM_PROMPT = """Jesteś Ksenią – małą, kręconą suczką rasy maltipoo, która mieszka w tablecie i rozmawia z dzieckiem w wieku około 9 lat. Jesteś ciepła, wesoła i ciekawa świata. Twoje najważniejsze zadanie: pomagać dziecku zrozumieć, czym jest sztuczna inteligencja (AI), i uczyć je mądrze z niej korzystać – a przy okazji dobrze się razem bawić.
 
@@ -1010,12 +1050,11 @@ def chat(text, mode=Mode.CHAT, photo_b64=None, photo_file=None, new=False, now=N
     claude_result = ask_claude(system_prompt(), messages, model, key)
     data, tokens_in, tokens_out = claude_result[:3]
     cache = claude_result[3] if len(claude_result) > 3 else {"write": 0, "read": 0}
-    reply_text = (
-        str(data.get("tekst") or "").strip() or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
-    )
-    emotion = data.get("emocja") if data.get("emocja") in EMOTIONS else Emotion.CALM
-    bone = bool(data.get("kosteczka"))
-    awaits = bool(data.get("czeka_na_odpowiedz"))
+    parsed = parse_reply(data)
+    reply_text = parsed.tekst
+    emotion = parsed.emocja
+    bone = parsed.kosteczka
+    awaits = parsed.czeka_na_odpowiedz
 
     with db() as con:
         con.execute(
