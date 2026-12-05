@@ -124,9 +124,9 @@ class TestSavingSettings(unittest.TestCase):
         self.assertEqual((saved["glos_wysokosc"], saved["glos_szybkosc"]), (0.5, 1.23))
         self.assertEqual((saved["azure_klucz"], saved["elevenlabs_klucz"]), ("abc", "xyz"))
         self.assertNotIn("nieznane", saved)
-        with open(paths.SETTINGS_FILE, encoding="utf-8") as f:
+        with open(paths.current().settings_file, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["azure_klucz"], "abc")
-        self.assertFalse(os.path.exists(paths.SETTINGS_FILE + ".tmp"))
+        self.assertFalse(os.path.exists(paths.current().settings_file + ".tmp"))
 
     def test_voice_list_and_mask(self):
         self.save({"azure_glosy": ["x ", "", 5 * "y"], "azure_klucz": settings.MASK})
@@ -284,7 +284,9 @@ class TestVoiceServices(unittest.TestCase):
             self.assertEqual(voice.synthesize(text, "eleven:v", 1.0, 1.0), (b"x", True))
         self.assertEqual(calls, [(text, "v", 1.0, 1.0)])
         self.assertEqual(database.monthly_usage()["tts_eleven"], len(text))
-        self.assertEqual([f for f in os.listdir(paths.CACHE_DIR) if f.endswith(".tmp")], [])
+        self.assertEqual(
+            [f for f in os.listdir(paths.current().cache_dir) if f.endswith(".tmp")], []
+        )
 
 
 class TestAppTexts(unittest.TestCase):

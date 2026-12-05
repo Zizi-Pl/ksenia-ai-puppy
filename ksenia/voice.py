@@ -195,7 +195,7 @@ def synthesize(text, voice, pitch, rate):
     key = hashlib.sha256(
         json.dumps([text, voice, round(pitch, 2), round(rate, 2)]).encode("utf-8")
     ).hexdigest()
-    path = os.path.join(paths.required(paths.CACHE_DIR), key + ".mp3")
+    path = os.path.join(paths.current().cache_dir, key + ".mp3")
     if os.path.exists(path):
         with open(path, "rb") as f:
             return f.read(), True

@@ -63,7 +63,7 @@ def start_https(https_port, directory=None):
     except ImportError:
         print("  Brak biblioteki cryptography – HTTPS wyłączone.")
         return None
-    info = certificates.prepare(directory or paths.CERT_DIR)
+    info = certificates.prepare(directory or paths.current().cert_dir)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(info["cert"], info["key"])
@@ -91,24 +91,22 @@ def start_https(https_port, directory=None):
 
 def log_to_file():
     """Without a console window messages go to dane/ksenia.log (old log > 1 MB → ksenia.log.1)."""
-    previous_log = paths.required(paths.LOG_FILE) + ".1"
+    previous_log = paths.current().log_file + ".1"
     try:
         if (
-            os.path.exists(paths.required(paths.LOG_FILE))
-            and os.path.getsize(paths.required(paths.LOG_FILE)) > MAX_LOG_B
+            os.path.exists(paths.current().log_file)
+            and os.path.getsize(paths.current().log_file) > MAX_LOG_B
         ):
-            os.replace(paths.required(paths.LOG_FILE), previous_log)
-        if os.path.exists(paths.required(paths.LOG_FILE)):
-            with open(paths.required(paths.LOG_FILE), "rb") as old:
+            os.replace(paths.current().log_file, previous_log)
+        if os.path.exists(paths.current().log_file):
+            with open(paths.current().log_file, "rb") as old:
                 if (
                     old.read(len(codecs.BOM_UTF8)) != codecs.BOM_UTF8
                 ):  # old log without the marker – set it aside
                     old.close()
-                    os.replace(paths.required(paths.LOG_FILE), previous_log)
+                    os.replace(paths.current().log_file, previous_log)
         # utf-8-sig: a BOM at the start of the file so that Notepad shows Polish characters
-        f = open(
-            paths.required(paths.LOG_FILE), "a", encoding="utf-8-sig", buffering=1, errors="replace"
-        )
+        f = open(paths.current().log_file, "a", encoding="utf-8-sig", buffering=1, errors="replace")
         sys.stdout = sys.stderr = f
         print("\n--- %s ---" % format_time(Format.DATE_TIME))
     except OSError:
@@ -121,7 +119,7 @@ def start_servers():
     https_port = int(settings.setting("port_https"))
     srv = HttpServer((ALL_INTERFACES, port), handler.Handler)
     srv_https = None
-    if not settings.SETTINGS.get("https", True):
+    if not settings.current().https_enabled:
         network.HTTPS_ERROR["text"] = (
             'wyłączone w ustawieniach: "https": false w dane\\ustawienia.json'
         )
@@ -164,7 +162,7 @@ def start_servers():
     else:
         print("  Na tablecie otwórz:   http://%s:%d" % (ip, port))
         print("  Ustawienia rodzica:   http://%s:%d/ustawienia" % (ip, port))
-    print("  Dane:                 %s" % paths.DATA_DIR)
+    print("  Dane:                 %s" % paths.current().data_dir)
     print("=" * 64)
     banner = providers.provider_for().banner()
     if banner:
@@ -188,7 +186,7 @@ def message_box(text, title="Ksenia"):
 
 def main():
     """By default: tray icon, no console window. With --konsola: a window with messages."""
-    if paths.DATA_DIR is None:
+    if not paths.is_initialized():
         settings.init()
     console = (
         "--konsola" in sys.argv or sys.stdout is not None and not getattr(sys, "frozen", False)

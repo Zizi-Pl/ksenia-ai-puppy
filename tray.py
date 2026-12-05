@@ -190,12 +190,12 @@ def open_connect(*_):
 
 
 def open_folder(*_):
-    os.startfile(paths.required(paths.DATA_DIR))
+    os.startfile(paths.current().data_dir)
 
 
 def open_log(*_):
-    if os.path.exists(paths.required(paths.LOG_FILE)):
-        os.startfile(paths.required(paths.LOG_FILE))
+    if os.path.exists(paths.current().log_file):
+        os.startfile(paths.current().log_file)
 
 
 class Tray:
