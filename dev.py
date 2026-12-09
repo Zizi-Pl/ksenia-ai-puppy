@@ -12,6 +12,7 @@ Tasks:
   lint-js                only the JavaScript linter (used by the pre-commit hook)
   fix                    Ruff auto-fix and format, Biome safe fixes
   hooks                  install the git hooks (pre-commit, pre-push)
+  art-check <folder>     check the dog's layer images (see tools/art_intake.py)
   build [--quiet]        tests + PyInstaller -> Ksenia/Ksenia.exe (see build.py)
 """
 
@@ -61,6 +62,7 @@ TASKS = {
         ["-m", "pre_commit", "install", "--hook-type", "pre-commit", "--hook-type", "pre-push"]
     ],
     "build": [["build.py"]],
+    "art-check": [["-m", "tools.art_intake"]],
 }
 
 

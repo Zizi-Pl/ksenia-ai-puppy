@@ -22,6 +22,7 @@ ANNOTATIONS = [
     ("www", "child screen (ksenia.*), parent panel (ustawienia.*), certificate page, PWA"),
     ("tests", "unittest suite with stubbed Claude/TTS; demo.py is the fake-Claude server"),
     ("scripts", "repository tooling"),
+    ("tools", "dev tools for the dog's art pipeline (not shipped in Ksenia.exe)"),
 ]
 
 

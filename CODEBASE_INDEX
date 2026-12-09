@@ -6,9 +6,11 @@ ksenia — backend package on the stdlib ThreadingHTTPServer
 www — child screen (ksenia.*), parent panel (ustawienia.*), certificate page, PWA
   instaluj-certyfikat.html ksenia.css ksenia.html ksenia.js sw.js ustawienia.css ustawienia.html ustawienia.js
 tests — unittest suite with stubbed Claude/TTS; demo.py is the fake-Claude server
-  demo isolation test_behavior test_bones test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
+  demo isolation test_art_intake test_behavior test_bones test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
 scripts — repository tooling
   generate-codebase-index
+tools — dev tools for the dog's art pipeline (not shipped in Ksenia.exe)
+  __init__ art_intake
 
 =SYMBOLS=
 build.py: run install_git_hooks main
@@ -34,6 +36,7 @@ ksenia/request.py: Request
 ksenia/settings.py: Settings
 ksenia/settings_form.py: SettingsError merge_settings save
 ksenia/voice.py: VoiceError VoiceListCache TtsProvider AzureTts ElevenTts build_providers azure_stt wav_duration list_voices speak transcribe is_wav clear_cache synthesize
+tools/art_intake.py: Issue parse_color check_layer remove_flat_background layer_files find_delivered install_layer check_folder main
 tray.py: draw_icon autostart_enabled set_autostart tablet_text status_text messages_text tooltip open_ksenia open_panel open_connect open_folder open_log Tray run
 utils.py: outbound_address atomic_write format_time clamp
 
