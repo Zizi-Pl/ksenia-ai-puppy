@@ -27,20 +27,24 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 .hint { font-size:12px; font-weight:700; color:#b07a35; background:#fdf0d8; padding:3px 10px; border-radius:99px; margin-top:-4px; }
 
 #dog { transform-origin:150px 318px; animation: breathe 3.2s ease-in-out infinite; }
-@keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.012,0.992)} }
+@keyframes breathe { 0%,100%{transform:scale(1)} 45%{transform:scale(1.014,0.99)} 60%{transform:scale(1.01,0.994)} }
 
 #head { transform-origin:150px 170px; animation: tilt 6s ease-in-out infinite; }
-@keyframes tilt { 0%,60%,100%{transform:rotate(0)} 70%,85%{transform:rotate(-9deg)} }
+/* overshoot on the way in and out, so the head settles like a real one */
+@keyframes tilt { 0%,60%,100%{transform:rotate(0)} 66%{transform:rotate(-11deg)} 72%,85%{transform:rotate(-9deg)}
+                  92%{transform:rotate(1.5deg)} }
 #head.talk { animation: bob .45s ease-in-out infinite; }
-@keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 50%{transform:rotate(2deg) translateY(-3px)} }
+@keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 40%{transform:rotate(2.4deg) translateY(-3.5px)}
+                 60%{transform:rotate(1.6deg) translateY(-2.5px)} }
 
 #tail { transform-origin:212px 258px; animation: wag .5s ease-in-out infinite; }
-@keyframes wag { 0%,100%{transform:rotate(-14deg)} 50%{transform:rotate(16deg)} }
+@keyframes wag { 0%,100%{transform:rotate(-14deg)} 42%{transform:rotate(19deg)} 55%{transform:rotate(15deg)} }
 #tail.fast { animation-duration:.22s; }
 
 #earL { transform-origin:100px 96px; } #earR { transform-origin:200px 96px; }
-.flop #earL { animation: earL .45s ease-in-out infinite; }
-.flop #earR { animation: earR .45s ease-in-out infinite; }
+/* ears follow the head a moment later (follow-through) */
+.flop #earL { animation: earL .45s ease-in-out .07s infinite; }
+.flop #earR { animation: earR .45s ease-in-out .07s infinite; }
 @keyframes earL { 0%,100%{transform:rotate(0)} 50%{transform:rotate(6deg)} }
 @keyframes earR { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-6deg)} }
 
@@ -98,7 +102,11 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 .awaybox .back-at { font-weight:900; color:#9a6418; background:#fdf0d8; border-radius:99px; padding:4px 12px; font-size:15px; }
 #jumper { transform-box:view-box; transform-origin:150px 318px; }
 #jumper.joy { animation: jump .42s ease-in-out 3; }
-@keyframes jump { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-16px) scale(1.02,.98)} }
+/* squash before the jump, stretch in the air, squash on landing */
+@keyframes jump { 0%,100%{transform:none} 15%{transform:scale(1.05,.93)} 45%{transform:translateY(-18px) scale(.97,1.04)}
+                  75%{transform:translateY(-3px)} 88%{transform:scale(1.04,.96)} }
+#jumper.joy #earL { animation: earL .21s ease-in-out .05s 6; }
+#jumper.joy #earR { animation: earR .21s ease-in-out .05s 6; }
 #earL, #earR { transition: transform .35s ease; }
 svg.think #head { animation: think 2.4s ease-in-out infinite; }
 @keyframes think { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(-11deg) translateY(-2px)} }
@@ -249,7 +257,9 @@ input[type=text] { font-size:18px; padding:15px 16px; }
 @keyframes trickSpin { 0%,100%{transform:scaleX(1)} 25%{transform:translateY(-6px) scaleX(.06)}
                        50%{transform:translateY(-8px) scaleX(-1)} 75%{transform:translateY(-6px) scaleX(.06)} }
 .beg #jumper { animation: trickBeg 2.5s ease-in-out; }
-@keyframes trickBeg { 0%,100%{transform:none} 20%,80%{transform:translateY(-10px) scaleY(1.02)} }
+/* standing up is faked: the body stretches taller after a small crouch */
+@keyframes trickBeg { 0%,100%{transform:none} 10%{transform:scale(1.04,.95)} 22%{transform:translateY(-13px) scale(.97,1.07)}
+                      30%,75%{transform:translateY(-11px) scale(.98,1.05)} 88%{transform:scale(1.03,.97)} }
 .beg #pawL, .beg #pawR { animation: trickPawsUp 2.5s ease-in-out; }
 @keyframes trickPawsUp { 0%,100%{transform:none} 20%,80%{transform:translateY(-14px) scaleY(.5)}
                          50%{transform:translateY(-18px) scaleY(.46)} }
