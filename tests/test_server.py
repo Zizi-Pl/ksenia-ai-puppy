@@ -179,6 +179,17 @@ class TestServer(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("image/webp", headers["Content-Type"])
 
+    def test_child_page_loads_the_rig_script(self):
+        html = self.get("/")[1].decode("utf-8")
+        self.assertIn('src="/dog-rig.js"', html)
+        for path, kind in (("/dog-rig.js", "javascript"), ("/dog-rig.json", "application/json")):
+            code, body, headers = self.get(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(kind, headers["Content-Type"])
+        code, _, headers = self.get("/dog-head.webp")
+        self.assertEqual(code, 200)
+        self.assertIn("image/webp", headers["Content-Type"])
+
     def test_service_worker_caches_the_page_files(self):
         _, body, _ = self.get("/sw.js")
         shell = body.decode("utf-8")

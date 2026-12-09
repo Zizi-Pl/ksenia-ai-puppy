@@ -28,11 +28,10 @@ class TestDogRig(unittest.TestCase):
         for name in FILES:
             self.assertTrue(os.path.isfile(os.path.join(WWW, name)), name)
 
-    @unittest.skip("the page does not load the rig yet; the renderer step adds the files to SHELL")
     def test_every_layer_file_is_cached_by_the_service_worker(self):
-        shell = re.search(r"SHELL\s*=\s*\[(.*?)\]", read("sw.js"), re.S)
-        self.assertIsNotNone(shell)
-        cached = set(re.findall(r"'([^']+)'", shell.group(1)))
+        sw = read("sw.js")
+        self.assertIn("...DOG", re.search(r"SHELL\s*=\s*\[(.*?)\]", sw, re.S).group(1))
+        cached = set(re.findall(r"'([^']+)'", re.search(r"DOG\s*=\s*\[(.*?)\]", sw, re.S).group(1)))
         for name in [*FILES, "dog-rig.json", "dog-rig.js"]:
             self.assertIn("/" + name, cached)
 
@@ -73,6 +72,38 @@ class TestDogRig(unittest.TestCase):
         for name, (layer, px) in FILES.items():
             spec = {"width": px[0], "height": px[1]}
             self.assertEqual(art_intake.check_layer(layer, os.path.join(WWW, name), spec), [], name)
+
+    def test_pivots_match_the_css_transform_origins(self):
+        css = read("ksenia.css")
+        for name, layer in RIG["layers"].items():
+            group = layer["parent"]
+            if (
+                group != name
+            ):  # face parts sit on the head; only a group's own layer shares its pivot
+                continue
+            found = re.search(r"#%s \{[^}]*transform-origin:\s*(\d+)px (\d+)px" % group, css)
+            if found:
+                self.assertEqual([int(found.group(1)), int(found.group(2))], layer["pivot"], name)
+
+    def test_every_layer_has_an_image_slot_in_the_page(self):
+        slots = re.findall(r'data-layer="([^"]+)"', read("ksenia.html"))
+        self.assertEqual(sorted(slots), sorted(RIG["layers"]))
+
+    def test_ksenia_js_no_longer_generates_curls(self):
+        js = read("ksenia.js")
+        self.assertNotIn("curl(", js)
+        self.assertNotIn("fur(", js)
+
+    def test_collar_ids_map_to_rig_variants(self):
+        from ksenia import bones
+
+        js = read("ksenia.js")
+        collars = dict(
+            re.findall(r"(\w+): '(\w+)'", re.search(r"const COLLARS = \{(.*?)\}", js).group(1))
+        )
+        for item in bones.WARDROBE:
+            if item.slot == "obroza":
+                self.assertIn(collars[item.id], RIG["variants"]["collar"], item.id)
 
     def test_layer_pixel_size_keeps_the_layer_shape(self):
         for name, layer in RIG["layers"].items():

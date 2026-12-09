@@ -53,6 +53,9 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 
 
 .blush { transition:opacity .3s; }
+/* the layered dog shows once all its pictures are loaded (dog-rig.js), never half drawn */
+#dogSvg:not(.rig-ready) #walker { visibility:hidden; }
+#pupils image, #lids image, #tongue { transition:opacity .12s; }
 
 /* --- Ksenia's emotions --- */
 /* --- walk: Ksenia walks off into the distance and comes back --- */
