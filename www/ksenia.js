@@ -78,8 +78,8 @@ fur('tailCurls', 228, 232, 14, 27, { rot: 35, edge: 50, inner: 50, len: 12, fall
 fur('bodyCurls', 150, 242, 58, 60, { edge: 90, inner: 170, len: 11, base: .45 });
 fur('bodyCurls', 150, 282, 68, 32, { edge: 70, inner: 90, len: 10, fall: .8, base: .4 });
 fur('chestCurls', 150, 212, 28, 26, { edge: 0, inner: 60, len: 9, base: .8 });
-fur('pawCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
-fur('pawCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
+fur('pawLCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
+fur('pawRCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
 fur('neckFur', 150, 178, 46, 14, { edge: 36, inner: 50, len: 8, fall: .6, base: .55 });
 fur('earLCurls', 84, 128, 23, 38, { rot: 12, edge: 64, inner: 100, len: 11, fall: 1, base: .3 });
 fur('earRCurls', 216, 128, 23, 38, { rot: -12, edge: 64, inner: 100, len: 11, fall: 1, base: .35 });
@@ -930,6 +930,16 @@ function renderShop(d) {
                                  : shopCall('/api/shop/buy', { item: item.id }, BOUGHT_PHRASES[Math.floor(Math.random() * BOUGHT_PHRASES.length)]);
     wardrobe.appendChild(b);
   });
+  const tricks = document.getElementById('tricks');
+  tricks.innerHTML = '';
+  (d.tricks || []).forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t.emoji + ' ' + t.name;
+    b.disabled = left < t.price || trickBusy;
+    b.onclick = () => doTrick(t.id);
+    tricks.appendChild(b);
+  });
   const rewards = document.getElementById('rewards');
   rewards.innerHTML = '';
   if (!d.rewards.length) rewards.innerHTML = '<div class="empty">Tu pojawią się nagrody, które dopisze rodzic.</div>';
@@ -953,6 +963,29 @@ async function shopCall(path, body, phrase) {
     renderShop(await api(path, body));
     if (phrase) { closeModals(); showEmotion('duma'); speak(phrase); }   // let the child see Ksenia
   } catch (e) { shopErr.textContent = e.message; }
+}
+
+// tricks: the child gives a bone, Ksenia does the trick (the animation classes are in ksenia.css)
+const TRICKS = {
+  obrocik: { cls: 'spin', ms: 1600, say: ['Hau! Obrocik za kosteczkę!', 'Kręcę się jak bączek! Hau hau!'] },
+  prosi: { cls: 'beg', ms: 2600, say: ['Ładnie proszę na tylnych łapkach! Mniam, kosteczka!', 'Patrz, jak pięknie proszę! Hau!'] },
+  lapa: { cls: 'paw', ms: 2200, say: ['Proszę, oto moja łapa! Dziękuję za kosteczkę!', 'Przybij piątkę łapką! Hau!'] },
+  taniec: { cls: 'dance', ms: 2600, say: ['Jo jo, Ksenia w rytmie hip-hopu! Hau!', 'Łapki w górę, tańczymy! Hau hau!'] },
+};
+let trickBusy = false;
+async function doTrick(id) {
+  const t = TRICKS[id];
+  if (!t || trickBusy) return;
+  shopErr.textContent = '';
+  try {
+    renderShop(await api('/api/shop/trick', { trick: id }));
+  } catch (e) { shopErr.textContent = e.message; return; }
+  closeModals();
+  trickBusy = true;
+  setMood('');
+  svgEl.classList.add('trick', t.cls);
+  speak(t.say[Math.floor(Math.random() * t.say.length)]);
+  setTimeout(() => { svgEl.classList.remove('trick', t.cls); trickBusy = false; }, t.ms);
 }
 
 async function openShop() {

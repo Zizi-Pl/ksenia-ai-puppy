@@ -247,6 +247,11 @@ def shop_wear(req, data):
     _shop_call(req, bones.wear, data.get("item"), data.get("on"))
 
 
+@post("/api/shop/trick", access=Access.OPEN)
+def shop_trick(req, data):
+    _shop_call(req, bones.trick, data.get("trick"))
+
+
 @post("/api/shop/order", access=Access.OPEN)
 def shop_order(req, data):
     _shop_call(req, bones.order, data.get("reward"))

@@ -151,6 +151,18 @@ class TestSpending(unittest.TestCase):
         bones.settle_order(self.ctx, order["id"], handed_over=True)
         self.assertEqual(bones.balance(self.ctx).balance, 2)
 
+    def test_trick_costs_one_bone_each_time(self):
+        give(self.ctx, 2)
+        self.assertEqual(bones.trick(self.ctx, "obrocik")["bones_balance"], 1)
+        shop = bones.trick(self.ctx, "obrocik")
+        self.assertEqual((shop["bones_balance"], shop["trick"]), (0, "obrocik"))
+        with self.assertRaisesRegex(bones.ShopError, "Brakuje jeszcze 1 kosteczka"):
+            bones.trick(self.ctx, "taniec")
+        with self.assertRaises(bones.ShopError):
+            bones.trick(self.ctx, "salto")
+        tricks = [p for p in bones.parent_report(self.ctx)["purchases"] if p["kind"] == Shop.TRICK]
+        self.assertEqual([p["status"] for p in tricks], [Shop.PERFORMED] * 2)
+
     def test_reward_validation_and_removal(self):
         for name, price in (("", 5), ("x" * 61, 5), ("Bajka", 0), ("Bajka", "dużo")):
             with self.assertRaises(bones.ShopError):

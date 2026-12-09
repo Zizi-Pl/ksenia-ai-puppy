@@ -53,6 +53,23 @@ WARDROBE = (
 WARDROBE_BY_ID = {item.id: item for item in WARDROBE}
 
 
+@dataclass(frozen=True)
+class Trick:
+    id: str  # stored in the zakupy table; www/ksenia.js has the animation and the words for each
+    name: str
+    emoji: str
+    price: int  # paid for every show, like a treat for a real dog
+
+
+TRICKS = (
+    Trick("obrocik", "Obrocik", "🌀", 1),
+    Trick("prosi", "Ładnie proś", "🙏", 1),
+    Trick("lapa", "Podaj łapę", "🐾", 1),
+    Trick("taniec", "Taniec hip-hop", "🎤", 1),
+)
+TRICKS_BY_ID = {trick.id: trick for trick in TRICKS}
+
+
 @dataclass
 class Award:
     """The result of one reply: whether a bone was given and the counters after it."""
@@ -172,6 +189,7 @@ def shop(ctx: AppContext, now=None):
             {"id": r.id, "name": r.name, "price": r.price, "pending": str(r.id) in pending}
             for r in rewards
         ],
+        "tricks": [asdict(t) for t in TRICKS],
     }
 
 
@@ -226,6 +244,17 @@ def _int_id(value, missing_message):
         return int(value)
     except (TypeError, ValueError):
         raise ShopError(missing_message, 404)
+
+
+def trick(ctx: AppContext, trick_id) -> dict:
+    """Pays for one show of a trick. The tablet plays it after the server says yes."""
+    chosen = TRICKS_BY_ID.get(str(trick_id or ""))
+    if not chosen:
+        raise ShopError("Ksenia nie zna takiej sztuczki.", 404)
+    _check_open(ctx)
+    with ctx.database.write_transaction() as tx:
+        _pay(tx, chosen.price, Shop.TRICK, chosen.id, chosen.name, Shop.PERFORMED)
+    return {**shop(ctx), "trick": chosen.id}
 
 
 def order(ctx: AppContext, reward_id) -> dict:

@@ -234,3 +234,26 @@ input[type=text] { font-size:18px; padding:15px 16px; }
                  background:#f59e0b; color:#fff; white-space:nowrap; }
 .reward button:disabled { background:#e5e7eb; color:#6b7280; }
 .rewards .empty { font-size:14px; color:#a07440; }
+.tricks { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+.tricks button { font:inherit; font-weight:900; font-size:15px; border:none; border-radius:14px; padding:12px 8px;
+                 background:#f1ecff; color:#4b2f8f; }
+.tricks button:disabled { opacity:.45; }
+/* tricks bought with a bone: the whole dog moves in #jumper, the front paws in #pawL / #pawR */
+#pawL { transform-box:view-box; transform-origin:124px 236px; }
+#pawR { transform-box:view-box; transform-origin:176px 236px; }
+.trick #dog { animation:none; }
+.spin #jumper { animation: trickSpin 1.5s ease-in-out; }
+@keyframes trickSpin { 0%,100%{transform:scaleX(1)} 25%{transform:translateY(-6px) scaleX(.06)}
+                       50%{transform:translateY(-8px) scaleX(-1)} 75%{transform:translateY(-6px) scaleX(.06)} }
+.beg #jumper { animation: trickBeg 2.5s ease-in-out; }
+@keyframes trickBeg { 0%,100%{transform:none} 20%,80%{transform:translateY(-10px) scaleY(1.02)} }
+.beg #pawL, .beg #pawR { animation: trickPawsUp 2.5s ease-in-out; }
+@keyframes trickPawsUp { 0%,100%{transform:none} 20%,80%{transform:translateY(-14px) scaleY(.5)}
+                         50%{transform:translateY(-18px) scaleY(.46)} }
+.paw #pawR { animation: trickGivePaw 2.1s ease-in-out; }
+@keyframes trickGivePaw { 0%,100%{transform:none} 20%{transform:rotate(-62deg) scaleY(.8)}
+                          40%{transform:rotate(-78deg) scaleY(.8)} 60%{transform:rotate(-62deg) scaleY(.8)} 80%{transform:rotate(-74deg) scaleY(.8)} }
+.dance #jumper { animation: trickDance .5s ease-in-out 5; }
+@keyframes trickDance { 0%,100%{transform:translateY(0) rotate(0)} 25%{transform:translateY(-8px) rotate(-6deg)}
+                        75%{transform:translateY(-8px) rotate(6deg)} }
+.dance #pawL { animation: trickPawsUp .5s ease-in-out 5; }

@@ -87,14 +87,23 @@
     <ellipse cx="150" cy="212" rx="30" ry="28" fill="#fbf0dc" opacity=".6" filter="url(#fluff)"/>
     <g id="chestCurls"></g>
 
-    <!-- front paws -->
-    <ellipse cx="124" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
-    <ellipse cx="176" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
-    <g id="pawCurls"></g>
-    <path d="M110 236 Q104 276 111 309 M138 236 Q144 276 137 309 M162 236 Q156 276 163 309 M190 236 Q196 276 189 309"
-          stroke="#c39a62" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".65"/>
-    <path d="M110 309 Q124 318 138 309 M162 309 Q176 318 190 309" stroke="#c39a62" stroke-width="2.2" fill="none" opacity=".6"/>
-    <path d="M119 306 v7 M129 306 v7 M171 306 v7 M181 306 v7" stroke="#a87c45" stroke-width="2" stroke-linecap="round"/>
+    <!-- front paws (separate groups, so tricks can lift them) -->
+    <g id="pawL">
+      <ellipse cx="124" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
+      <g id="pawLCurls"></g>
+      <path d="M110 236 Q104 276 111 309 M138 236 Q144 276 137 309"
+            stroke="#c39a62" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".65"/>
+      <path d="M110 309 Q124 318 138 309" stroke="#c39a62" stroke-width="2.2" fill="none" opacity=".6"/>
+      <path d="M119 306 v7 M129 306 v7" stroke="#a87c45" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="pawR">
+      <ellipse cx="176" cy="268" rx="16" ry="45" fill="url(#furG)" filter="url(#fluff)"/>
+      <g id="pawRCurls"></g>
+      <path d="M162 236 Q156 276 163 309 M190 236 Q196 276 189 309"
+            stroke="#c39a62" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".65"/>
+      <path d="M162 309 Q176 318 190 309" stroke="#c39a62" stroke-width="2.2" fill="none" opacity=".6"/>
+      <path d="M171 306 v7 M181 306 v7" stroke="#a87c45" stroke-width="2" stroke-linecap="round"/>
+    </g>
 
     <!-- neck and collar -->
     <ellipse cx="150" cy="178" rx="48" ry="16" fill="url(#furG)" filter="url(#fluff)"/>
@@ -287,6 +296,8 @@
     <div id="shopErr" class="merr"></div>
     <div class="label">👗 Szafa Kseni</div>
     <div id="wardrobe" class="wardrobe"></div>
+    <div class="label">🐕 Sztuczki – każda za 1 kosteczkę</div>
+    <div id="tricks" class="tricks"></div>
     <div class="label">🎁 Nagrody od rodzica</div>
     <div id="rewards" class="rewards"></div>
     <div class="mbtns"><button class="speak mclose">Gotowe</button></div>

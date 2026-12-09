@@ -285,7 +285,7 @@ $('clear').onclick = async () => {
 };
 
 // ---------- bones: rewards and orders ----------
-const PURCHASE_STATUS = { kupione: '👗 w szafie', czeka: '⏳ czeka', wydana: '✅ wydana', anulowana: '↩️ anulowana (zwrot)' };
+const PURCHASE_STATUS = { pokazana: '🐕 sztuczka', kupione: '👗 w szafie', czeka: '⏳ czeka', wydana: '✅ wydana', anulowana: '↩️ anulowana (zwrot)' };
 function bonesActionButton(label, cls, onclick) {
   const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = onclick;
   return b;

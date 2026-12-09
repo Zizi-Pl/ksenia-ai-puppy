@@ -71,7 +71,9 @@ class Shop:
 
     WARDROBE = "szafa"  # an item for Ksenia to wear
     REWARD = "nagroda"  # a reward set by the parent, handed over in real life
+    TRICK = "sztuczka"  # one show of a trick, paid each time
     BOUGHT = "kupione"  # wardrobe item: owned
+    PERFORMED = "pokazana"  # trick: shown
     PENDING = "czeka"  # reward ordered, waiting for the parent
     HANDED_OVER = "wydana"  # the parent gave the reward
     CANCELLED = "anulowana"  # the parent cancelled the order; the bones went back
