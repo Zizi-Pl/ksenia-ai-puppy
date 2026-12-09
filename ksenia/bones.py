@@ -130,6 +130,15 @@ def balance(ctx: AppContext, now=None) -> Balance:
         )
 
 
+def bones_word(n: int) -> str:
+    """The Polish form after a number: 1 kosteczka, 2–4 kosteczki (not 12–14), otherwise kosteczek."""
+    if n == 1:
+        return "kosteczka"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "kosteczki"
+    return "kosteczek"
+
+
 def _check_open(ctx: AppContext):
     """The wardrobe and the rewards are part of playing: closed during breaks and outside hours."""
     availability = limits.check_availability(ctx)
@@ -140,7 +149,8 @@ def _check_open(ctx: AppContext):
 def _pay(tx, price, kind, item, name, status) -> int:
     left = _balance(tx)
     if left < price:
-        raise ShopError("Brakuje jeszcze %d kosteczek." % (price - left))
+        missing = price - left
+        raise ShopError("Brakuje jeszcze %d %s." % (missing, bones_word(missing)))
     return tx.add_purchase(kind, item, name, price, status)
 
 

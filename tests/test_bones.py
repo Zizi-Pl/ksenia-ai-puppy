@@ -67,6 +67,24 @@ class TestEarning(unittest.TestCase):
         self.assertEqual((second["kosteczki"], second["bones_balance"]), (1, 1))
 
 
+class TestWords(unittest.TestCase):
+    def test_bones_word(self):
+        words = {n: bones.bones_word(n) for n in (1, 2, 4, 5, 12, 14, 22, 25)}
+        self.assertEqual(
+            words,
+            {
+                1: "kosteczka",
+                2: "kosteczki",
+                4: "kosteczki",
+                5: "kosteczek",
+                12: "kosteczek",
+                14: "kosteczek",
+                22: "kosteczki",
+                25: "kosteczek",
+            },
+        )
+
+
 class TestSpending(unittest.TestCase):
     def setUp(self):
         self.ctx = isolation.new_context()
@@ -74,7 +92,7 @@ class TestSpending(unittest.TestCase):
 
     def test_buy_needs_enough_bones(self):
         give(self.ctx, 4)
-        with self.assertRaisesRegex(bones.ShopError, "Brakuje jeszcze 1 kosteczek"):
+        with self.assertRaisesRegex(bones.ShopError, "Brakuje jeszcze 1 kosteczka"):
             bones.buy(self.ctx, "obroza_niebieska")
         give(self.ctx, 1)
         shop = bones.buy(self.ctx, "obroza_niebieska")

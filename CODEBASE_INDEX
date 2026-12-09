@@ -17,7 +17,7 @@ constants.py: Role Mode Emotion Reason StateKey Shop Provider Stt AiProvider Usa
 dev.py: biome main
 ksenia/app.py: HttpServer HttpsServer start_https log_to_file start_servers message_box main
 ksenia/auth.py: valid_pin LoginError Auth login set_first_pin
-ksenia/bones.py: ShopError WardrobeItem Award Balance daily_limit can_award_today award balance shop worn_items worn buy wear order parent_report add_reward remove_reward settle_order
+ksenia/bones.py: ShopError WardrobeItem Award Balance daily_limit can_award_today award balance bones_word shop worn_items worn buy wear order parent_report add_reward remove_reward settle_order
 ksenia/claude.py: ChatError UsageKeys ChatResult KseniaReply ksenia_reply parse_reply note for_claude system_prompt ask_claude check_anthropic_key
 ksenia/context.py: AppContext
 ksenia/conversation.py: current_session context_start build_context bone_count chat_configured Message check_allowed prepare_message merge_user_message store_question store_reply record_usage award_bone chat chat_from_request save_photo photo_path record_error end_sessions tablet_status

@@ -58,3 +58,8 @@ td, th { padding:6px 4px; border-bottom:1px solid #f7e6cc; text-align:left; }
 #big img { max-width:95vw; max-height:95vh; border-radius:12px; }
 .empty { color:#a57a45; text-align:center; padding:20px; }
 @media (max-width:520px) { .two { grid-template-columns:1fr; } }
+.rrow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid #f7e6cc; font-weight:700; }
+.rrow span { flex:1 1 200px; }
+.rrow button { padding:8px 12px; font-size:14px; }
+.addreward { display:grid; grid-template-columns:1fr 110px auto; gap:8px; margin-top:12px; }
+@media (max-width:520px) { .addreward { grid-template-columns:1fr 1fr; } }

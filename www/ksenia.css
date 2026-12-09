@@ -206,3 +206,31 @@ input[type=text] { font-size:18px; padding:15px 16px; }
 .mbtns { display:flex; gap:10px; flex-wrap:wrap; }
 .mbtns > * { flex:1 1 auto; padding:12px 14px; text-align:center; }
 .linkbtn { text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+/* wardrobe items bought with bones (shown when worn) */
+#dogSvg .acc { display:none; }
+#dogSvg .acc.on { display:inline; }
+.bones { border:none; font-family:inherit; cursor:pointer; }
+.shopbtn { width:100%; margin-top:8px; font:inherit; font-weight:900; font-size:17px; border:none; border-radius:14px;
+           padding:14px 10px; background:#fdf0d8; color:#9a6418; }
+.shopbtn:active { transform:scale(.97); }
+.shopbtn:disabled { opacity:.45; }
+.shopsum { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;
+           font-size:15px; color:#a07440; font-weight:700; }
+.shopsum b { font-size:22px; color:#9a6418; }
+.wardrobe { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+.wardrobe button { font:inherit; font-weight:800; font-size:14px; border:2px solid #f3d6a6; border-radius:14px;
+                   background:#fff; color:#5a3a12; padding:10px 8px; display:flex; flex-direction:column;
+                   align-items:center; gap:4px; }
+.wardrobe button .emo { font-size:30px; line-height:1; }
+.wardrobe button small { font-size:13px; color:#9a6418; }
+.wardrobe button.owned { background:#f0fbea; border-color:#b7e4a8; }
+.wardrobe button.worn { background:#dff5d4; border-color:#22a06b; }
+.wardrobe button:disabled { opacity:.5; }
+.rewards { display:flex; flex-direction:column; gap:8px; }
+.reward { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid #f3d6a6; border-radius:14px;
+          padding:10px 12px; font-weight:800; color:#5a3a12; }
+.reward span { flex:1; }
+.reward button { font:inherit; font-weight:900; border:none; border-radius:12px; padding:10px 12px;
+                 background:#f59e0b; color:#fff; white-space:nowrap; }
+.reward button:disabled { background:#e5e7eb; color:#6b7280; }
+.rewards .empty { font-size:14px; color:#a07440; }
