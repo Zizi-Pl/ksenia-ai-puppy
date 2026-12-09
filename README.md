@@ -230,7 +230,7 @@ Przy pierwszym wejściu panel prosi o ustawienie PIN-u (4–8 cyfr). Potem bez P
 - **Rozmowy:** lista dni z liczbą wiadomości i zdjęć, a w każdym dniu rozmowy w dymkach (dziecko, Ksenia, gry) ze zdjęciami – dotknij zdjęcia, żeby je powiększyć.
 - **Eksport:** jeden plik HTML z rozmowami z wybranego okresu, ze zdjęciami w środku. Otwiera się w każdej przeglądarce.
 - **Zużycie i limity:** czy Ksenia jest teraz dostępna (z przyciskiem „Zakończ przerwę teraz”), wiadomości dziś, kosteczki, znaki Azure w tym miesiącu na tle darmowych 500 tys., minuty rozpoznawania mowy, tokeny Claude i szacowany koszt, poprzednie miesiące.
-- **Kosteczki:** ile kosteczek jest do wydania i ile zebrano dziś, nagrody do wyboru (dodajesz nazwę i cenę), zamówione nagrody z przyciskami „Wydana” i „Anuluj i oddaj kosteczki” oraz ostatnie zakupy.
+- **Kosteczki:** ile kosteczek jest do wydania i ile zebrano dziś, ceny rzeczy w szafie i sztuczek (rodzic może je zmienić), nagrody do wyboru (dodajesz nazwę i cenę), zamówione nagrody z przyciskami „Wydana” i „Anuluj i oddaj kosteczki” oraz ostatnie zakupy. Każdy zakup można cofnąć przyciskiem „Cofnij” (np. testowy): kosteczki wracają, a dodatek znika z pieska i można go kupić ponownie.
 - **Ustawienia:** wszystkie klucze (Anthropic, Azure, ElevenLabs), model, dodatkowe instrukcje dla Kseni, limity, mówienie, domyślny głos, PIN i porty. Klucze są pokazywane jako kropki i nigdy nie trafiają na tablet.
 
 Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pole `"pin_rodzica": ""` i uruchom ponownie – panel poprosi o nowy PIN.

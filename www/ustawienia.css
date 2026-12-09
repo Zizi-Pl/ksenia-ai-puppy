@@ -63,3 +63,5 @@ td, th { padding:6px 4px; border-bottom:1px solid #f7e6cc; text-align:left; }
 .rrow button { padding:8px 12px; font-size:14px; }
 .addreward { display:grid; grid-template-columns:1fr 110px auto; gap:8px; margin-top:12px; }
 @media (max-width:520px) { .addreward { grid-template-columns:1fr 1fr; } }
+button.small { padding:5px 10px; font-size:13px; }
+.rrow input.price { width:80px; flex:0 0 auto; padding:6px 8px; }

@@ -17,7 +17,7 @@ constants.py: Role Mode Emotion Reason StateKey Shop Provider Stt AiProvider Usa
 dev.py: biome main
 ksenia/app.py: HttpServer HttpsServer start_https log_to_file start_servers message_box main
 ksenia/auth.py: valid_pin LoginError Auth login set_first_pin
-ksenia/bones.py: ShopError WardrobeItem Trick Award Balance daily_limit can_award_today award balance bones_word shop worn_items worn buy wear trick order parent_report add_reward remove_reward settle_order
+ksenia/bones.py: ShopError WardrobeItem Trick Award Balance daily_limit can_award_today award balance bones_word shop worn_items worn buy wear trick order parent_report add_reward remove_reward settle_order set_price undo_purchase
 ksenia/claude.py: ChatError UsageKeys ChatResult KseniaReply ksenia_reply parse_reply note for_claude system_prompt ask_claude check_anthropic_key
 ksenia/context.py: AppContext
 ksenia/conversation.py: current_session context_start build_context bone_count chat_configured Message check_allowed prepare_message merge_user_message store_question store_reply record_usage award_bone chat chat_from_request save_photo photo_path record_error end_sessions tablet_status
@@ -74,6 +74,8 @@ POST /api/unblock [PARENT] unblock
 POST /api/rewards/add [PARENT] reward_add
 POST /api/rewards/remove [PARENT] reward_remove
 POST /api/orders/hand_over [PARENT] order_hand_over
+POST /api/prices/set [PARENT] price_set
+POST /api/purchases/undo [PARENT] purchase_undo
 POST /api/orders/cancel [PARENT] order_cancel
 POST /api/check_key [PARENT] check_key
 POST /api/settings [PARENT] save_settings_endpoint

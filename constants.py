@@ -64,6 +64,9 @@ class StateKey:
     BONES = "kosteczki"  # all bones ever earned (spending does not lower it)
     BONES_TODAY = "kosteczki_dzis"  # {"dzien": "YYYY-MM-DD", "ile": n} for the daily bone limit
     WORN = "szafa_zalozone"  # wardrobe items Ksenia wears now
+    PRICES = (
+        "ceny"  # {"<wardrobe item or trick id>": price} set by the parent over the default prices
+    )
 
 
 class Shop:

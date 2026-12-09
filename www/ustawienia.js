@@ -285,7 +285,7 @@ $('clear').onclick = async () => {
 };
 
 // ---------- bones: rewards and orders ----------
-const PURCHASE_STATUS = { pokazana: '🐕 sztuczka', kupione: '👗 w szafie', czeka: '⏳ czeka', wydana: '✅ wydana', anulowana: '↩️ anulowana (zwrot)' };
+const PURCHASE_STATUS = { pokazana: '🐕 sztuczka', kupione: '👗 w szafie', czeka: '⏳ czeka', wydana: '✅ wydana', anulowana: '↩️ cofnięta (zwrot)' };
 function bonesActionButton(label, cls, onclick) {
   const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = onclick;
   return b;
@@ -311,6 +311,20 @@ async function loadBones() {
         bonesActionButton('↩️ Anuluj i oddaj kosteczki', 'alt', () => bonesAction('/api/orders/cancel', { id: p.id }, 'Kosteczki wróciły do dziecka ✔')));
       box.appendChild(row);
     });
+    const prices = $('priceList'); prices.innerHTML = '';
+    d.price_list.forEach(p => {
+      const row = document.createElement('div'); row.className = 'rrow';
+      const t = document.createElement('span');
+      t.textContent = p.emoji + ' ' + p.name + (p.kind === 'sztuczka' ? ' (sztuczka, za każdy pokaz)' : '') +
+        (p.price !== p.default_price ? ' · domyślnie ' + p.default_price : '');
+      const input = document.createElement('input');
+      input.type = 'number'; input.min = '1'; input.max = '1000'; input.value = p.price; input.className = 'price';
+      input.setAttribute('aria-label', 'Cena: ' + p.name);
+      const save = () => bonesAction('/api/prices/set', { id: p.id, price: +input.value || 0 }, 'Nowa cena: ' + p.name + ' ✔');
+      input.onkeydown = e => { if (e.key === 'Enter') save(); };
+      row.append(t, input, document.createTextNode('🦴'), bonesActionButton('Zapisz', 'alt small', save));
+      prices.appendChild(row);
+    });
     const list = $('rewardList'); list.innerHTML = '';
     if (!d.rewards.length) list.innerHTML = '<div class="empty">Brak nagród. Dodaj pierwszą poniżej.</div>';
     d.rewards.forEach(r => {
@@ -319,11 +333,19 @@ async function loadBones() {
       row.append(t, bonesActionButton('🗑️ Usuń', 'alt', () => bonesAction('/api/rewards/remove', { id: r.id }, 'Usunięto nagrodę ✔')));
       list.appendChild(row);
     });
-    $('purchaseList').innerHTML = d.purchases.length
-      ? '<tr><th>Kiedy</th><th>Co</th><th>Cena</th><th>Stan</th></tr>' + d.purchases.map(p =>
-          '<tr><td>' + esc(p.time.slice(5, 16)) + '</td><td>' + esc(p.name) + '</td><td>' + n(p.price) + ' 🦴</td><td>' +
-          esc(PURCHASE_STATUS[p.status] || p.status) + '</td></tr>').join('')
+    const table = $('purchaseList');
+    table.innerHTML = d.purchases.length ? '<tr><th>Kiedy</th><th>Co</th><th>Cena</th><th>Stan</th><th></th></tr>'
       : '<tr><td class="empty">Jeszcze nic nie kupiono.</td></tr>';
+    d.purchases.forEach(p => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(p.time.slice(5, 16)) + '</td><td>' + esc(p.name) + '</td><td>' + n(p.price) + ' 🦴</td><td>' +
+        esc(PURCHASE_STATUS[p.status] || p.status) + '</td><td></td>';
+      if (p.status !== 'anulowana') {
+        tr.lastChild.appendChild(bonesActionButton('↩️ Cofnij', 'alt small', () =>
+          bonesAction('/api/purchases/undo', { id: p.id }, 'Cofnięto: ' + p.name + '. Kosteczki wróciły do dziecka ✔')));
+      }
+      table.appendChild(tr);
+    });
   } catch (e) { if (e.message) msg(e.message); }
 }
 $('rewardAdd').onclick = async () => {
