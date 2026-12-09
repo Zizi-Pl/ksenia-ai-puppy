@@ -31,6 +31,7 @@
     <div class="tabs">
       <button data-tab="conversations" class="on">💬 Rozmowy</button>
       <button data-tab="usage">📊 Zużycie i limity</button>
+      <button data-tab="bones">🦴 Kosteczki</button>
       <button data-tab="settings">⚙️ Ustawienia</button>
     </div>
 
@@ -87,6 +88,33 @@
       <section>
         <h2>Poprzednie miesiące</h2>
         <table id="prev"></table>
+      </section>
+    </div>
+
+    <!-- BONES: rewards for the child, orders waiting for the parent -->
+    <div id="tab-bones" style="display:none">
+      <section>
+        <h2>🦴 Kosteczki</h2>
+        <div class="stats" id="boneStats"></div>
+        <div class="hint">Kosteczki daje Ksenia za dobre odpowiedzi w grach. Dziecko wydaje je w szafie Kseni (dodatki dla pieska) i na nagrody, które tu dopiszesz. Szafa i nagrody są zamknięte w czasie przerwy. Dzienny limit kosteczek ustawisz w zakładce Ustawienia → Limity.</div>
+      </section>
+      <section>
+        <h2>⏳ Zamówione nagrody</h2>
+        <div id="pendingOrders"></div>
+      </section>
+      <section>
+        <h2>🎁 Nagrody do wyboru</h2>
+        <div id="rewardList"></div>
+        <div class="addreward">
+          <input id="rewardName" maxlength="60" placeholder="np. Długi spacer z prawdziwą Ksenią" aria-label="Nazwa nagrody">
+          <input id="rewardPrice" type="number" min="1" max="1000" placeholder="ile 🦴" aria-label="Cena w kosteczkach">
+          <button id="rewardAdd">Dodaj</button>
+        </div>
+        <div class="hint">Pomysły: wybór wieczornej bajki, wspólna gra planszowa, dłuższy spacer z Ksenią. Lepiej nie dawać w nagrodę dodatkowego czasu przy tablecie.</div>
+      </section>
+      <section>
+        <h2>🧾 Ostatnie zakupy</h2>
+        <table id="purchaseList"></table>
       </section>
     </div>
 
@@ -151,6 +179,8 @@
           <div><label for="zabawa_max_min">Zabawa bez przerwy (min, 0 = bez limitu)</label><input id="zabawa_max_min" type="number" min="0" max="600"></div>
           <div><label for="przerwa_min">Potem przerwa (min)</label><input id="przerwa_min" type="number" min="0" max="600"></div>
         </div>
+        <label for="kosteczki_dziennie">Kosteczki do zdobycia dziennie (0 = bez limitu)</label>
+        <input id="kosteczki_dziennie" type="number" min="0" max="200">
         <label class="chk"><input id="zagadywanie" type="checkbox"> Ksenia sama zagaduje, gdy dziecko długo milczy</label>
       </section>
 

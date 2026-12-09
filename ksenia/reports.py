@@ -117,6 +117,7 @@ def usage_report(ctx: AppContext):
         "openai_out": u.get(Usage.OPENAI_OUT, 0),
         "messages_today": limits.messages_today(ctx),
         "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
+        # all bones ever earned (the tablet shows the spendable balance, bones_balance, instead)
         "kosteczki": conversation.bone_count(ctx),
         "availability": limits.check_availability(ctx).to_dict(),
         "last_error": dict(ctx.last_error) if ctx.last_error["time"] else None,

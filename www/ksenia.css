@@ -206,3 +206,54 @@ input[type=text] { font-size:18px; padding:15px 16px; }
 .mbtns { display:flex; gap:10px; flex-wrap:wrap; }
 .mbtns > * { flex:1 1 auto; padding:12px 14px; text-align:center; }
 .linkbtn { text-decoration:none; display:inline-flex; align-items:center; justify-content:center; }
+/* wardrobe items bought with bones (shown when worn) */
+#dogSvg .acc { display:none; }
+#dogSvg .acc.on { display:inline; }
+.bones { border:none; font-family:inherit; cursor:pointer; }
+.shopbtn { width:100%; margin-top:8px; font:inherit; font-weight:900; font-size:17px; border:none; border-radius:14px;
+           padding:14px 10px; background:#fdf0d8; color:#9a6418; }
+.shopbtn:active { transform:scale(.97); }
+.shopbtn:disabled { opacity:.45; }
+.shopsum { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap;
+           font-size:15px; color:#a07440; font-weight:700; }
+.shopsum b { font-size:22px; color:#9a6418; }
+.wardrobe { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+.wardrobe button { font:inherit; font-weight:800; font-size:14px; border:2px solid #f3d6a6; border-radius:14px;
+                   background:#fff; color:#5a3a12; padding:10px 8px; display:flex; flex-direction:column;
+                   align-items:center; gap:4px; }
+.wardrobe button .emo { font-size:30px; line-height:1; }
+.wardrobe button small { font-size:13px; color:#9a6418; }
+.wardrobe button.owned { background:#f0fbea; border-color:#b7e4a8; }
+.wardrobe button.worn { background:#dff5d4; border-color:#22a06b; }
+.wardrobe button:disabled { opacity:.5; }
+.rewards { display:flex; flex-direction:column; gap:8px; }
+.reward { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid #f3d6a6; border-radius:14px;
+          padding:10px 12px; font-weight:800; color:#5a3a12; }
+.reward span { flex:1; }
+.reward button { font:inherit; font-weight:900; border:none; border-radius:12px; padding:10px 12px;
+                 background:#f59e0b; color:#fff; white-space:nowrap; }
+.reward button:disabled { background:#e5e7eb; color:#6b7280; }
+.rewards .empty { font-size:14px; color:#a07440; }
+.tricks { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
+.tricks button { font:inherit; font-weight:900; font-size:15px; border:none; border-radius:14px; padding:12px 8px;
+                 background:#f1ecff; color:#4b2f8f; }
+.tricks button:disabled { opacity:.45; }
+/* tricks bought with a bone: the whole dog moves in #jumper, the front paws in #pawL / #pawR */
+#pawL { transform-box:view-box; transform-origin:124px 236px; }
+#pawR { transform-box:view-box; transform-origin:176px 236px; }
+.trick #dog { animation:none; }
+.spin #jumper { animation: trickSpin 1.5s ease-in-out; }
+@keyframes trickSpin { 0%,100%{transform:scaleX(1)} 25%{transform:translateY(-6px) scaleX(.06)}
+                       50%{transform:translateY(-8px) scaleX(-1)} 75%{transform:translateY(-6px) scaleX(.06)} }
+.beg #jumper { animation: trickBeg 2.5s ease-in-out; }
+@keyframes trickBeg { 0%,100%{transform:none} 20%,80%{transform:translateY(-10px) scaleY(1.02)} }
+.beg #pawL, .beg #pawR { animation: trickPawsUp 2.5s ease-in-out; }
+@keyframes trickPawsUp { 0%,100%{transform:none} 20%,80%{transform:translateY(-14px) scaleY(.5)}
+                         50%{transform:translateY(-18px) scaleY(.46)} }
+.paw #pawR { animation: trickGivePaw 2.1s ease-in-out; }
+@keyframes trickGivePaw { 0%,100%{transform:none} 20%{transform:rotate(-62deg) scaleY(.8)}
+                          40%{transform:rotate(-78deg) scaleY(.8)} 60%{transform:rotate(-62deg) scaleY(.8)} 80%{transform:rotate(-74deg) scaleY(.8)} }
+.dance #jumper { animation: trickDance .5s ease-in-out 5; }
+@keyframes trickDance { 0%,100%{transform:translateY(0) rotate(0)} 25%{transform:translateY(-8px) rotate(-6deg)}
+                        75%{transform:translateY(-8px) rotate(6deg)} }
+.dance #pawL { animation: trickPawsUp .5s ease-in-out 5; }

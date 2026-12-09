@@ -1,5 +1,5 @@
 const F = ['dostawca_ai','lmstudio_adres','lmstudio_model','openai_klucz','openai_model','anthropic_klucz','model','dodatkowe_instrukcje','kontekst_wiadomosci','nowa_rozmowa_po_min',
-           'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','stt',
+           'godzina_od','godzina_do','limit_dzienny','zabawa_max_min','przerwa_min','kosteczki_dziennie','stt',
            'azure_klucz','azure_region','azure_glosy','elevenlabs_klucz','elevenlabs_model','pin_rodzica','port','port_https',
            'glos_wysokosc','glos_szybkosc'];
 let loadedVoice = '';
@@ -62,8 +62,8 @@ $('logout').onclick = async () => { try { await api('/api/logout', {}); } catch 
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['conversations', 'usage', 'settings'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
-  ({ conversations: loadDays, usage: loadUsage, settings: loadSettings })[b.dataset.tab]();
+  ['conversations', 'usage', 'bones', 'settings'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
+  ({ conversations: loadDays, usage: loadUsage, bones: loadBones, settings: loadSettings })[b.dataset.tab]();
 });
 
 // ---------- conversations ----------
@@ -282,6 +282,57 @@ $('checkKey').onclick = async () => {
 $('clear').onclick = async () => {
   try { const d = await api('/api/clear_cache', {}); msg('Usunięto nagrań: ' + d.removed, true); }
   catch (e) { if (e.message) msg(e.message); }
+};
+
+// ---------- bones: rewards and orders ----------
+const PURCHASE_STATUS = { pokazana: '🐕 sztuczka', kupione: '👗 w szafie', czeka: '⏳ czeka', wydana: '✅ wydana', anulowana: '↩️ anulowana (zwrot)' };
+function bonesActionButton(label, cls, onclick) {
+  const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = onclick;
+  return b;
+}
+async function bonesAction(path, body, done) {
+  try { await api(path, body); msg(done, true); loadBones(); } catch (e) { if (e.message) msg(e.message); }
+}
+async function loadBones() {
+  try {
+    const d = await api('/api/bones');
+    $('boneStats').innerHTML =
+      '<div class="stat"><span>Do wydania</span><b>🦴 ' + n(d.bones_balance) + '</b></div>' +
+      '<div class="stat"><span>Zebrane dziś</span><b>' + n(d.bones_today) + (d.bones_daily_limit ? ' / ' + n(d.bones_daily_limit) : '') + '</b></div>' +
+      '<div class="stat"><span>Zebrane razem</span><b>' + n(d.kosteczki) + '</b></div>';
+    const pending = d.pending;
+    const box = $('pendingOrders'); box.innerHTML = '';
+    if (!pending.length) box.innerHTML = '<div class="empty">Nic nie czeka.</div>';
+    pending.forEach(p => {
+      const row = document.createElement('div'); row.className = 'rrow';
+      const t = document.createElement('span'); t.textContent = p.name + ' · ' + p.price + ' 🦴 · ' + p.time.slice(5, 16);
+      row.append(t,
+        bonesActionButton('✅ Wydana', '', () => bonesAction('/api/orders/hand_over', { id: p.id }, 'Nagroda wydana ✔')),
+        bonesActionButton('↩️ Anuluj i oddaj kosteczki', 'alt', () => bonesAction('/api/orders/cancel', { id: p.id }, 'Kosteczki wróciły do dziecka ✔')));
+      box.appendChild(row);
+    });
+    const list = $('rewardList'); list.innerHTML = '';
+    if (!d.rewards.length) list.innerHTML = '<div class="empty">Brak nagród. Dodaj pierwszą poniżej.</div>';
+    d.rewards.forEach(r => {
+      const row = document.createElement('div'); row.className = 'rrow';
+      const t = document.createElement('span'); t.textContent = r.name + ' · ' + r.price + ' 🦴';
+      row.append(t, bonesActionButton('🗑️ Usuń', 'alt', () => bonesAction('/api/rewards/remove', { id: r.id }, 'Usunięto nagrodę ✔')));
+      list.appendChild(row);
+    });
+    $('purchaseList').innerHTML = d.purchases.length
+      ? '<tr><th>Kiedy</th><th>Co</th><th>Cena</th><th>Stan</th></tr>' + d.purchases.map(p =>
+          '<tr><td>' + esc(p.time.slice(5, 16)) + '</td><td>' + esc(p.name) + '</td><td>' + n(p.price) + ' 🦴</td><td>' +
+          esc(PURCHASE_STATUS[p.status] || p.status) + '</td></tr>').join('')
+      : '<tr><td class="empty">Jeszcze nic nie kupiono.</td></tr>';
+  } catch (e) { if (e.message) msg(e.message); }
+}
+$('rewardAdd').onclick = async () => {
+  const name = $('rewardName').value.trim(), price = +$('rewardPrice').value || 0;
+  try {
+    await api('/api/rewards/add', { name, price });
+    $('rewardName').value = $('rewardPrice').value = '';
+    msg('Dodano nagrodę ✔', true); loadBones();
+  } catch (e) { if (e.message) msg(e.message); }
 };
 
 // ---------- start ----------

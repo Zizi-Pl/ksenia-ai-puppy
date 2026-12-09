@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from constants import Format, Mime, Wav
 from ksenia import (
     auth,
+    bones,
     claude,
     conversation,
     limits,
@@ -219,6 +220,43 @@ def new_conversation(req, data):
     req.ok()
 
 
+# --- the child's tablet: spending bones -------------------------------------------------
+def _shop_call(req, fn, *args):
+    """Runs a bones service; its ShopError becomes an error response, None becomes {"ok": true}."""
+    try:
+        result = fn(req.ctx, *args)
+    except bones.ShopError as e:
+        return req.error(e.status, str(e))
+    if result is None:
+        return req.ok()
+    req.send(200, result)
+
+
+@get("/api/shop", access=Access.OPEN)
+def shop(req, q):
+    req.send(200, bones.shop(req.ctx))
+
+
+@post("/api/shop/buy", access=Access.OPEN)
+def shop_buy(req, data):
+    _shop_call(req, bones.buy, data.get("item"))
+
+
+@post("/api/shop/wear", access=Access.OPEN)
+def shop_wear(req, data):
+    _shop_call(req, bones.wear, data.get("item"), data.get("on"))
+
+
+@post("/api/shop/trick", access=Access.OPEN)
+def shop_trick(req, data):
+    _shop_call(req, bones.trick, data.get("trick"))
+
+
+@post("/api/shop/order", access=Access.OPEN)
+def shop_order(req, data):
+    _shop_call(req, bones.order, data.get("reward"))
+
+
 # --- parent: login ----------------------------------------------------------------
 @post("/api/login", access=Access.OPEN)
 def login(req, data):
@@ -277,6 +315,11 @@ def usage(req, q):
     req.send(200, reports.usage_report(req.ctx))
 
 
+@get("/api/bones", access=Access.PARENT)
+def bones_report(req, q):
+    req.send(200, bones.parent_report(req.ctx))
+
+
 @get("/api/export", access=Access.PARENT)
 def export(req, q):
     date_from, date_to = q.get("from", [""])[0], q.get("to", [""])[0]
@@ -322,6 +365,30 @@ def unblock(req, data):
     # the parent ends a forced break early
     limits.resume(req.ctx)
     req.ok(availability=limits.check_availability(req.ctx).to_dict())
+
+
+@post("/api/rewards/add", access=Access.PARENT)
+def reward_add(req, data):
+    try:
+        reward_id = bones.add_reward(req.ctx, data.get("name"), data.get("price"))
+    except bones.ShopError as e:
+        return req.error(e.status, str(e))
+    req.ok(id=reward_id)
+
+
+@post("/api/rewards/remove", access=Access.PARENT)
+def reward_remove(req, data):
+    _shop_call(req, bones.remove_reward, data.get("id"))
+
+
+@post("/api/orders/hand_over", access=Access.PARENT)
+def order_hand_over(req, data):
+    _shop_call(req, bones.settle_order, data.get("id"), True)
+
+
+@post("/api/orders/cancel", access=Access.PARENT)
+def order_cancel(req, data):
+    _shop_call(req, bones.settle_order, data.get("id"), False)
 
 
 @post("/api/check_key", access=Access.PARENT)

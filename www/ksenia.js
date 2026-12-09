@@ -78,8 +78,8 @@ fur('tailCurls', 228, 232, 14, 27, { rot: 35, edge: 50, inner: 50, len: 12, fall
 fur('bodyCurls', 150, 242, 58, 60, { edge: 90, inner: 170, len: 11, base: .45 });
 fur('bodyCurls', 150, 282, 68, 32, { edge: 70, inner: 90, len: 10, fall: .8, base: .4 });
 fur('chestCurls', 150, 212, 28, 26, { edge: 0, inner: 60, len: 9, base: .8 });
-fur('pawCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
-fur('pawCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
+fur('pawLCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
+fur('pawRCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
 fur('neckFur', 150, 178, 46, 14, { edge: 36, inner: 50, len: 8, fall: .6, base: .55 });
 fur('earLCurls', 84, 128, 23, 38, { rot: 12, edge: 64, inner: 100, len: 11, fall: 1, base: .3 });
 fur('earRCurls', 216, 128, 23, 38, { rot: -12, edge: 64, inner: 100, len: 11, fall: 1, base: .35 });
@@ -508,6 +508,8 @@ function comeBack() {
 function setAvailable(s) {
   available = !!s.available;
   document.querySelectorAll('.games button').forEach(b => b.disabled = !available || busy);
+  shopBtn.disabled = !available;
+  if (!available) shopModal.classList.remove('on');
   talkBtn.disabled = ai.on && !available;
   const onWalk = s.reason === 'przerwa' || s.reason === 'pauza';
   if (!available && onWalk) {
@@ -585,7 +587,7 @@ async function ask(text, mode, photo) {
     setMood('');
     if (d.unavailable) { setAvailable(d.availability); if (!away) speak(d.tekst); return; }
     showEmotion(d.emocja);
-    if (d.kosteczka) setBones(d.kosteczki, true);
+    if (d.kosteczka) setBones(d.bones_balance, true);
     listenAfter = !!d.czeka_na_odpowiedz;           // live conversation: after the reply listen to the child
     speak(d.tekst);
     if (d.availability) setAvailable(d.availability);
@@ -663,7 +665,8 @@ async function loadStatus() {
       say('Hau! Cześć! O czym dziś pogadamy? 🐶');
     }
     if (!talking) talkBtn.textContent = talkLabel();
-    setBones(s.kosteczki);
+    setBones(s.bones_balance);
+    if (s.wardrobe_worn) wearItems(s.wardrobe_worn);
     setAvailable(s);
   } catch { /* no server – only repeating works */ }
 }
@@ -882,14 +885,126 @@ stopTalking = () => {
   }
 };
 
+// ===== BONES: KSENIA'S WARDROBE AND REWARDS FROM THE PARENT =====
+// Bones are earned in games (the server keeps a daily limit); here the child spends them.
+// The shop is closed during breaks, so it never adds playing time.
+const shopModal = document.getElementById('shopModal'), shopBtn = document.getElementById('shopBtn');
+const shopErr = document.getElementById('shopErr');
+const COLLARS = { obroza_niebieska: 'url(#collarBlueG)', obroza_zielona: 'url(#collarGreenG)' };
+const BOUGHT_PHRASES = ['Hau! Nowa rzecz w mojej szafie! Zapracowały na nią dobre odpowiedzi w grach. Jak wyglądam?',
+                        'Hau hau! Dziękuję! Te kosteczki są za dobrze rozwiązane zadania. Pasuje mi?'];
+
+function wearItems(ids) {
+  document.querySelectorAll('#dogSvg .acc').forEach(el => el.classList.toggle('on', ids.includes(el.id.slice(4))));
+  const collar = ids.find(id => COLLARS[id]);
+  document.getElementById('collarBand').setAttribute('fill', COLLARS[collar] || 'url(#collarG)');
+}
+
+function bonesWord(n) {          // 1 kosteczka, 2–4 kosteczki, 5+ kosteczek (12–14 too)
+  if (n === 1) return 'kosteczka';
+  const last = n % 10, lastTwo = n % 100;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'kosteczki' : 'kosteczek';
+}
+
+function renderShop(d) {
+  const left = d.bones_balance || 0;
+  setBones(left);
+  wearItems(d.wardrobe.filter(i => i.worn).map(i => i.id));
+  document.getElementById('shopBalance').textContent = 'Masz ' + left + ' ' + bonesWord(left);
+  document.getElementById('shopToday').textContent = 'Dziś zebrane: ' + (d.bones_today || 0) +
+    (d.bones_daily_limit ? ' z ' + d.bones_daily_limit : '');
+  const wardrobe = document.getElementById('wardrobe');
+  wardrobe.innerHTML = '';
+  d.wardrobe.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = item.worn ? 'worn' : item.owned ? 'owned' : '';
+    const emo = document.createElement('span'); emo.className = 'emo'; emo.textContent = item.emoji;
+    const name = document.createElement('span'); name.textContent = item.name;
+    const note = document.createElement('small');
+    if (item.owned) note.textContent = item.worn ? '✔ Zdejmij' : 'Załóż';
+    else if (left >= item.price) note.textContent = 'Kup za ' + item.price + ' 🦴';
+    else { note.textContent = item.price + ' 🦴 · brakuje ' + (item.price - left); b.disabled = true; }
+    b.append(emo, name, note);
+    b.onclick = () => item.owned ? shopCall('/api/shop/wear', { item: item.id, on: !item.worn })
+                                 : shopCall('/api/shop/buy', { item: item.id }, BOUGHT_PHRASES[Math.floor(Math.random() * BOUGHT_PHRASES.length)]);
+    wardrobe.appendChild(b);
+  });
+  const tricks = document.getElementById('tricks');
+  tricks.innerHTML = '';
+  (d.tricks || []).forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t.emoji + ' ' + t.name;
+    b.disabled = left < t.price || trickBusy;
+    b.onclick = () => doTrick(t.id);
+    tricks.appendChild(b);
+  });
+  const rewards = document.getElementById('rewards');
+  rewards.innerHTML = '';
+  if (!d.rewards.length) rewards.innerHTML = '<div class="empty">Tu pojawią się nagrody, które dopisze rodzic.</div>';
+  d.rewards.forEach(r => {
+    const row = document.createElement('div'); row.className = 'reward';
+    const name = document.createElement('span'); name.textContent = r.name + ' · ' + r.price + ' 🦴';
+    const b = document.createElement('button'); b.type = 'button';
+    if (r.pending) { b.textContent = '⏳ Czeka na rodzica'; b.disabled = true; }
+    else if (left >= r.price) b.textContent = 'Zamów';
+    else { b.textContent = 'Brakuje ' + (r.price - left); b.disabled = true; }
+    b.onclick = () => shopCall('/api/shop/order', { reward: r.id },
+      'Zamówione! Mama albo tata zobaczą to w swoim panelu. Kosteczki z gier zamieniły się w prawdziwą nagrodę!');
+    row.append(name, b);
+    rewards.appendChild(row);
+  });
+}
+
+async function shopCall(path, body, phrase) {
+  shopErr.textContent = '';
+  try {
+    renderShop(await api(path, body));
+    if (phrase) { closeModals(); showEmotion('duma'); speak(phrase); }   // let the child see Ksenia
+  } catch (e) { shopErr.textContent = e.message; }
+}
+
+// tricks: the child gives a bone, Ksenia does the trick (the animation classes are in ksenia.css)
+const TRICKS = {
+  obrocik: { cls: 'spin', ms: 1600, say: ['Hau! Obrocik za kosteczkę!', 'Kręcę się jak bączek! Hau hau!'] },
+  prosi: { cls: 'beg', ms: 2600, say: ['Ładnie proszę na tylnych łapkach! Mniam, kosteczka!', 'Patrz, jak pięknie proszę! Hau!'] },
+  lapa: { cls: 'paw', ms: 2200, say: ['Proszę, oto moja łapa! Dziękuję za kosteczkę!', 'Przybij piątkę łapką! Hau!'] },
+  taniec: { cls: 'dance', ms: 2600, say: ['Jo jo, Ksenia w rytmie hip-hopu! Hau!', 'Łapki w górę, tańczymy! Hau hau!'] },
+};
+let trickBusy = false;
+async function doTrick(id) {
+  const t = TRICKS[id];
+  if (!t || trickBusy) return;
+  shopErr.textContent = '';
+  try {
+    renderShop(await api('/api/shop/trick', { trick: id }));
+  } catch (e) { shopErr.textContent = e.message; return; }
+  closeModals();
+  trickBusy = true;
+  setMood('');
+  svgEl.classList.add('trick', t.cls);
+  speak(t.say[Math.floor(Math.random() * t.say.length)]);
+  setTimeout(() => { svgEl.classList.remove('trick', t.cls); trickBusy = false; }, t.ms);
+}
+
+async function openShop() {
+  if (!available) { say('Szafa otworzy się, kiedy wrócę ze spaceru. 🐾'); return; }
+  shopErr.textContent = '';
+  try { renderShop(await api('/api/shop')); openModal(shopModal); }
+  catch (e) { showStatus(e.message); }
+}
+shopBtn.onclick = openShop;
+bonesEl.onclick = openShop;
+
 // ===== TABLET SETTINGS BEHIND THE PIN =====
 const pinModal = document.getElementById('pinModal'), sheet = document.getElementById('sheet');
 const pinIn = document.getElementById('pinIn'), pinErr = document.getElementById('pinErr');
 let serverHasPin = true;
 function openModal(m) { m.classList.add('on'); }
-function closeModals() { pinModal.classList.remove('on'); sheet.classList.remove('on'); }
+function closeModals() { [pinModal, sheet, shopModal].forEach(m => m.classList.remove('on')); }
 document.querySelectorAll('.mclose').forEach(b => b.onclick = closeModals);
-[pinModal, sheet].forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModals(); }));
+[pinModal, sheet, shopModal].forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModals(); }));
 
 document.getElementById('gear').onclick = () => {
   pinIn.value = ''; pinErr.textContent = '';
@@ -942,7 +1057,7 @@ let lastTouch = 0, nudgedAt = 0, nudges = [];
 setInterval(() => {
   const now = Date.now();
   if (!ai.on || !aiNudge || !available || busy || talking || cloudSrc || mic.on || document.hidden) return;
-  if (pinModal.classList.contains('on') || sheet.classList.contains('on')) return;
+  if (document.querySelector('.modal.on')) return;
   if (!lastTouch || now - lastTouch < 120000 || now - lastTouch > 600000) return;
   if (nudgedAt > lastTouch) return;                        // she has already spoken up in this silence
   nudges = nudges.filter(t => now - t < 3600000);

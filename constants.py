@@ -61,7 +61,22 @@ class StateKey:
 
     PARENT_PAUSE = "pauza_rodzica"
     PLAY = "zabawa"
-    BONES = "kosteczki"
+    BONES = "kosteczki"  # all bones ever earned (spending does not lower it)
+    BONES_TODAY = "kosteczki_dzis"  # {"dzien": "YYYY-MM-DD", "ile": n} for the daily bone limit
+    WORN = "szafa_zalozone"  # wardrobe items Ksenia wears now
+
+
+class Shop:
+    """Spending bones: purchase kinds and statuses (stored in the zakupy table, read by www/)."""
+
+    WARDROBE = "szafa"  # an item for Ksenia to wear
+    REWARD = "nagroda"  # a reward set by the parent, handed over in real life
+    TRICK = "sztuczka"  # one show of a trick, paid each time
+    BOUGHT = "kupione"  # wardrobe item: owned
+    PERFORMED = "pokazana"  # trick: shown
+    PENDING = "czeka"  # reward ordered, waiting for the parent
+    HANDED_OVER = "wydana"  # the parent gave the reward
+    CANCELLED = "anulowana"  # the parent cancelled the order; the bones went back
 
 
 class Provider:

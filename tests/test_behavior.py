@@ -342,6 +342,7 @@ class TestAppTexts(unittest.TestCase):
                 "kosteczka",
                 "czeka_na_odpowiedz",
                 "kosteczki",
+                "bones_balance",
                 "sesja",
                 "availability",
             ],

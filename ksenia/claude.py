@@ -192,9 +192,20 @@ def for_claude(text, mode):
     return QUESTION_PREFIX + text if mode == Mode.QUESTION else text
 
 
-def system_prompt(extra_instructions=""):
-    """The prompt, with the parent's extra instructions (the "dodatkowe_instrukcje" setting) appended."""
+# appended when the child has earned today's limit of bones (the setting "kosteczki_dziennie")
+NO_MORE_BONES = (
+    "\n\nDZISIAJ BEZ KOSTECZEK: dziecko zebrało już wszystkie kosteczki na dziś. "
+    "Kosteczka zawsze false i nie obiecuj kosteczek. Za dobre odpowiedzi chwal konkretnie, co się udało; "
+    "jeśli dziecko zapyta o kosteczki, powiedz, że jutro będą nowe."
+)
+
+
+def system_prompt(extra_instructions="", bones_allowed=True):
+    """The prompt, with the parent's extra instructions (the "dodatkowe_instrukcje" setting) appended,
+    and a note when no more bones may be given today."""
     text = SYSTEM_PROMPT
+    if not bones_allowed:
+        text += NO_MORE_BONES
     extra = str(extra_instructions or "").strip()
     if extra:
         text += (

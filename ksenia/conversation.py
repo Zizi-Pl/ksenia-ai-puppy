@@ -6,7 +6,7 @@ import time
 from typing import Any, NamedTuple
 
 from constants import Format, Mime, Mode, Role, StateKey, Time
-from ksenia import VERSION, claude, database, limits, settings
+from ksenia import VERSION, bones, claude, database, limits, settings
 from ksenia.context import AppContext
 from utils import format_time
 
@@ -190,11 +190,9 @@ def record_usage(ctx: AppContext, provider, result, now):
         ctx.database.usage_add(keys.cache_write, result.cache_write, now)
 
 
-def award_bone(ctx: AppContext, bone):
-    """Counts a new bone when Ksenia gave one. Returns the total."""
-    if bone:
-        return ctx.database.increment_state(StateKey.BONES)  # atomic
-    return bone_count(ctx)
+def award_bone(ctx: AppContext, bone, now=None) -> bones.Award:
+    """Counts a new bone when Ksenia gave one and today's limit allows it."""
+    return bones.award(ctx, bone, now)
 
 
 def chat(
@@ -216,15 +214,20 @@ def chat(
         messages = merge_user_message(build_context(ctx, tx, session), message, photo_b64)
         store_question(tx, session, message, photo_file, now)
 
-    result = provider.ask(claude.system_prompt(ctx.settings.get("dodatkowe_instrukcje")), messages)
+    system = claude.system_prompt(
+        ctx.settings.get("dodatkowe_instrukcje"), bones.can_award_today(ctx, now)
+    )
+    result = provider.ask(system, messages)
     parsed = claude.parse_reply(result.reply)
     store_reply(ctx, session, day, message.mode, parsed, result, provider.model_label(result.model))
     record_usage(ctx, provider, result, now)
-    bones = award_bone(ctx, parsed.kosteczka)
+    award = award_bone(ctx, parsed.kosteczka, now)
     return {
         "ok": True,
         **parsed.model_dump(),
-        "kosteczki": bones,
+        "kosteczka": award.awarded,
+        "kosteczki": award.total,
+        "bones_balance": bones.balance(ctx, now).balance,
         "sesja": session,
         "availability": limits.check_availability(ctx).to_dict(),
     }
@@ -317,7 +320,8 @@ def tablet_status(ctx: AppContext):
             "glos": values.get("glos_tabletu") or "",
             "wysokosc": values.get("glos_wysokosc", settings.DEFAULTS["glos_wysokosc"]),
             "szybkosc": values.get("glos_szybkosc", settings.DEFAULTS["glos_szybkosc"]),
-            "kosteczki": bone_count(ctx),
+            **bones.balance(ctx).to_dict(),
+            "wardrobe_worn": bones.worn(ctx),
             "messages_today": limits.messages_today(ctx),
             "limit_dzienny": ctx.settings.int_setting("limit_dzienny"),
         }

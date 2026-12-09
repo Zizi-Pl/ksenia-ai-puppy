@@ -157,7 +157,8 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 - **Zdjęcia:** przycisk „Zrób zdjęcie” otwiera aparat tabletu. Zdjęcie jest zmniejszane na tablecie (do 1024 px) i wysyłane do Claude razem z pytaniem (domyślnie „Co to jest?”; można najpierw wpisać własne). Ksenia najpierw pyta „A jak myślisz, co to jest?”. Zdjęcia zapisują się w `dane/zdjecia/RRRR-MM-DD` i rodzic widzi je przy rozmowie.
 - **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
 - **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
-- **Kosteczki:** za dobre odpowiedzi w grach i mądre myślenie Ksenia dostaje kosteczkę 🦴 – licznik jest w rogu ekranu.
+- **Kosteczki:** za dobre odpowiedzi w grach Ksenia daje kosteczkę 🦴 – w rogu ekranu widać, ile jest do wydania. Dziennie można zdobyć najwyżej 15 kosteczek (rodzic zmienia to w ustawieniach). Potem Ksenia chwali dalej, ale kosteczek już nie daje.
+- **Szafa Kseni i nagrody:** za kosteczki dziecko kupuje pieskowi dodatki (kolorowe obroże, bandanę, czapkę z daszkiem, okulary, zawieszkę z pajączkiem), które Ksenia od razu nosi, albo zamawia nagrody dopisane przez rodzica. Może też dać Kseni kosteczkę za sztuczkę: obrocik, ładne proszenie na tylnych łapkach, podanie łapy albo taniec hip-hop (każdy pokaz kosztuje 1 kosteczkę). Szafa jest zamknięta w czasie przerwy, a żadna nagroda nie daje dodatkowych minut.
 - **Ksenia zagaduje:** gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje, Ksenia sama proponuje zagadkę, ciekawostkę albo grę (najwyżej 3 razy na godzinę; można wyłączyć w panelu).
 - **Ekran dziecka:** duży mikrofon, aparat, pole pytania i kafelki gier; dymek pokazuje odpowiedź Kseni. Wybór głosu, suwaki, pełny ekran i wejście do panelu rodzica są schowane pod dyskretną ikonką ⚙️ w lewym górnym rogu, za PIN-em.
 - **Aplikacja na ekranie głównym (PWA):** w Chrome menu ⋮ → „Dodaj do ekranu głównego” (albo przycisk w ustawieniach tabletu). Ksenia otwiera się wtedy na pełnym ekranie, z własną ikonką.
@@ -229,6 +230,7 @@ Przy pierwszym wejściu panel prosi o ustawienie PIN-u (4–8 cyfr). Potem bez P
 - **Rozmowy:** lista dni z liczbą wiadomości i zdjęć, a w każdym dniu rozmowy w dymkach (dziecko, Ksenia, gry) ze zdjęciami – dotknij zdjęcia, żeby je powiększyć.
 - **Eksport:** jeden plik HTML z rozmowami z wybranego okresu, ze zdjęciami w środku. Otwiera się w każdej przeglądarce.
 - **Zużycie i limity:** czy Ksenia jest teraz dostępna (z przyciskiem „Zakończ przerwę teraz”), wiadomości dziś, kosteczki, znaki Azure w tym miesiącu na tle darmowych 500 tys., minuty rozpoznawania mowy, tokeny Claude i szacowany koszt, poprzednie miesiące.
+- **Kosteczki:** ile kosteczek jest do wydania i ile zebrano dziś, nagrody do wyboru (dodajesz nazwę i cenę), zamówione nagrody z przyciskami „Wydana” i „Anuluj i oddaj kosteczki” oraz ostatnie zakupy.
 - **Ustawienia:** wszystkie klucze (Anthropic, Azure, ElevenLabs), model, dodatkowe instrukcje dla Kseni, limity, mówienie, domyślny głos, PIN i porty. Klucze są pokazywane jako kropki i nigdy nie trafiają na tablet.
 
 Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pole `"pin_rodzica": ""` i uruchom ponownie – panel poprosi o nowy PIN.

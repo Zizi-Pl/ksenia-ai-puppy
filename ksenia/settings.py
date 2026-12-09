@@ -54,6 +54,7 @@ DEFAULTS = {
     "limit_dzienny": 40,  # child's messages per day (0 = no limit)
     "zabawa_max_min": 30,  # continuous play, then a break (0 = no limit)
     "przerwa_min": 30,
+    "kosteczki_dziennie": 15,  # bones the child can earn per day (0 = no limit)
     "zagadywanie": True,  # Ksenia starts talking by herself when it is quiet
     # talking to Ksenia
     "stt": Stt.BROWSER,  # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
@@ -77,6 +78,7 @@ NUMERIC_SETTINGS = (
     "limit_dzienny",
     "zabawa_max_min",
     "przerwa_min",
+    "kosteczki_dziennie",
 )
 
 
