@@ -2,6 +2,7 @@
 
     uv run dev.py art-check <folder>                     check every layer image found in <folder>
     uv run dev.py art-check <folder> --key-color #00ff00 first cut a flat background out (to <folder>/keyed/)
+    uv run dev.py art-check <folder> --key-color #00ff00 --fit   ...and fit each part to its layer's shape
     uv run dev.py art-check <folder> --install           write the passing layers as WebP into www/
 
 Each image is matched to a layer of `www/dog-rig.json` by its file name without the extension
@@ -35,6 +36,8 @@ FRINGE_MIN_LUMA = 200
 # Share of edge pixels close to the key colour that counts as a coloured rim.
 FRINGE_KEY_SHARE = 0.05
 WEBP_QUALITY = 85
+# Image models never give exactly one green: allow this much difference from the key colour.
+KEY_TOLERANCE = 40
 
 
 @dataclass
@@ -207,6 +210,28 @@ def remove_flat_background(path: str, out_path: str, key_color: str, tolerance: 
     img.save(out_path, "PNG")
 
 
+def fit_to_layer(path: str, out_path: str, px: list[int], margin_share: float = 0.04) -> None:
+    """Trim a cut-out part to its drawing and pad it, centred, to the layer's shape.
+
+    Image models return a few fixed shapes (square, 3:4, 16:9...); the rig wants each layer's own
+    shape. The position inside the layer is fitted to the real art afterwards.
+    """
+    with Image.open(path) as opened:
+        img = opened.convert("RGBA")
+    bbox = img.getchannel("A").point(lambda a: 255 if a > 0 else 0).getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    w, h = img.size
+    target = px[0] / px[1]
+    inner_w, inner_h = (w, round(w / target)) if w / h > target else (round(h * target), h)
+    pad = round(max(inner_w, inner_h) * margin_share)
+    canvas = Image.new(
+        "RGBA", (inner_w + 2 * pad, round((inner_w + 2 * pad) / target)), (0, 0, 0, 0)
+    )
+    canvas.paste(img, ((canvas.width - w) // 2, (canvas.height - h) // 2))
+    canvas.save(out_path, "PNG")
+
+
 def layer_files(rig: dict) -> dict[str, tuple[str, list[int]]]:
     """Every image file the rig names, mapped to (layer name, target [width, height] in px)."""
     files = {}
@@ -240,6 +265,7 @@ def check_folder(
     out: Callable[[str], None] = print,
     key_color: str | None = None,
     install_to: str | None = None,
+    fit: bool = False,
 ) -> int:
     """Check every delivered layer in `folder`; 1 if any delivered layer fails, else 0."""
     failed = 0
@@ -256,7 +282,9 @@ def check_folder(
             os.makedirs(keyed_dir, exist_ok=True)
             keyed = os.path.join(keyed_dir, stem + ".png")
             try:
-                remove_flat_background(path, keyed, key_color)
+                remove_flat_background(path, keyed, key_color, KEY_TOLERANCE)
+                if fit:
+                    fit_to_layer(keyed, keyed, px)
                 path = keyed
             except (OSError, UnidentifiedImageError):
                 pass  # reported as NOT_IMAGE below
@@ -285,6 +313,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--rig", default=RIG_FILE, help="opis warstw (domyślnie www/dog-rig.json)")
     parser.add_argument("--key-color", help="kolor jednolitego tła do wycięcia, np. #00ff00")
     parser.add_argument(
+        "--fit", action="store_true", help="przytnij wycięte części i dopasuj do kształtu warstwy"
+    )
+    parser.add_argument(
         "--install", action="store_true", help="zapisz dobre warstwy jako WebP do www/"
     )
     args = parser.parse_args(argv)
@@ -294,7 +325,11 @@ def main(argv: list[str]) -> int:
     with open(args.rig, encoding="utf-8") as f:
         rig = json.load(f)
     return check_folder(
-        args.folder, rig, key_color=args.key_color, install_to=WWW_DIR if args.install else None
+        args.folder,
+        rig,
+        key_color=args.key_color,
+        install_to=WWW_DIR if args.install else None,
+        fit=args.fit,
     )
 
 

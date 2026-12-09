@@ -87,6 +87,29 @@ class TestArtIntake(unittest.TestCase):
             self.assertEqual(img.getpixel((100, 100))[3], 255)
         self.assertEqual(self.codes(out), [])
 
+    def test_fit_pads_a_part_to_the_layer_shape(self):
+        src = self.disc("square.png", size=(400, 400), margin=100)
+        out = self.path("fitted.png")
+        art_intake.fit_to_layer(src, out, [300, 150])
+        with Image.open(out) as img:
+            self.assertAlmostEqual(img.width / img.height, 2, places=1)
+            self.assertGreaterEqual(img.height, 200)
+        self.assertEqual(self.codes(out, {"width": 300, "height": 150}), [])
+
+    def test_green_screen_part_is_cut_and_fitted_by_check_folder(self):
+        folder = self.path("gemini")
+        os.mkdir(folder)
+        self.disc(
+            os.path.join("gemini", "dog-head.png"),
+            size=(1024, 1024),
+            margin=200,
+            background=(8, 248, 12, 255),
+        )
+        rig = {"layers": {"head": {"file": "dog-head.webp", "px": [300, 150]}}}
+        lines = []
+        code = art_intake.check_folder(folder, rig, lines.append, key_color="#00ff00", fit=True)
+        self.assertEqual(code, 0, lines)
+
     def test_main_reports_each_layer_and_fails_on_a_bad_one(self):
         folder = self.path("art")
         os.mkdir(folder)
