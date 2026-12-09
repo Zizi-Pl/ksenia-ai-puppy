@@ -339,9 +339,13 @@ class Transaction:
         assert cur.lastrowid is not None
         return cur.lastrowid
 
-    def purchases(self, kind: str | None = None, limit: int = 1000) -> list[Purchase]:
-        """The newest purchases first, of one kind or of all."""
-        where, args = ("WHERE rodzaj=?", [kind]) if kind else ("", [])
+    def purchases(
+        self, kind: str | None = None, status: str | None = None, limit: int = 1000
+    ) -> list[Purchase]:
+        """The newest purchases first, optionally of one kind and/or one status."""
+        conditions = [(c, v) for c, v in (("rodzaj=?", kind), ("stan=?", status)) if v]
+        where = "WHERE " + " AND ".join(c for c, _ in conditions) if conditions else ""
+        args: list[Any] = [v for _, v in conditions]
         rows = self._con.execute(
             "SELECT id, czas, rodzaj, przedmiot, nazwa, cena, stan FROM zakupy %s "
             "ORDER BY id DESC LIMIT ?" % where,

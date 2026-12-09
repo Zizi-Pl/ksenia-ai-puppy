@@ -47,6 +47,13 @@ def _non_negative_int(name, v):
         raise SettingsError("Pole %s musi być liczbą." % name)
 
 
+MAX_DAILY_BONES = 200  # the same as max= on the field in www/ustawienia.html
+
+
+def _daily_bones(name, v):
+    return min(MAX_DAILY_BONES, _non_negative_int(name, v))
+
+
 def _voice_slider(name, v):
     try:
         return round(clamp(float(v), voice.VOICE_MIN, voice.VOICE_MAX), 2)
@@ -99,6 +106,7 @@ SETTING_VALIDATORS = {
     **dict.fromkeys(("glos_tabletu", "glos_domyslny"), _voice_id),
     **dict.fromkeys(("godzina_od", "godzina_do"), _time_hh_mm),
     **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https", "http_dla_tabletu"), _yes_no),
+    "kosteczki_dziennie": _daily_bones,
     "azure_glosy": _azure_voice_list,
     "stt": _stt_mode,
     "dostawca_ai": _ai_provider,

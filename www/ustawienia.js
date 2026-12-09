@@ -300,7 +300,7 @@ async function loadBones() {
       '<div class="stat"><span>Do wydania</span><b>🦴 ' + n(d.bones_balance) + '</b></div>' +
       '<div class="stat"><span>Zebrane dziś</span><b>' + n(d.bones_today) + (d.bones_daily_limit ? ' / ' + n(d.bones_daily_limit) : '') + '</b></div>' +
       '<div class="stat"><span>Zebrane razem</span><b>' + n(d.kosteczki) + '</b></div>';
-    const pending = d.purchases.filter(p => p.status === 'czeka');
+    const pending = d.pending;
     const box = $('pendingOrders'); box.innerHTML = '';
     if (!pending.length) box.innerHTML = '<div class="empty">Nic nie czeka.</div>';
     pending.forEach(p => {

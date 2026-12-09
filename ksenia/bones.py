@@ -137,14 +137,18 @@ def _balance(tx) -> int:
     return int(tx.get_state(StateKey.BONES, 0)) - tx.bones_spent(Shop.CANCELLED)
 
 
+def _balance_in(ctx: AppContext, tx, now=None) -> Balance:
+    return Balance(
+        total=int(tx.get_state(StateKey.BONES, 0)),
+        today=_today_count(tx, _day(now)),
+        daily_limit=daily_limit(ctx),
+        balance=_balance(tx),
+    )
+
+
 def balance(ctx: AppContext, now=None) -> Balance:
     with ctx.database.transaction() as tx:
-        return Balance(
-            total=int(tx.get_state(StateKey.BONES, 0)),
-            today=_today_count(tx, _day(now)),
-            daily_limit=daily_limit(ctx),
-            balance=_balance(tx),
-        )
+        return _balance_in(ctx, tx, now)
 
 
 def bones_word(n: int) -> str:
@@ -179,8 +183,9 @@ def shop(ctx: AppContext, now=None):
         pending = {p.item for p in tx.purchases(Shop.REWARD) if p.status == Shop.PENDING}
         worn = worn_items(tx)
         rewards = tx.rewards()
+        counters = _balance_in(ctx, tx, now)  # the same snapshot as the item states
     return {
-        **balance(ctx, now).to_dict(),
+        **counters.to_dict(),
         "wardrobe": [
             {**asdict(item), "owned": item.id in owned, "worn": item.id in worn}
             for item in WARDROBE
@@ -277,10 +282,14 @@ def order(ctx: AppContext, reward_id) -> dict:
 def parent_report(ctx: AppContext, now=None):
     with ctx.database.transaction() as tx:
         rewards = tx.rewards()
+        # all waiting orders, however old, so the parent can always settle them
+        pending = tx.purchases(Shop.REWARD, Shop.PENDING)
         orders = tx.purchases(limit=PARENT_ORDER_HISTORY)
+        counters = _balance_in(ctx, tx, now)
     return {
-        **balance(ctx, now).to_dict(),
+        **counters.to_dict(),
         "rewards": [asdict(r) for r in rewards],
+        "pending": [asdict(p) for p in pending],
         "purchases": [asdict(p) for p in orders],
     }
 

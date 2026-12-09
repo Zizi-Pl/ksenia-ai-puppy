@@ -10,7 +10,7 @@ from unittest import mock
 import isolation  # noqa: F401  (chooses the temporary data folder)
 
 from constants import Shop, StateKey
-from ksenia import app, bones, claude, conversation, handler, limits
+from ksenia import app, bones, claude, conversation, handler, limits, settings_form
 from ksenia.claude import ChatResult
 
 handler.Handler.log_message = lambda *a: None
@@ -42,6 +42,12 @@ class TestEarning(unittest.TestCase):
         self.ctx.settings.values["kosteczki_dziennie"] = 1
         self.ctx.database.set_state(StateKey.BONES_TODAY, {"dzien": "2000-01-01", "ile": 9})
         self.assertTrue(bones.award(self.ctx, True).awarded)
+
+    def test_daily_limit_setting_is_capped(self):
+        merged = settings_form.merge_settings(
+            self.ctx.settings.values, {"kosteczki_dziennie": "5000"}
+        )
+        self.assertEqual(merged["kosteczki_dziennie"], settings_form.MAX_DAILY_BONES)
 
     def test_zero_means_no_limit(self):
         self.ctx.settings.values["kosteczki_dziennie"] = 0
@@ -162,6 +168,17 @@ class TestSpending(unittest.TestCase):
             bones.trick(self.ctx, "salto")
         tricks = [p for p in bones.parent_report(self.ctx)["purchases"] if p["kind"] == Shop.TRICK]
         self.assertEqual([p["status"] for p in tricks], [Shop.PERFORMED] * 2)
+
+    def test_old_pending_orders_stay_on_the_parents_list(self):
+        self.ctx.settings.values["kosteczki_dziennie"] = 0
+        give(self.ctx, 100)
+        reward = bones.add_reward(self.ctx, "Bajka", 1)
+        bones.order(self.ctx, reward)
+        for _ in range(bones.PARENT_ORDER_HISTORY + 5):
+            bones.trick(self.ctx, "lapa")
+        report = bones.parent_report(self.ctx)
+        self.assertNotIn(Shop.PENDING, [p["status"] for p in report["purchases"]])
+        self.assertEqual([p["name"] for p in report["pending"]], ["Bajka"])
 
     def test_reward_validation_and_removal(self):
         for name, price in (("", 5), ("x" * 61, 5), ("Bajka", 0), ("Bajka", "dużo")):
