@@ -2,6 +2,7 @@
 
 // --- animations ---
 const head = document.getElementById('head');
+const muzzle = document.getElementById('muzzle');   // mouth drawn over the collar, moves with the head
 const dog = document.getElementById('dog');
 const tail = document.getElementById('tail');
 let talking = false, timer = null;
@@ -12,14 +13,14 @@ function setMouth(open) {            // open: 0 (closed) .. 1 (wide); dog-rig.js
 
 var startTalking = () => {
   talking = true;
-  head.classList.add('talk'); dog.classList.add('flop'); tail.classList.add('fast');
+  head.classList.add('talk'); muzzle.classList.add('talk'); dog.classList.add('flop'); tail.classList.add('fast');
   clearInterval(timer);
   timer = setInterval(() => setMouth(0.2 + Math.random() * 0.8), 120);
 }
 var stopTalking = () => {
   talking = false;
   clearInterval(timer);
-  head.classList.remove('talk'); dog.classList.remove('flop'); tail.classList.remove('fast');
+  head.classList.remove('talk'); muzzle.classList.remove('talk'); dog.classList.remove('flop'); tail.classList.remove('fast');
   setMouth(0);
 }
 

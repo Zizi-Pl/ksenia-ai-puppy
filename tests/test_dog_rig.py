@@ -89,6 +89,12 @@ class TestDogRig(unittest.TestCase):
         slots = re.findall(r'data-layer="([^"]+)"', read("ksenia.html"))
         self.assertEqual(sorted(slots), sorted(RIG["layers"]))
 
+    def test_open_mouth_is_drawn_over_the_collar(self):
+        # a wide-open jaw reaches the collar; the later element in the SVG is drawn on top
+        slots = re.findall(r'data-layer="([^"]+)"', read("ksenia.html"))
+        self.assertGreater(slots.index("mouth"), slots.index("collar"))
+        self.assertGreater(slots.index("tongue"), slots.index("collar"))
+
     def test_ksenia_js_no_longer_generates_curls(self):
         js = read("ksenia.js")
         self.assertNotIn("curl(", js)

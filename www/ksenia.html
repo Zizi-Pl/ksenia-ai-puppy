@@ -57,9 +57,7 @@
       <g id="earR"><image data-layer="earR"/></g>
       <image data-layer="head"/>
       <image data-layer="eyes"/>
-      <image data-layer="mouth"/>
       <g id="pupils"><image data-layer="pupils"/></g>
-      <image id="tongue" data-layer="tongue"/>
       <g id="lids"><image data-layer="lids"/></g>
       <image data-layer="brows"/>
       <image class="blush" data-layer="blush" opacity=".35"/>
@@ -106,6 +104,11 @@
           <circle cx="148.6" cy="223.4" r=".9" fill="#fff"/><circle cx="151.4" cy="223.4" r=".9" fill="#fff"/>
         </g>
       </g>
+    </g>
+    <!-- the mouth moves with the head but is drawn over the collar, so an open jaw is never hidden -->
+    <g id="muzzle">
+      <image data-layer="mouth"/>
+      <image id="tongue" data-layer="tongue"/>
     </g>
   </g>
   </g>

@@ -29,11 +29,11 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 #dog { transform-origin:150px 318px; animation: breathe 3.2s ease-in-out infinite; }
 @keyframes breathe { 0%,100%{transform:scale(1)} 45%{transform:scale(1.014,0.99)} 60%{transform:scale(1.01,0.994)} }
 
-#head { transform-origin:150px 160px; animation: tilt 6s ease-in-out infinite; }
+#head, #muzzle { transform-origin:150px 160px; animation: tilt 6s ease-in-out infinite; }
 /* overshoot on the way in and out, so the head settles like a real one */
 @keyframes tilt { 0%,60%,100%{transform:rotate(0)} 66%{transform:rotate(-11deg)} 72%,85%{transform:rotate(-9deg)}
                   92%{transform:rotate(1.5deg)} }
-#head.talk { animation: bob .45s ease-in-out infinite; }
+#head.talk, #muzzle.talk { animation: bob .45s ease-in-out infinite; }
 @keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 40%{transform:rotate(2.4deg) translateY(-3.5px)}
                  60%{transform:rotate(1.6deg) translateY(-2.5px)} }
 
@@ -108,7 +108,7 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 #jumper.joy #earL { animation: earL .21s ease-in-out .05s 6; }
 #jumper.joy #earR { animation: earR .21s ease-in-out .05s 6; }
 #earL, #earR { transition: transform .35s ease; }
-svg.think #head { animation: think 2.4s ease-in-out infinite; }
+svg.think #head, svg.think #muzzle { animation: think 2.4s ease-in-out infinite; }
 @keyframes think { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(-11deg) translateY(-2px)} }
 svg.think #pupils { transform: translate(-3px,-4px) !important; }
 svg.wow #earL, svg.listen #earL { transform: translate(-2px,-5px) rotate(16deg); }
@@ -117,7 +117,7 @@ svg.wow #pupils { transform: scale(1.12) !important; transform-origin:150px 105p
 svg.sad #earL { transform: translate(6px,8px) rotate(-10deg); }
 svg.sad #earR { transform: translate(-6px,8px) rotate(10deg); }
 svg.sad #tail { animation-duration: 1.6s; }
-svg.sad #head:not(.talk) { transform: translateY(4px); }
+svg.sad #head:not(.talk), svg.sad #muzzle:not(.talk) { transform: translateY(4px); }
 svg.sleep #lids { transform: scaleY(1) !important; }
 svg.sleep #tail { animation-duration: 3s; }
 .dots::after { content:''; animation: dots 1.2s steps(4) infinite; }
