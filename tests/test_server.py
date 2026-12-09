@@ -172,7 +172,9 @@ class TestServer(unittest.TestCase):
             img = os.path.join(tmp, "dog-test.webp")
             with open(img, "wb") as f:
                 f.write(b"RIFF\x00\x00\x00\x00WEBP")
-            with mock.patch.object(paths, "www_file", lambda name: img if name == "dog-test.webp" else None):
+            with mock.patch.object(
+                paths, "www_file", lambda name: img if name == "dog-test.webp" else None
+            ):
                 code, body, headers = self.get("/dog-test.webp")
         self.assertEqual(code, 200)
         self.assertIn("image/webp", headers["Content-Type"])
