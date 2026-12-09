@@ -386,6 +386,11 @@ def order_hand_over(req, data):
     _shop_call(req, bones.settle_order, data.get("id"), True)
 
 
+@post("/api/purchases/undo", access=Access.PARENT)
+def purchase_undo(req, data):
+    _shop_call(req, bones.undo_purchase, data.get("id"))
+
+
 @post("/api/orders/cancel", access=Access.PARENT)
 def order_cancel(req, data):
     _shop_call(req, bones.settle_order, data.get("id"), False)

@@ -335,3 +335,18 @@ def settle_order(ctx: AppContext, purchase_id, handed_over: bool) -> None:
         if p.status != Shop.PENDING:
             raise ShopError("To zamówienie jest już załatwione.")
         tx.set_purchase_status(p.id, Shop.HANDED_OVER if handed_over else Shop.CANCELLED)
+
+
+def undo_purchase(ctx: AppContext, purchase_id) -> None:
+    """The parent undoes any purchase (e.g. a test one): the bones go back, a wardrobe item is taken
+    off Ksenia and can be bought again, a reward order disappears from the waiting list."""
+    purchase_id = _int_id(purchase_id, "Nie ma takiego zakupu.")
+    with ctx.database.write_transaction() as tx:
+        p = tx.purchase(purchase_id)
+        if not p:
+            raise ShopError("Nie ma takiego zakupu.", 404)
+        if p.status == Shop.CANCELLED:
+            raise ShopError("Ten zakup jest już cofnięty.")
+        tx.set_purchase_status(p.id, Shop.CANCELLED)
+        if p.kind == Shop.WARDROBE:
+            tx.set_state(StateKey.WORN, [i for i in worn_items(tx) if i != p.item])

@@ -40,6 +40,7 @@ PARENT_POST = {
     "/api/rewards/remove",
     "/api/orders/hand_over",
     "/api/orders/cancel",
+    "/api/purchases/undo",
 }
 
 

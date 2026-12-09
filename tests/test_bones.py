@@ -180,6 +180,27 @@ class TestSpending(unittest.TestCase):
         self.assertNotIn(Shop.PENDING, [p["status"] for p in report["purchases"]])
         self.assertEqual([p["name"] for p in report["pending"]], ["Bajka"])
 
+    def test_parent_undoes_any_purchase(self):
+        give(self.ctx, 15)
+        reward = bones.add_reward(self.ctx, "Bajka", 3)
+        bones.buy(self.ctx, "bandana")
+        bones.trick(self.ctx, "obrocik")
+        bones.order(self.ctx, reward)
+        self.assertEqual(bones.balance(self.ctx).balance, 1)
+        for p in bones.parent_report(self.ctx)["purchases"]:
+            bones.undo_purchase(self.ctx, p["id"])
+        report = bones.parent_report(self.ctx)
+        self.assertEqual(report["bones_balance"], 15)
+        self.assertEqual(report["pending"], [])
+        self.assertEqual(bones.worn(self.ctx), [])
+        item = next(i for i in bones.shop(self.ctx)["wardrobe"] if i["id"] == "bandana")
+        self.assertFalse(item["owned"])
+        bones.buy(self.ctx, "bandana")  # can be bought again
+        with self.assertRaisesRegex(bones.ShopError, "już cofnięty"):
+            bones.undo_purchase(self.ctx, report["purchases"][0]["id"])
+        with self.assertRaises(bones.ShopError):
+            bones.undo_purchase(self.ctx, 9999)
+
     def test_reward_validation_and_removal(self):
         for name, price in (("", 5), ("x" * 61, 5), ("Bajka", 0), ("Bajka", "dużo")):
             with self.assertRaises(bones.ShopError):
