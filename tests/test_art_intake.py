@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 import isolation  # noqa: F401  (puts the repository root on sys.path)
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from tools import art_intake
 
@@ -109,6 +109,96 @@ class TestArtIntake(unittest.TestCase):
         lines = []
         code = art_intake.check_folder(folder, rig, lines.append, key_color="#00ff00", fit=True)
         self.assertEqual(code, 0, lines)
+
+    def soft_disc_on_noisy_green(self, name, size=1024, margin=200, specks=False):
+        """A cream disc with a blurred (anti-aliased) fur edge on a slightly noisy green, as models give."""
+        mask = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(mask).ellipse((margin, margin, size - margin, size - margin), fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(4))
+        green = Image.effect_noise((size, size), 12).point(lambda v: max(0, min(255, v - 128)))
+        background = Image.merge("RGB", (green, Image.new("L", (size, size), 245), green))
+        img = Image.composite(Image.new("RGB", (size, size), CREAM[:3]), background, mask)
+        if specks:
+            draw = ImageDraw.Draw(img)
+            for x, y in ((30, 40), (990, 990), (60, 900), (950, 70)):
+                draw.rectangle((x, y, x + 2, y + 2), fill=(120, 90, 60))
+        path = self.path(name)
+        img.save(path, quality=85)
+        return path
+
+    def test_soft_fur_edge_on_noisy_green_leaves_no_green_rim(self):
+        src = self.soft_disc_on_noisy_green("soft.jpg")
+        out = self.path("soft-cut.png")
+        art_intake.remove_flat_background(src, out, "#00ff00", art_intake.KEY_TOLERANCE)
+        with Image.open(out) as img:
+            greenish = [
+                p for p in img.convert("RGBA").getdata() if p[3] > 0 and p[1] - max(p[0], p[2]) > 25
+            ]
+        self.assertEqual(greenish, [])
+
+    def test_green_rim_is_flagged(self):
+        img = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse((40, 40, 360, 360), fill=(151, 228, 114, 255))
+        draw.ellipse((46, 46, 354, 354), fill=CREAM)
+        draw.ellipse((44, 44, 356, 356), outline=(113, 113, 86, 255), width=1)
+        path = self.path("rim.png")
+        img.save(path)
+        self.assertIn(
+            "BACKGROUND_FRINGE",
+            self.codes(path, {"width": 400, "height": 400, "key_color": "#00ff00"}),
+        )
+
+    def test_stray_specks_are_flagged(self):
+        img = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse((60, 60, 340, 340), fill=CREAM)
+        draw.rectangle((10, 380, 12, 382), fill=(120, 90, 60, 255))
+        path = self.path("specks.png")
+        img.save(path)
+        self.assertIn("STRAY_PIXELS", self.codes(path, {"width": 400, "height": 400}))
+
+    def test_specks_are_removed_before_fitting(self):
+        folder = self.path("specks")
+        os.mkdir(folder)
+        src = self.soft_disc_on_noisy_green(os.path.join("specks", "dog-head.jpg"), specks=True)
+        self.assertTrue(os.path.isfile(src))
+        rig = {"layers": {"head": {"file": "dog-head.webp", "px": [300, 300]}}}
+        lines = []
+        code = art_intake.check_folder(folder, rig, lines.append, key_color="#00ff00", fit=True)
+        self.assertEqual(code, 0, lines)
+        with Image.open(os.path.join(folder, "keyed", "dog-head.png")) as img:
+            # trimmed to the disc (about 624 px), not to the specks in the corners (about 1000 px)
+            self.assertLess(img.width, 720)
+
+    def test_variants_of_a_layer_keep_one_shared_framing(self):
+        folder = self.path("mouths")
+        os.mkdir(folder)
+        for variant, box in (("closed", (480, 520, 544, 530)), ("open3", (450, 500, 574, 600))):
+            img = Image.new("RGB", (1024, 1024), (0, 255, 0))
+            ImageDraw.Draw(img).ellipse(box, fill=(122, 39, 48))
+            img.save(os.path.join(folder, "dog-mouth-%s.png" % variant))
+        rig = {
+            "layers": {
+                "mouth": {
+                    "file": {"closed": "dog-mouth-closed.webp", "open3": "dog-mouth-open3.webp"},
+                    "px": [120, 100],
+                }
+            }
+        }
+        lines = []
+        self.assertEqual(
+            art_intake.check_folder(folder, rig, lines.append, key_color="#00ff00", fit=True),
+            0,
+            lines,
+        )
+        widths = {}
+        for variant in ("closed", "open3"):
+            with Image.open(os.path.join(folder, "keyed", "dog-mouth-%s.png" % variant)) as img:
+                bbox = img.getchannel("A").getbbox()
+                widths[variant] = (bbox[2] - bbox[0]) / img.width
+        # the closed mouth (64 px wide) stays about half as wide as the open one (124 px)
+        self.assertAlmostEqual(widths["closed"] / widths["open3"], 64 / 124, delta=0.08)
 
     def test_main_reports_each_layer_and_fails_on_a_bad_one(self):
         folder = self.path("art")

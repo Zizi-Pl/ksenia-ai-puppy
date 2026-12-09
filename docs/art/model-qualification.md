@@ -48,6 +48,8 @@ obejrzy, a potem napisze, co poszło dobrze, co nie i co robimy dalej.
 
 ## Co, jeśli coś nie wyjdzie
 
+- **Znak wodny (mała gwiazdka w rogu):** program sam usuwa małe kropki z dala od rysunku, ale jeśli
+  znak wodny dotyka rysunku albo jest duży w porównaniu z częścią, wytnij go przed wysłaniem.
 - **Nie ma przezroczystości:** to normalne, dlatego prosimy o zielone tło. Program wycina je sam.
 - **Części nie pasują do siebie (B albo C niezaliczone):** generujemy pieska wzorcowego w dużej
   rozdzielczości, a części wycina z niego Claude. Wtedy potrzebne jest tylko dorysowanie zasłoniętych

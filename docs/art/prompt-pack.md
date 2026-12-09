@@ -10,8 +10,8 @@ Plik wygenerowany z `www/dog-rig.json` przez `uv run dev.py art-prompts`. Nie po
    Opisy po polsku są dla Ciebie.
 3. Tło ma być **jednolite zielone (#00FF00)**. Program wytnie je sam i zrobi prawdziwą przezroczystość:
    `uv run dev.py art-check <folder> --key-color #00ff00 --fit`.
-   Zielona obroża ma tło różowo-fioletowe (#FF00FF), więc sprawdzasz ją osobno:
-   `uv run dev.py art-check <folder> --key-color #ff00ff --fit`.
+   Zielona obroża ma tło różowo-fioletowe (#FF00FF): zapisz ją w **osobnym folderze**
+   i sprawdź osobno: `uv run dev.py art-check <inny folder> --key-color #ff00ff --fit`.
 4. Jeśli generator pokaże **szachownicę** (szare i białe kratki) jako „przezroczyste tło”, to nie jest
    prawdziwa przezroczystość, tylko narysowane kratki. Taki obrazek trzeba wygenerować jeszcze raz
    z zielonym tłem.

@@ -13,7 +13,9 @@ The messages are in Polish: the parent reads them.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+import math
 import os
 import sys
 from collections.abc import Callable
@@ -38,12 +40,22 @@ FRINGE_KEY_SHARE = 0.05
 WEBP_QUALITY = 85
 # Image models never give exactly one green: allow this much difference from the key colour.
 KEY_TOLERANCE = 40
+# Spill (how much green stands out over red and blue) at which a pixel is opaque / fully cleared.
+SPILL_OPAQUE = 20
+SPILL_CLEAR = 100
+# Spill on the silhouette band that counts as a background rim.
+FRINGE_SPILL = 25
+# Separate specks smaller than this share of the main drawing are stray pixels.
+STRAY_SHARE = 0.005
+ISLAND_GRID = 256
 
 
 @dataclass
 class Issue:
     layer: str
-    code: str  # NOT_IMAGE, NO_ALPHA, FAKE_CHECKERBOARD, BACKGROUND_FRINGE, NO_MARGIN, WRONG_SIZE, WRONG_ASPECT
+    # NOT_IMAGE, NO_ALPHA, FAKE_CHECKERBOARD, BACKGROUND_FRINGE, STRAY_PIXELS, NO_MARGIN,
+    # WRONG_SIZE, WRONG_ASPECT
+    code: str
     message: str
 
 
@@ -102,13 +114,16 @@ def _has_fringe(img: Image.Image, key_color: str | None) -> bool:
     inside_luma = ImageStat.Stat(luma, inside).median[0]
     if edge_luma > FRINGE_MIN_LUMA and edge_luma - inside_luma > FRINGE_LIGHTER_BY:
         return True
-    if key_color:
-        key = Image.new("RGB", img.size, parse_color(key_color))
-        distance = ImageChops.difference(img.convert("RGB"), key).convert("L")
-        close = distance.point(lambda d: 255 if d < 60 else 0)
-        edge_count = ImageStat.Stat(edge).sum[0] / 255
-        close_on_edge = ImageStat.Stat(ImageChops.multiply(close, edge)).sum[0] / 255
-        if edge_count and close_on_edge / edge_count > FRINGE_KEY_SHARE:
+    split = _key_channels(parse_color(key_color)) if key_color else None
+    if split:
+        visible = img.getchannel("A").point(lambda a: 255 if a > 0 else 0)
+        transparent = img.getchannel("A").point(lambda a: 255 if a == 0 else 0)
+        band = ImageChops.multiply(visible, transparent.filter(ImageFilter.MaxFilter(7)))
+        spill = _spill(list(img.convert("RGB").split()), *split)
+        tinted = spill.point(lambda v: 255 if v > FRINGE_SPILL else 0)
+        band_count = ImageStat.Stat(band).sum[0] / 255
+        tinted_on_band = ImageStat.Stat(ImageChops.multiply(tinted, band)).sum[0] / 255
+        if band_count and tinted_on_band / band_count > FRINGE_KEY_SHARE:
             return True
     return False
 
@@ -173,6 +188,14 @@ def check_layer(name: str, path: str, spec: dict) -> list[Issue]:
         issues.append(
             Issue(name, "NO_MARGIN", "rysunek dotyka brzegu obrazka, potrzebny jest pusty margines")
         )
+    if _stray_islands(rgba.getchannel("A"))[0]:
+        issues.append(
+            Issue(
+                name,
+                "STRAY_PIXELS",
+                "oderwane kropki lub plamki obok rysunku (np. resztki tła, znak wodny)",
+            )
+        )
     if _has_fringe(rgba, spec.get("key_color")):
         issues.append(
             Issue(name, "BACKGROUND_FRINGE", "jasna lub kolorowa obwódka po tle wokół rysunku")
@@ -180,47 +203,153 @@ def check_layer(name: str, path: str, spec: dict) -> list[Issue]:
     return issues
 
 
-def remove_flat_background(path: str, out_path: str, key_color: str, tolerance: int = 24) -> None:
+def _key_channels(key: tuple[int, int, int]) -> tuple[list[int], list[int]] | None:
+    """For a saturated key such as pure green: its strong channels and its weak channels."""
+    strong = [i for i, c in enumerate(key) if c >= 200]
+    weak = [i for i, c in enumerate(key) if c <= 55]
+    return (strong, weak) if strong and weak and len(strong) + len(weak) == 3 else None
+
+
+def _spill(channels: list[Image.Image], strong: list[int], weak: list[int]) -> Image.Image:
+    """How much the key's strong channels exceed the others, per pixel (0 where they do not)."""
+    low = functools.reduce(ImageChops.darker, [channels[i] for i in strong])
+    high = functools.reduce(ImageChops.lighter, [channels[i] for i in weak])
+    return ImageChops.subtract(low, high)
+
+
+def _small_mask(alpha: Image.Image) -> tuple[Image.Image, float]:
+    """The visible area (alpha > 64) shrunk to at most ISLAND_GRID px, and the shrink factor."""
+    mask = alpha.point(lambda a: 255 if a > 64 else 0)
+    scale = min(1.0, ISLAND_GRID / max(mask.size))
+    size = (max(1, round(mask.width * scale)), max(1, round(mask.height * scale)))
+    small = mask.resize(size, Image.Resampling.BOX).point(lambda v: 255 if v > 0 else 0)
+    return small, scale
+
+
+def _islands(small: Image.Image) -> list[list[tuple[int, int]]]:
+    """Connected visible areas of a small mask, largest first."""
+    w, h = small.size
+    pixels = small.load()
+    assert pixels is not None
+    seen = set()
+    islands = []
+    for y in range(h):
+        for x in range(w):
+            if pixels[x, y] == 0 or (x, y) in seen:
+                continue
+            seen.add((x, y))
+            stack, island = [(x, y)], []
+            while stack:
+                cx, cy = stack.pop()
+                island.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and pixels[nx, ny]:
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            islands.append(island)
+    return sorted(islands, key=len, reverse=True)
+
+
+def _stray_islands(alpha: Image.Image) -> tuple[list[list[tuple[int, int]]], Image.Image, float]:
+    small, scale = _small_mask(alpha)
+    islands = _islands(small)
+    if not islands:
+        return [], small, scale
+    limit = len(islands[0]) * STRAY_SHARE
+    return [i for i in islands if len(i) < limit], small, scale
+
+
+def remove_stray_pixels(img: Image.Image) -> Image.Image:
+    """Clear small specks (background noise, a watermark) that are not part of the drawing."""
+    alpha = img.getchannel("A")
+    stray, small, scale = _stray_islands(alpha)
+    if not stray:
+        return img
+    keep = small.copy()
+    for island in stray:
+        for xy in island:
+            keep.putpixel(xy, 0)
+    keep = keep.resize(img.size, Image.Resampling.NEAREST)
+    grow = 2 * math.ceil(1 / scale) + 1
+    keep = keep.filter(ImageFilter.MaxFilter(grow))
+    out = img.copy()
+    out.putalpha(ImageChops.darker(alpha, keep))
+    return out
+
+
+def remove_flat_background(
+    path: str, out_path: str, key_color: str, tolerance: int = KEY_TOLERANCE
+) -> None:
     """Turn a flat background colour into real transparency and write the result as PNG.
 
-    Pixels within `tolerance` of the key colour become transparent, pixels up to three times as far
-    fade in, and the key colour is taken out of the semi-transparent edge so no coloured rim stays.
+    For a saturated key (pure green or magenta) transparency follows how much the key's channels
+    stand out ("spill"), so fur blended with the background fades out instead of keeping a green rim,
+    and the key colour is taken out of every pixel that stays visible. Other key colours use the plain
+    distance from the key. Small specks left on the background are cleared.
     """
     key = parse_color(key_color)
     with Image.open(path) as opened:
         img = opened.convert("RGBA")
-    dominant = [i for i, c in enumerate(key) if c >= 200]
-    others = [i for i in range(3) if i not in dominant]
-    out = []
-    pixels: list[tuple[int, int, int, int]] = list(img.getdata())  # type: ignore[call-overload]
-    for r, g, b, a in pixels:
-        rgb = [r, g, b]
-        distance = max(abs(rgb[i] - key[i]) for i in range(3))
-        if distance <= tolerance:
-            out.append((0, 0, 0, 0))
-            continue
-        if distance < tolerance * 3:
-            a = min(a, round(255 * (distance - tolerance) / (tolerance * 2)))
-            if dominant and others:
-                limit = max(rgb[i] for i in others)
-                for i in dominant:
-                    rgb[i] = min(rgb[i], limit)
-        out.append((rgb[0], rgb[1], rgb[2], a))
-    img.putdata(out)
-    img.save(out_path, "PNG")
+    r, g, b, a = img.split()
+    channels = [r, g, b]
+    split = _key_channels(key)
+    if split:
+        strong, weak = split
+        high = functools.reduce(ImageChops.lighter, [channels[i] for i in weak])
+        span = SPILL_CLEAR - SPILL_OPAQUE
+        key_alpha = _spill(channels, strong, weak).point(
+            lambda s: (
+                255
+                if s <= SPILL_OPAQUE
+                else 0
+                if s >= SPILL_CLEAR
+                else round(255 * (SPILL_CLEAR - s) / span)
+            )
+        )
+        for i in strong:
+            channels[i] = ImageChops.darker(channels[i], high)
+    else:
+        diff = ImageChops.difference(img.convert("RGB"), Image.new("RGB", img.size, key)).split()
+        distance = functools.reduce(ImageChops.lighter, diff)
+        key_alpha = distance.point(
+            lambda d: (
+                0
+                if d <= tolerance
+                else 255
+                if d >= 3 * tolerance
+                else round(255 * (d - tolerance) / (2 * tolerance))
+            )
+        )
+    out = Image.merge("RGBA", (*channels, ImageChops.darker(a, key_alpha)))
+    remove_stray_pixels(out).save(out_path, "PNG")
 
 
-def fit_to_layer(path: str, out_path: str, px: list[int], margin_share: float = 0.04) -> None:
-    """Trim a cut-out part to its drawing and pad it, centred, to the layer's shape.
+def drawing_box(path: str) -> tuple[int, int, int, int] | None:
+    """The box around the solid part of the drawing, ignoring faint pixels and single specks."""
+    with Image.open(path) as opened:
+        alpha = opened.convert("RGBA").getchannel("A")
+    mask = alpha.point(lambda v: 255 if v > 64 else 0)
+    return mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3)).getbbox()
+
+
+def fit_to_layer(
+    path: str,
+    out_path: str,
+    px: list[int],
+    margin_share: float = 0.04,
+    box: tuple[int, int, int, int] | None = None,
+) -> None:
+    """Crop a cut-out part (to `box`, else to its own drawing) and pad it, centred, to the layer's shape.
 
     Image models return a few fixed shapes (square, 3:4, 16:9...); the rig wants each layer's own
-    shape. The position inside the layer is fitted to the real art afterwards.
+    shape. All variants of one layer are cropped with one shared `box`, so they keep the same scale
+    and position relative to each other. The layer's place on the dog is fitted afterwards.
     """
     with Image.open(path) as opened:
         img = opened.convert("RGBA")
-    bbox = img.getchannel("A").point(lambda a: 255 if a > 0 else 0).getbbox()
-    if bbox:
-        img = img.crop(bbox)
+    box = box or drawing_box(path)
+    if box:
+        img = img.crop(box)
     w, h = img.size
     target = px[0] / px[1]
     inner_w, inner_h = (w, round(w / target)) if w / h > target else (round(h * target), h)
@@ -259,6 +388,44 @@ def install_layer(src: str, dest: str, px: list[int]) -> None:
     img.save(dest, "WEBP", quality=WEBP_QUALITY, method=6)
 
 
+def _union(boxes: list[tuple[int, int, int, int]]) -> tuple[int, int, int, int] | None:
+    if not boxes:
+        return None
+    return (
+        min(b[0] for b in boxes),
+        min(b[1] for b in boxes),
+        max(b[2] for b in boxes),
+        max(b[3] for b in boxes),
+    )
+
+
+def _cut_out(
+    folder: str, delivered: dict[str, str], key_color: str, px: list[int], fit: bool
+) -> dict[str, str]:
+    """Key out the background of one layer's files (to <folder>/keyed/) and fit them together."""
+    keyed_dir = os.path.join(folder, "keyed")
+    os.makedirs(keyed_dir, exist_ok=True)
+    keyed = {}
+    for file_name, path in delivered.items():
+        out = os.path.join(keyed_dir, os.path.splitext(file_name)[0] + ".png")
+        try:
+            remove_flat_background(path, out, key_color)
+            keyed[file_name] = out
+        except (OSError, UnidentifiedImageError):
+            keyed[file_name] = path  # reported as NOT_IMAGE by the check
+    if fit:
+        cut = [p for f, p in keyed.items() if p != delivered[f]]
+        sizes = set()
+        for p in cut:
+            with Image.open(p) as img:
+                sizes.add(img.size)
+        # Variants delivered on the same canvas share one crop box, so they keep one scale.
+        shared = _union([b for b in map(drawing_box, cut) if b]) if len(sizes) == 1 else None
+        for p in cut:
+            fit_to_layer(p, p, px, box=shared)
+    return {**delivered, **keyed}
+
+
 def check_folder(
     folder: str,
     rig: dict,
@@ -271,36 +438,33 @@ def check_folder(
     failed = 0
     passed = 0
     missing = []
-    keyed_dir = os.path.join(folder, "keyed")
-    for file_name, (layer, px) in sorted(layer_files(rig).items()):
+    by_layer: dict[str, dict[str, str]] = {}
+    files = layer_files(rig)
+    for file_name in sorted(files):
         path = find_delivered(folder, file_name)
-        if not path:
-            missing.append(os.path.splitext(file_name)[0])
-            continue
-        stem = os.path.splitext(file_name)[0]
-        if key_color:
-            os.makedirs(keyed_dir, exist_ok=True)
-            keyed = os.path.join(keyed_dir, stem + ".png")
-            try:
-                remove_flat_background(path, keyed, key_color, KEY_TOLERANCE)
-                if fit:
-                    fit_to_layer(keyed, keyed, px)
-                path = keyed
-            except (OSError, UnidentifiedImageError):
-                pass  # reported as NOT_IMAGE below
-        issues = check_layer(layer, path, {"width": px[0], "height": px[1], "key_color": key_color})
-        if issues:
-            failed += 1
-            out(f"ŹLE   {stem}:")
-            for issue in issues:
-                out(f"        {issue.code}: {issue.message}")
-            continue
-        passed += 1
-        if install_to:
-            install_layer(path, os.path.join(install_to, file_name), px)
-            out(f"OK    {stem} (zapisany do {os.path.join(install_to, file_name)})")
+        if path:
+            by_layer.setdefault(files[file_name][0], {})[file_name] = path
         else:
-            out(f"OK    {stem}")
+            missing.append(os.path.splitext(file_name)[0])
+    for layer, delivered in by_layer.items():
+        px = files[next(iter(delivered))][1]
+        paths = _cut_out(folder, delivered, key_color, px, fit) if key_color else delivered
+        for file_name, path in sorted(paths.items()):
+            stem = os.path.splitext(file_name)[0]
+            spec = {"width": px[0], "height": px[1], "key_color": key_color}
+            issues = check_layer(layer, path, spec)
+            if issues:
+                failed += 1
+                out(f"ŹLE   {stem}:")
+                for issue in issues:
+                    out(f"        {issue.code}: {issue.message}")
+                continue
+            passed += 1
+            if install_to:
+                install_layer(path, os.path.join(install_to, file_name), px)
+                out(f"OK    {stem} (zapisany do {os.path.join(install_to, file_name)})")
+            else:
+                out(f"OK    {stem}")
     if missing:
         out(f"Jeszcze nie ma ({len(missing)}): " + ", ".join(missing))
     out(f"Dobrze: {passed}, do poprawy: {failed}, brakuje: {len(missing)}")
