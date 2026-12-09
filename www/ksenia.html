@@ -52,32 +52,6 @@
     <g id="pawL"><image data-layer="pawL"/></g>
     <g id="pawR"><image data-layer="pawR"/></g>
 
-    <!-- wardrobe items (bought with bones) are hidden until worn: class "acc", id "acc-<item id>" -->
-    <g id="acc-bandana" class="acc">
-      <path d="M110 176 Q150 200 190 176 L150 240 Z" fill="#2563eb" stroke="#1e40af" stroke-width="1.5" stroke-linejoin="round"/>
-      <g fill="#fff" opacity=".9">
-        <circle cx="130" cy="193" r="2.6"/><circle cx="170" cy="193" r="2.6"/><circle cx="150" cy="222" r="2.6"/>
-        <circle cx="140" cy="208" r="2.2"/><circle cx="160" cy="208" r="2.2"/><circle cx="182" cy="182" r="2"/><circle cx="118" cy="182" r="2"/>
-      </g>
-    </g>
-    <g id="collar">
-      <image data-layer="collar"/>
-      <g id="tag">
-        <image data-layer="tag"/>
-        <text x="150" y="207" text-anchor="middle" font-size="6.5" font-weight="700" fill="#7a5a12" font-family="system-ui,sans-serif">Ksenia</text>
-        <g id="acc-pajaczek" class="acc">
-          <path d="M150 216 v6" stroke="#6b7280" stroke-width="1"/>
-          <g stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round">
-            <path d="M146 227 l-6 -4 l-2 -4 M146 229 l-7 0 l-3 -3 M146 231 l-6 3 l-2 4 M147 233 l-4 5 l0 4"/>
-            <path d="M154 227 l6 -4 l2 -4 M154 229 l7 0 l3 -3 M154 231 l6 3 l2 4 M153 233 l4 5 l0 4"/>
-          </g>
-          <ellipse cx="150" cy="231" rx="5" ry="6" fill="#1f2937"/>
-          <circle cx="150" cy="224" r="3.4" fill="#1f2937"/>
-          <circle cx="148.6" cy="223.4" r=".9" fill="#fff"/><circle cx="151.4" cy="223.4" r=".9" fill="#fff"/>
-        </g>
-      </g>
-    </g>
-
     <g id="head">
       <g id="earL"><image data-layer="earL"/></g>
       <g id="earR"><image data-layer="earR"/></g>
@@ -90,20 +64,47 @@
       <image data-layer="brows"/>
       <image class="blush" data-layer="blush" opacity=".35"/>
 
-      <g id="acc-okulary" class="acc">
+      <g id="acc-okulary" class="acc" transform="translate(150 105) scale(.92) translate(-150 -112)">
         <path d="M111 108 L90 102 M189 108 L210 102" stroke="#15151a" stroke-width="3" stroke-linecap="round"/>
         <path d="M142 109 Q150 103 158 109" stroke="#15151a" stroke-width="3" fill="none"/>
         <rect x="110" y="100" width="32" height="23" rx="9" fill="#15151a" opacity=".93"/>
         <rect x="158" y="100" width="32" height="23" rx="9" fill="#15151a" opacity=".93"/>
         <path d="M116 106 l8 -2 M164 106 l8 -2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
       </g>
-      <g id="acc-czapka" class="acc">
+      <g id="acc-czapka" class="acc" transform="translate(150 72) scale(.78) translate(-150 -86)">
         <path d="M198 80 Q238 68 250 84 Q236 96 196 90 Z" fill="#111827"/>
         <path d="M90 86 C88 38 212 38 210 86 Q150 72 90 86 Z" fill="#e11d48"/>
         <path d="M150 46 C140 60 138 72 139 80 M150 46 C160 60 162 72 161 80" stroke="#9f1239" stroke-width="1.6" fill="none"/>
         <path d="M90 86 Q150 72 210 86" stroke="#111827" stroke-width="5" fill="none" stroke-linecap="round"/>
         <circle cx="150" cy="46" r="4.5" fill="#111827"/>
         <text x="122" y="72" font-size="13" font-weight="900" fill="#fff" font-family="system-ui,sans-serif">K</text>
+      </g>
+    </g>
+
+    <!-- the collar sits over the bottom of the head, hiding the seam when the head tilts -->
+    <!-- wardrobe items (bought with bones) are hidden until worn: class "acc", id "acc-<item id>" -->
+    <g id="acc-bandana" class="acc" transform="translate(150 160) scale(.8) translate(-150 -176)">
+      <path d="M110 176 Q150 200 190 176 L150 240 Z" fill="#2563eb" stroke="#1e40af" stroke-width="1.5" stroke-linejoin="round"/>
+      <g fill="#fff" opacity=".9">
+        <circle cx="130" cy="193" r="2.6"/><circle cx="170" cy="193" r="2.6"/><circle cx="150" cy="222" r="2.6"/>
+        <circle cx="140" cy="208" r="2.2"/><circle cx="160" cy="208" r="2.2"/><circle cx="182" cy="182" r="2"/><circle cx="118" cy="182" r="2"/>
+      </g>
+    </g>
+    <g id="collar">
+      <image data-layer="collar"/>
+      <g id="tag">
+        <image data-layer="tag"/>
+        <text x="150" y="187" text-anchor="middle" font-size="4" font-weight="700" fill="#7a5a12" font-family="system-ui,sans-serif">Ksenia</text>
+        <g id="acc-pajaczek" class="acc" transform="translate(150 198) scale(.75) translate(-150 -216)">
+          <path d="M150 216 v6" stroke="#6b7280" stroke-width="1"/>
+          <g stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round">
+            <path d="M146 227 l-6 -4 l-2 -4 M146 229 l-7 0 l-3 -3 M146 231 l-6 3 l-2 4 M147 233 l-4 5 l0 4"/>
+            <path d="M154 227 l6 -4 l2 -4 M154 229 l7 0 l3 -3 M154 231 l6 3 l2 4 M153 233 l4 5 l0 4"/>
+          </g>
+          <ellipse cx="150" cy="231" rx="5" ry="6" fill="#1f2937"/>
+          <circle cx="150" cy="224" r="3.4" fill="#1f2937"/>
+          <circle cx="148.6" cy="223.4" r=".9" fill="#fff"/><circle cx="151.4" cy="223.4" r=".9" fill="#fff"/>
+        </g>
       </g>
     </g>
   </g>

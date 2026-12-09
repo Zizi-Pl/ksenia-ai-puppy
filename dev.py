@@ -14,6 +14,7 @@ Tasks:
   hooks                  install the git hooks (pre-commit, pre-push)
   art-check <folder>     check the dog's layer images (see tools/art_intake.py)
   art-prompts            write docs/art/prompt-pack.md from www/dog-rig.json
+  art-fit <folder>       place cut-out layers (same canvas as the reference dog) into the rig, write WebP to www/
   build [--quiet]        tests + PyInstaller -> Ksenia/Ksenia.exe (see build.py)
 """
 
@@ -65,6 +66,7 @@ TASKS = {
     "build": [["build.py"]],
     "art-check": [["-m", "tools.art_intake"]],
     "art-prompts": [["-m", "tools.prompt_pack"]],
+    "art-fit": [["-m", "tools.fit_rig"]],
 }
 
 

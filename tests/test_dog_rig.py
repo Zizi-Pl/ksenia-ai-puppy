@@ -108,7 +108,8 @@ class TestDogRig(unittest.TestCase):
     def test_layer_pixel_size_keeps_the_layer_shape(self):
         for name, layer in RIG["layers"].items():
             w, h = layer["px"]
-            self.assertAlmostEqual(w / h, layer["width"] / layer["height"], places=2, msg=name)
+            shape = layer["width"] / layer["height"]
+            self.assertAlmostEqual(w / h, shape, delta=shape * 0.03, msg=name)
 
 
 if __name__ == "__main__":

@@ -32,11 +32,11 @@ Draw a cute puppy with cream-coloured curly fur (like a small poodle mix), big f
 ### `body`
 
 - Co to jest: tułów z tylnymi łapami, bez głowy i bez przednich łap
-- Rozmiar docelowy: 296x308 px (po wycięciu i dopasowaniu)
+- Rozmiar docelowy: 280x352 px (po wycięciu i dopasowaniu)
 - Punkt obrotu (w układzie pieska): 150, 318
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-body.png`** (w programie: `dog-body.webp`), tło #00FF00, rozmiar 296x308:
+**Zapisz jako `dog-body.png`** (w programie: `dog-body.webp`), tło #00FF00, rozmiar 280x352:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the body: chest, belly and the sitting hind legs, without the head, the ears, the tail, the collar and the two front legs. Continue the fur up into the neck under where the head was, and down behind the front legs. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -47,11 +47,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `head`
 
 - Co to jest: głowa z pyszczkiem i noskiem, ale bez oczu, brwi i buzi
-- Rozmiar docelowy: 312x276 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 170
+- Rozmiar docelowy: 202x316 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 160
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-head.png`** (w programie: `dog-head.webp`), tło #00FF00, rozmiar 312x276:
+**Zapisz jako `dog-head.png`** (w programie: `dog-head.webp`), tło #00FF00, rozmiar 202x316:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the head, with the muzzle and the black nose, but without the eyes, the eyebrows and the mouth: fill those places with the same fur, as a blank face. Continue the fur a little below the chin, where the head overlaps the neck. No ears. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -62,11 +62,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `earL`
 
 - Co to jest: ucho po lewej stronie obrazka
-- Rozmiar docelowy: 128x192 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 100, 96
+- Rozmiar docelowy: 96x188 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 110, 69
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-ear-left.png`** (w programie: `dog-ear-left.webp`), tło #00FF00, rozmiar 128x192:
+**Zapisz jako `dog-ear-left.png`** (w programie: `dog-ear-left.webp`), tło #00FF00, rozmiar 96x188:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the ear on the left side of the picture. Continue the top of the ear a little, where it is hidden under the head. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -75,11 +75,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `earR`
 
 - Co to jest: ucho po prawej stronie obrazka
-- Rozmiar docelowy: 128x192 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 200, 96
+- Rozmiar docelowy: 96x188 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 191, 69
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-ear-right.png`** (w programie: `dog-ear-right.webp`), tło #00FF00, rozmiar 128x192:
+**Zapisz jako `dog-ear-right.png`** (w programie: `dog-ear-right.webp`), tło #00FF00, rozmiar 96x188:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the ear on the right side of the picture. Continue the top of the ear a little, where it is hidden under the head. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -90,11 +90,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `tail`
 
 - Co to jest: ogon
-- Rozmiar docelowy: 136x176 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 212, 258
+- Rozmiar docelowy: 92x150 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 216, 281
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-tail.png`** (w programie: `dog-tail.webp`), tło #00FF00, rozmiar 136x176:
+**Zapisz jako `dog-tail.png`** (w programie: `dog-tail.webp`), tło #00FF00, rozmiar 92x150:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the tail. Continue the base of the tail a little, where it is hidden behind the body. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -105,11 +105,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `pawL`
 
 - Co to jest: przednia łapa po lewej stronie obrazka
-- Rozmiar docelowy: 96x208 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 124, 236
+- Rozmiar docelowy: 117x321 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 122, 170
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-paw-left.png`** (w programie: `dog-paw-left.webp`), tło #00FF00, rozmiar 96x208:
+**Zapisz jako `dog-paw-left.png`** (w programie: `dog-paw-left.webp`), tło #00FF00, rozmiar 117x321:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the front leg on the left side of the picture, with its paw. Continue the top of the leg a little, where it is hidden under the chest. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -118,11 +118,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `pawR`
 
 - Co to jest: przednia łapa po prawej stronie obrazka
-- Rozmiar docelowy: 96x208 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 176, 236
+- Rozmiar docelowy: 114x323 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 178, 170
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-paw-right.png`** (w programie: `dog-paw-right.webp`), tło #00FF00, rozmiar 96x208:
+**Zapisz jako `dog-paw-right.png`** (w programie: `dog-paw-right.webp`), tło #00FF00, rozmiar 114x323:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the front leg on the right side of the picture, with its paw. Continue the top of the leg a little, where it is hidden under the chest. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -133,35 +133,35 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `eyes`
 
 - Co to jest: oczy (bez źrenic, bo źrenice to osobna warstwa i chodzą na boki)
-- Rozmiar docelowy: 176x80 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 112
+- Rozmiar docelowy: 141x47 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 105
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-eyes-open.png` (open)** (w programie: `dog-eyes-open.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-eyes-open.png` (open)** (w programie: `dog-eyes-open.webp`), tło #00FF00, rozmiar 141x47:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only both eyes. Big round dark-brown eyes, open, WITHOUT the black pupils and WITHOUT the white shine dots. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-eyes-closed.png` (closed)** (w programie: `dog-eyes-closed.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-eyes-closed.png` (closed)** (w programie: `dog-eyes-closed.webp`), tło #00FF00, rozmiar 141x47:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only both eyes. Eyes gently closed, as when sleeping: soft curved lines. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-eyes-happy.png` (happy)** (w programie: `dog-eyes-happy.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-eyes-happy.png` (happy)** (w programie: `dog-eyes-happy.webp`), tło #00FF00, rozmiar 141x47:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only both eyes. Eyes squinting happily: upward curved arcs, like a big smile. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-eyes-wide.png` (wide)** (w programie: `dog-eyes-wide.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-eyes-wide.png` (wide)** (w programie: `dog-eyes-wide.webp`), tło #00FF00, rozmiar 141x47:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only both eyes. Eyes wide open in surprise, larger and rounder, WITHOUT the black pupils and WITHOUT the white shine dots. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-eyes-sad.png` (sad)** (w programie: `dog-eyes-sad.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-eyes-sad.png` (sad)** (w programie: `dog-eyes-sad.webp`), tło #00FF00, rozmiar 141x47:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only both eyes. Sad open eyes, upper lids drooping towards the outer corners, WITHOUT the black pupils and WITHOUT the white shine dots. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -170,11 +170,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `pupils`
 
 - Co to jest: same źrenice z białymi błyskami
-- Rozmiar docelowy: 176x80 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 112
+- Rozmiar docelowy: 118x32 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 105
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-pupils.png`** (w programie: `dog-pupils.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-pupils.png`** (w programie: `dog-pupils.webp`), tło #00FF00, rozmiar 118x32:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the two black pupils with their small white shine dots, without the rest of the eyes. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -183,11 +183,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `lids`
 
 - Co to jest: powieki do mrugania (łatki futra zasłaniające oczy)
-- Rozmiar docelowy: 176x80 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 112
+- Rozmiar docelowy: 185x87 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 105
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-lids.png`** (w programie: `dog-lids.webp`), tło #00FF00, rozmiar 176x80:
+**Zapisz jako `dog-lids.png`** (w programie: `dog-lids.webp`), tło #00FF00, rozmiar 185x87:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only two closed eyelids: two patches of the same cream fur, each exactly covering one eye. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -196,29 +196,29 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `brows`
 
 - Co to jest: brwi
-- Rozmiar docelowy: 184x48 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 92
+- Rozmiar docelowy: 192x73 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 95
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-brows-neutral.png` (neutral)** (w programie: `dog-brows-neutral.webp`), tło #00FF00, rozmiar 184x48:
+**Zapisz jako `dog-brows-neutral.png` (neutral)** (w programie: `dog-brows-neutral.webp`), tło #00FF00, rozmiar 192x73:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the two eyebrow tufts above the eyes. Eyebrows in a calm, neutral position. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-brows-raised.png` (raised)** (w programie: `dog-brows-raised.webp`), tło #00FF00, rozmiar 184x48:
+**Zapisz jako `dog-brows-raised.png` (raised)** (w programie: `dog-brows-raised.webp`), tło #00FF00, rozmiar 192x73:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the two eyebrow tufts above the eyes. Eyebrows raised high, curious or surprised. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-brows-worried.png` (worried)** (w programie: `dog-brows-worried.webp`), tło #00FF00, rozmiar 184x48:
+**Zapisz jako `dog-brows-worried.png` (worried)** (w programie: `dog-brows-worried.webp`), tło #00FF00, rozmiar 192x73:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the two eyebrow tufts above the eyes. Eyebrows with the inner ends raised, worried and sad. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-brows-relaxed.png` (relaxed)** (w programie: `dog-brows-relaxed.webp`), tło #00FF00, rozmiar 184x48:
+**Zapisz jako `dog-brows-relaxed.png` (relaxed)** (w programie: `dog-brows-relaxed.webp`), tło #00FF00, rozmiar 192x73:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the two eyebrow tufts above the eyes. Eyebrows soft and slightly lowered, content and relaxed. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -227,41 +227,41 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `mouth`
 
 - Co to jest: buzia (pod noskiem)
-- Rozmiar docelowy: 112x96 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 150
+- Rozmiar docelowy: 142x93 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 145
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-mouth-closed.png` (closed)** (w programie: `dog-mouth-closed.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-closed.png` (closed)** (w programie: `dog-mouth-closed.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth closed: a small calm mouth line. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-mouth-open1.png` (open1)** (w programie: `dog-mouth-open1.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-open1.png` (open1)** (w programie: `dog-mouth-open1.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth slightly open, a little of the dark inside visible. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-mouth-open2.png` (open2)** (w programie: `dog-mouth-open2.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-open2.png` (open2)** (w programie: `dog-mouth-open2.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth half open, the tip of the tongue visible inside. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-mouth-open3.png` (open3)** (w programie: `dog-mouth-open3.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-open3.png` (open3)** (w programie: `dog-mouth-open3.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth wide open, as when barking or laughing. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-mouth-smile.png` (smile)** (w programie: `dog-mouth-smile.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-smile.png` (smile)** (w programie: `dog-mouth-smile.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth closed with a happy upturned smile. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-mouth-sad.png` (sad)** (w programie: `dog-mouth-sad.webp`), tło #00FF00, rozmiar 112x96:
+**Zapisz jako `dog-mouth-sad.png` (sad)** (w programie: `dog-mouth-sad.webp`), tło #00FF00, rozmiar 142x93:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth closed with the corners turned down, sad. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -270,11 +270,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `tongue`
 
 - Co to jest: język wystawiony przy dyszeniu
-- Rozmiar docelowy: 64x76 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 160
+- Rozmiar docelowy: 30x38 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 153
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-tongue.png`** (w programie: `dog-tongue.webp`), tło #00FF00, rozmiar 64x76:
+**Zapisz jako `dog-tongue.png`** (w programie: `dog-tongue.webp`), tło #00FF00, rozmiar 30x38:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only a pink tongue hanging out, as when a puppy pants, without the mouth around it. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -283,8 +283,8 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `blush`
 
 - Co to jest: rumieńce na policzkach
-- Rozmiar docelowy: 240x48 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 140
+- Rozmiar docelowy: 169x31 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 125
 - Plik: `dog-blush.webp`
 - **Tego nie generujesz.** Claude dorysuje to programem (miękki, półprzezroczysty kształt).
 
@@ -293,23 +293,23 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `collar`
 
 - Co to jest: obroża bez zawieszki
-- Rozmiar docelowy: 184x92 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 180
+- Rozmiar docelowy: 157x59 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 166
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-collar-pink.png` (pink)** (w programie: `dog-collar-pink.webp`), tło #00FF00, rozmiar 184x92:
+**Zapisz jako `dog-collar-pink.png` (pink)** (w programie: `dog-collar-pink.webp`), tło #00FF00, rozmiar 157x59:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the collar, as a band around the neck seen from the front, without the tag. The collar is pink. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-collar-blue.png` (blue)** (w programie: `dog-collar-blue.webp`), tło #00FF00, rozmiar 184x92:
+**Zapisz jako `dog-collar-blue.png` (blue)** (w programie: `dog-collar-blue.webp`), tło #00FF00, rozmiar 157x59:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the collar, as a band around the neck seen from the front, without the tag. The collar is blue. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-**Zapisz jako `dog-collar-green.png` (green)** (w programie: `dog-collar-green.webp`), tło #FF00FF, rozmiar 184x92:
+**Zapisz jako `dog-collar-green.png` (green)** (w programie: `dog-collar-green.webp`), tło #FF00FF, rozmiar 157x59:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the collar, as a band around the neck seen from the front, without the tag. The collar is green. Replace everything else with a plain solid flat colour #FF00FF, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -318,11 +318,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `tag`
 
 - Co to jest: złota zawieszka w kształcie serduszka
-- Rozmiar docelowy: 88x76 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 193
+- Rozmiar docelowy: 45x82 px (po wycięciu i dopasowaniu)
+- Punkt obrotu (w układzie pieska): 150, 167
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-tag.png`** (w programie: `dog-tag.webp`), tło #00FF00, rozmiar 88x76:
+**Zapisz jako `dog-tag.png`** (w programie: `dog-tag.webp`), tło #00FF00, rozmiar 45x82:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the golden heart-shaped tag with its small ring, without the collar. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
@@ -333,7 +333,7 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `shadow`
 
 - Co to jest: cień pod pieskiem
-- Rozmiar docelowy: 368x56 px (po wycięciu i dopasowaniu)
+- Rozmiar docelowy: 296x31 px (po wycięciu i dopasowaniu)
 - Punkt obrotu (w układzie pieska): 150, 318
 - Plik: `dog-shadow.webp`
 - **Tego nie generujesz.** Claude dorysuje to programem (miękki, półprzezroczysty kształt).

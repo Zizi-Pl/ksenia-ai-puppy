@@ -36,6 +36,7 @@ uv run dev.py hooks                           # install the git hooks
 uv run dev.py build                           # test, PyInstaller -> Ksenia/Ksenia.exe (same as uv run build.py / build.bat)
 uv run dev.py art-check <folder>              # check the dog's layer images (--key-color #00ff00 --fit cuts a green background, --install writes WebP to www/)
 uv run dev.py art-prompts                     # regenerate docs/art/prompt-pack.md from www/dog-rig.json
+uv run dev.py art-fit <folder>                # place cut-out layers drawn on the reference canvas into www/dog-rig.json + WebP
 ```
 
 The older direct commands (`uv run python -m unittest discover -s tests`, `uv run python tests/demo.py`, `uv run build.py`) still work. Keep `dev.py` in step if you add a dev task.
@@ -65,7 +66,7 @@ The project is hosted on GitHub. When the work on a branch is finished, push it 
 - `utils.py` — small stdlib-only helpers (LAN address probe, atomic file write, time formatting, `clamp`), shared with `certificates.py`.
 - `certificates.py` — home CA with Name Constraints (LAN ranges and this computer's names only) plus the server certificate, reissued when the IP changes or expiry nears.
 - `tray.py` — Windows tray icon. It works on the `AppContext` it is given (tablet, connection, auth, settings, paths) and imports the `ksenia` modules it needs (`limits`, `network`, `pages`, `paths`); `main()` calls `tray.run(ctx, srv, srv_https)`.
-- `tools/` — dev tools for the layered dog's art (`art_intake`, `make_placeholders`, `prompt_pack`), driven by `www/dog-rig.json` (layers, sizes, pivots, face variants per mood); not imported by `start.py`, so not shipped. The page does not use the rig yet: the SVG dog is still the one drawn (plan in `docs/superpowers/plans/2026-12-09-dog-raster-rig.md`).
+- `tools/` — dev tools for the layered dog's art (`art_intake`, `make_placeholders`, `prompt_pack`, `fit_rig`), driven by `www/dog-rig.json` (layers, sizes, pivots, face variants per mood); not imported by `start.py`, so not shipped. The page does not use the rig yet: the SVG dog is still the one drawn (plan in `docs/superpowers/plans/2026-12-09-dog-raster-rig.md`).
 - `www/` — vanilla HTML/CSS/JS with no build step: `ksenia.html` + `ksenia.css` + `ksenia.js` (child screen: SVG dog, speech, camera, games), `ustawienia.html` + `ustawienia.css` + `ustawienia.js` (parent panel), PWA files. CSS and JS are separate files linted by Biome (`biome.json`, `package.json`); files are served flat by base name from `www/`. `instaluj-certyfikat.html` keeps its style and script inline on purpose: it is served on plain http before the tablet trusts the certificate, and other `www/` files are redirected to https. A `www/` folder next to the exe overrides the bundled one. The root-level `ksenia.html` is empty and is not what gets served.
 
 ### Conversation flow

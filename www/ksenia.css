@@ -29,7 +29,7 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 #dog { transform-origin:150px 318px; animation: breathe 3.2s ease-in-out infinite; }
 @keyframes breathe { 0%,100%{transform:scale(1)} 45%{transform:scale(1.014,0.99)} 60%{transform:scale(1.01,0.994)} }
 
-#head { transform-origin:150px 170px; animation: tilt 6s ease-in-out infinite; }
+#head { transform-origin:150px 160px; animation: tilt 6s ease-in-out infinite; }
 /* overshoot on the way in and out, so the head settles like a real one */
 @keyframes tilt { 0%,60%,100%{transform:rotate(0)} 66%{transform:rotate(-11deg)} 72%,85%{transform:rotate(-9deg)}
                   92%{transform:rotate(1.5deg)} }
@@ -37,22 +37,22 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 @keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 40%{transform:rotate(2.4deg) translateY(-3.5px)}
                  60%{transform:rotate(1.6deg) translateY(-2.5px)} }
 
-#tail { transform-origin:212px 258px; animation: wag .5s ease-in-out infinite; }
+#tail { transform-origin:216px 281px; animation: wag .5s ease-in-out infinite; }
 @keyframes wag { 0%,100%{transform:rotate(-14deg)} 42%{transform:rotate(19deg)} 55%{transform:rotate(15deg)} }
 #tail.fast { animation-duration:.22s; }
 
-#earL { transform-origin:100px 96px; } #earR { transform-origin:200px 96px; }
+#earL { transform-origin:110px 69px; } #earR { transform-origin:191px 69px; }
 /* ears follow the head a moment later (follow-through) */
 .flop #earL { animation: earL .45s ease-in-out .07s infinite; }
 .flop #earR { animation: earR .45s ease-in-out .07s infinite; }
 @keyframes earL { 0%,100%{transform:rotate(0)} 50%{transform:rotate(6deg)} }
 @keyframes earR { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-6deg)} }
 
-#tag { transform-origin:150px 193px; animation: swing 2.4s ease-in-out infinite; }
+#tag { transform-origin:150px 167px; animation: swing 2.4s ease-in-out infinite; }
 .flop #tag { animation-duration:.5s; }
 @keyframes swing { 0%,100%{transform:rotate(-7deg)} 50%{transform:rotate(7deg)} }
 
-#lids { transform-origin:150px 112px; transform:scaleY(0); transition:transform .1s; }
+#lids { transform-origin:150px 105px; transform:scaleY(0); transition:transform .1s; }
 #pupils { transition:transform .35s; }
 
 
@@ -111,9 +111,9 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 svg.think #head { animation: think 2.4s ease-in-out infinite; }
 @keyframes think { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(-11deg) translateY(-2px)} }
 svg.think #pupils { transform: translate(-3px,-4px) !important; }
-svg.wow #earL, svg.listen #earL { transform: translate(-4px,-14px) rotate(30deg); }
-svg.wow #earR, svg.listen #earR { transform: translate(4px,-14px) rotate(-30deg); }
-svg.wow #pupils { transform: scale(1.12) !important; transform-origin:150px 112px; }
+svg.wow #earL, svg.listen #earL { transform: translate(-2px,-5px) rotate(16deg); }
+svg.wow #earR, svg.listen #earR { transform: translate(2px,-5px) rotate(-16deg); }
+svg.wow #pupils { transform: scale(1.12) !important; transform-origin:150px 105px; }
 svg.sad #earL { transform: translate(6px,8px) rotate(-10deg); }
 svg.sad #earR { transform: translate(-6px,8px) rotate(10deg); }
 svg.sad #tail { animation-duration: 1.6s; }
@@ -250,8 +250,8 @@ input[type=text] { font-size:18px; padding:15px 16px; }
                  background:#f1ecff; color:#4b2f8f; }
 .tricks button:disabled { opacity:.45; }
 /* tricks bought with a bone: the whole dog moves in #jumper, the front paws in #pawL / #pawR */
-#pawL { transform-box:view-box; transform-origin:124px 236px; }
-#pawR { transform-box:view-box; transform-origin:176px 236px; }
+#pawL { transform-box:view-box; transform-origin:122px 170px; }
+#pawR { transform-box:view-box; transform-origin:178px 170px; }
 .trick #dog { animation:none; }
 .spin #jumper { animation: trickSpin 1.5s ease-in-out; }
 @keyframes trickSpin { 0%,100%{transform:scaleX(1)} 25%{transform:translateY(-6px) scaleX(.06)}
