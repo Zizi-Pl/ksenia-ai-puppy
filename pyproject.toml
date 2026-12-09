@@ -46,4 +46,4 @@ python_version = "3.13"
 platform = "win32"
 ignore_missing_imports = true
 check_untyped_defs = true
-files = ["ksenia", "start.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py"]
+files = ["ksenia", "start.py", "constants.py", "utils.py", "certificates.py", "tray.py", "build.py", "tools"]

@@ -27,6 +27,7 @@ CONTENT_TYPES = {
     ".json": Mime.JSON,
     ".webmanifest": Mime.MANIFEST,
     ".jpg": Mime.JPEG,
+    ".webp": Mime.WEBP,
 }
 
 

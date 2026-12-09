@@ -1,0 +1,428 @@
+{
+  "viewBox": [
+    0,
+    30,
+    300,
+    300
+  ],
+  "layers": {
+    "shadow": {
+      "file": "dog-shadow.webp",
+      "x": 58,
+      "y": 304,
+      "width": 184,
+      "height": 28,
+      "pivot": [
+        150,
+        318
+      ],
+      "parent": "walker",
+      "z": 0,
+      "px": [
+        368,
+        56
+      ],
+      "note": "soft shadow on the floor under the dog"
+    },
+    "tail": {
+      "file": "dog-tail.webp",
+      "x": 194,
+      "y": 188,
+      "width": 68,
+      "height": 88,
+      "pivot": [
+        212,
+        258
+      ],
+      "parent": "tail",
+      "z": 1,
+      "px": [
+        136,
+        176
+      ],
+      "note": "tail curled up; its base hides behind the body"
+    },
+    "body": {
+      "file": "dog-body.webp",
+      "x": 76,
+      "y": 166,
+      "width": 148,
+      "height": 154,
+      "pivot": [
+        150,
+        318
+      ],
+      "parent": "dog",
+      "z": 2,
+      "px": [
+        296,
+        308
+      ],
+      "note": "sitting body with hind legs, no front legs, no head; the neck top hides under the head"
+    },
+    "pawL": {
+      "file": "dog-paw-left.webp",
+      "x": 100,
+      "y": 218,
+      "width": 48,
+      "height": 104,
+      "pivot": [
+        124,
+        236
+      ],
+      "parent": "pawL",
+      "z": 3,
+      "px": [
+        96,
+        208
+      ],
+      "note": "front leg on the dog's right side (viewer's left); top hides under the chest"
+    },
+    "pawR": {
+      "file": "dog-paw-right.webp",
+      "x": 152,
+      "y": 218,
+      "width": 48,
+      "height": 104,
+      "pivot": [
+        176,
+        236
+      ],
+      "parent": "pawR",
+      "z": 3,
+      "px": [
+        96,
+        208
+      ],
+      "note": "front leg on the dog's left side (viewer's right); top hides under the chest"
+    },
+    "collar": {
+      "file": {
+        "pink": "dog-collar-pink.webp",
+        "blue": "dog-collar-blue.webp",
+        "green": "dog-collar-green.webp"
+      },
+      "x": 104,
+      "y": 162,
+      "width": 92,
+      "height": 46,
+      "pivot": [
+        150,
+        180
+      ],
+      "parent": "collar",
+      "z": 4,
+      "px": [
+        184,
+        92
+      ],
+      "note": "collar band around the neck, front view, without the tag"
+    },
+    "tag": {
+      "file": "dog-tag.webp",
+      "x": 128,
+      "y": 184,
+      "width": 44,
+      "height": 38,
+      "pivot": [
+        150,
+        193
+      ],
+      "parent": "tag",
+      "z": 5,
+      "px": [
+        88,
+        76
+      ],
+      "note": "golden heart-shaped name tag hanging from a small ring"
+    },
+    "earL": {
+      "file": "dog-ear-left.webp",
+      "x": 52,
+      "y": 80,
+      "width": 64,
+      "height": 96,
+      "pivot": [
+        100,
+        96
+      ],
+      "parent": "earL",
+      "z": 6,
+      "px": [
+        128,
+        192
+      ],
+      "note": "floppy ear on the viewer's left; top hides under the head"
+    },
+    "earR": {
+      "file": "dog-ear-right.webp",
+      "x": 184,
+      "y": 80,
+      "width": 64,
+      "height": 96,
+      "pivot": [
+        200,
+        96
+      ],
+      "parent": "earR",
+      "z": 6,
+      "px": [
+        128,
+        192
+      ],
+      "note": "floppy ear on the viewer's right; top hides under the head"
+    },
+    "head": {
+      "file": "dog-head.webp",
+      "x": 72,
+      "y": 44,
+      "width": 156,
+      "height": 138,
+      "pivot": [
+        150,
+        170
+      ],
+      "parent": "head",
+      "z": 7,
+      "px": [
+        312,
+        276
+      ],
+      "note": "head with muzzle and nose, without eyes, eyebrows or mouth"
+    },
+    "eyes": {
+      "file": {
+        "open": "dog-eyes-open.webp",
+        "closed": "dog-eyes-closed.webp",
+        "happy": "dog-eyes-happy.webp",
+        "wide": "dog-eyes-wide.webp",
+        "sad": "dog-eyes-sad.webp"
+      },
+      "x": 106,
+      "y": 92,
+      "width": 88,
+      "height": 40,
+      "pivot": [
+        150,
+        112
+      ],
+      "parent": "head",
+      "z": 8,
+      "px": [
+        176,
+        80
+      ],
+      "note": "both eyes; open, wide and sad show an empty eye for the pupils layer"
+    },
+    "mouth": {
+      "file": {
+        "closed": "dog-mouth-closed.webp",
+        "open1": "dog-mouth-open1.webp",
+        "open2": "dog-mouth-open2.webp",
+        "open3": "dog-mouth-open3.webp",
+        "smile": "dog-mouth-smile.webp",
+        "sad": "dog-mouth-sad.webp"
+      },
+      "x": 122,
+      "y": 136,
+      "width": 56,
+      "height": 48,
+      "pivot": [
+        150,
+        150
+      ],
+      "parent": "head",
+      "z": 8,
+      "px": [
+        112,
+        96
+      ],
+      "note": "mouth below the nose; open levels show the inside of the mouth"
+    },
+    "pupils": {
+      "file": "dog-pupils.webp",
+      "x": 106,
+      "y": 92,
+      "width": 88,
+      "height": 40,
+      "pivot": [
+        150,
+        112
+      ],
+      "parent": "pupils",
+      "z": 9,
+      "px": [
+        176,
+        80
+      ],
+      "note": "two dark pupils with white shine, moved around to look"
+    },
+    "tongue": {
+      "file": "dog-tongue.webp",
+      "x": 134,
+      "y": 154,
+      "width": 32,
+      "height": 38,
+      "pivot": [
+        150,
+        160
+      ],
+      "parent": "head",
+      "z": 9,
+      "px": [
+        64,
+        76
+      ],
+      "note": "pink tongue for panting, hangs out of the open mouth"
+    },
+    "lids": {
+      "file": "dog-lids.webp",
+      "x": 106,
+      "y": 92,
+      "width": 88,
+      "height": 40,
+      "pivot": [
+        150,
+        112
+      ],
+      "parent": "lids",
+      "z": 10,
+      "px": [
+        176,
+        80
+      ],
+      "note": "two eyelids in fur colour, squashed and stretched to blink"
+    },
+    "brows": {
+      "file": {
+        "neutral": "dog-brows-neutral.webp",
+        "raised": "dog-brows-raised.webp",
+        "worried": "dog-brows-worried.webp",
+        "relaxed": "dog-brows-relaxed.webp"
+      },
+      "x": 104,
+      "y": 80,
+      "width": 92,
+      "height": 24,
+      "pivot": [
+        150,
+        92
+      ],
+      "parent": "head",
+      "z": 11,
+      "px": [
+        184,
+        48
+      ],
+      "note": "two eyebrow tufts above the eyes"
+    },
+    "blush": {
+      "file": "dog-blush.webp",
+      "x": 90,
+      "y": 128,
+      "width": 120,
+      "height": 24,
+      "pivot": [
+        150,
+        140
+      ],
+      "parent": "head",
+      "z": 12,
+      "px": [
+        240,
+        48
+      ],
+      "note": "two soft pink cheek blushes, faded in when petted"
+    }
+  },
+  "variants": {
+    "eyes": [
+      "open",
+      "closed",
+      "happy",
+      "wide",
+      "sad"
+    ],
+    "brows": [
+      "neutral",
+      "raised",
+      "worried",
+      "relaxed"
+    ],
+    "mouth": [
+      "closed",
+      "open1",
+      "open2",
+      "open3",
+      "smile",
+      "sad"
+    ],
+    "collar": [
+      "pink",
+      "blue",
+      "green"
+    ]
+  },
+  "eyesWithoutPupils": [
+    "closed",
+    "happy"
+  ],
+  "moods": {
+    "": {
+      "eyes": "open",
+      "brows": "neutral",
+      "mouth": "closed"
+    },
+    "think": {
+      "eyes": "open",
+      "brows": "raised",
+      "mouth": "closed"
+    },
+    "wow": {
+      "eyes": "wide",
+      "brows": "raised",
+      "mouth": "open2"
+    },
+    "sad": {
+      "eyes": "sad",
+      "brows": "worried",
+      "mouth": "sad"
+    },
+    "sleep": {
+      "eyes": "closed",
+      "brows": "relaxed",
+      "mouth": "closed"
+    },
+    "listen": {
+      "eyes": "open",
+      "brows": "raised",
+      "mouth": "smile"
+    },
+    "joy": {
+      "eyes": "happy",
+      "brows": "relaxed",
+      "mouth": "smile"
+    }
+  },
+  "mouthLevels": [
+    [
+      0,
+      "closed"
+    ],
+    [
+      0.08,
+      "open1"
+    ],
+    [
+      0.35,
+      "open2"
+    ],
+    [
+      0.65,
+      "open3"
+    ]
+  ],
+  "budget": {
+    "maxTotalBytes": 3145728
+  }
+}
