@@ -318,11 +318,11 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 ### `tag`
 
 - Co to jest: złota zawieszka w kształcie serduszka
-- Rozmiar docelowy: 45x82 px (po wycięciu i dopasowaniu)
+- Rozmiar docelowy: 57x82 px (po wycięciu i dopasowaniu)
 - Punkt obrotu (w układzie pieska): 150, 167
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
-**Zapisz jako `dog-tag.png`** (w programie: `dog-tag.webp`), tło #00FF00, rozmiar 45x82:
+**Zapisz jako `dog-tag.png`** (w programie: `dog-tag.webp`), tło #00FF00, rozmiar 57x82:
 
 ```
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the golden heart-shaped tag with its small ring, without the collar. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.

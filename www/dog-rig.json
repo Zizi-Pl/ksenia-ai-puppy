@@ -120,9 +120,9 @@
     },
     "tag": {
       "file": "dog-tag.webp",
-      "x": 138.9,
+      "x": 135.69,
       "y": 163.6,
-      "width": 22.3,
+      "width": 28.71,
       "height": 41.1,
       "pivot": [
         150,
@@ -131,7 +131,7 @@
       "parent": "tag",
       "z": 5,
       "px": [
-        45,
+        57,
         82
       ],
       "note": "golden heart-shaped name tag hanging from a small ring"
