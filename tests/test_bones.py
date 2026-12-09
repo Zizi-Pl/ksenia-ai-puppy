@@ -180,6 +180,23 @@ class TestSpending(unittest.TestCase):
         self.assertNotIn(Shop.PENDING, [p["status"] for p in report["purchases"]])
         self.assertEqual([p["name"] for p in report["pending"]], ["Bajka"])
 
+    def test_parent_sets_prices(self):
+        give(self.ctx, 10)
+        bones.set_price(self.ctx, "czapka", 3)
+        bones.set_price(self.ctx, "taniec", 2)
+        shop = bones.shop(self.ctx)
+        self.assertEqual(next(i["price"] for i in shop["wardrobe"] if i["id"] == "czapka"), 3)
+        self.assertEqual(next(t["price"] for t in shop["tricks"] if t["id"] == "taniec"), 2)
+        self.assertEqual(bones.buy(self.ctx, "czapka")["bones_balance"], 7)
+        self.assertEqual(bones.trick(self.ctx, "taniec")["bones_balance"], 5)
+        bones.set_price(self.ctx, "czapka", 15)  # the default again
+        self.assertEqual(self.ctx.database.get_state(StateKey.PRICES), {"taniec": 2})
+        listed = {p["id"]: p for p in bones.parent_report(self.ctx)["price_list"]}
+        self.assertEqual((listed["czapka"]["price"], listed["taniec"]["default_price"]), (15, 1))
+        for thing, price in (("rakieta", 5), ("czapka", 0), ("czapka", "dużo")):
+            with self.assertRaises(bones.ShopError):
+                bones.set_price(self.ctx, thing, price)
+
     def test_parent_undoes_any_purchase(self):
         give(self.ctx, 15)
         reward = bones.add_reward(self.ctx, "Bajka", 3)

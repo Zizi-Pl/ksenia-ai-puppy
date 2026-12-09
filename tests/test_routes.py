@@ -41,6 +41,7 @@ PARENT_POST = {
     "/api/orders/hand_over",
     "/api/orders/cancel",
     "/api/purchases/undo",
+    "/api/prices/set",
 }
 
 

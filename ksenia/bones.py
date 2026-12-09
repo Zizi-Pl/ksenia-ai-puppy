@@ -70,6 +70,15 @@ TRICKS = (
 TRICKS_BY_ID = {trick.id: trick for trick in TRICKS}
 
 
+def _prices(tx) -> dict:
+    """The parent's prices; an item missing here costs its default price."""
+    return tx.get_state(StateKey.PRICES) or {}
+
+
+def _price_of(prices: dict, thing) -> int:
+    return int(prices.get(thing.id, thing.price))
+
+
 @dataclass
 class Award:
     """The result of one reply: whether a bone was given and the counters after it."""
@@ -184,17 +193,23 @@ def shop(ctx: AppContext, now=None):
         worn = worn_items(tx)
         rewards = tx.rewards()
         counters = _balance_in(ctx, tx, now)  # the same snapshot as the item states
+        prices = _prices(tx)
     return {
         **counters.to_dict(),
         "wardrobe": [
-            {**asdict(item), "owned": item.id in owned, "worn": item.id in worn}
+            {
+                **asdict(item),
+                "price": _price_of(prices, item),
+                "owned": item.id in owned,
+                "worn": item.id in worn,
+            }
             for item in WARDROBE
         ],
         "rewards": [
             {"id": r.id, "name": r.name, "price": r.price, "pending": str(r.id) in pending}
             for r in rewards
         ],
-        "tricks": [asdict(t) for t in TRICKS],
+        "tricks": [{**asdict(t), "price": _price_of(prices, t)} for t in TRICKS],
     }
 
 
@@ -217,7 +232,7 @@ def buy(ctx: AppContext, item_id) -> dict:
     with ctx.database.write_transaction() as tx:
         if any(p.item == item.id and p.status == Shop.BOUGHT for p in tx.purchases(Shop.WARDROBE)):
             raise ShopError("Ksenia już ma tę rzecz.")
-        _pay(tx, item.price, Shop.WARDROBE, item.id, item.name, Shop.BOUGHT)
+        _pay(tx, _price_of(_prices(tx), item), Shop.WARDROBE, item.id, item.name, Shop.BOUGHT)
         _wear(tx, item, True)
     return shop(ctx)
 
@@ -258,7 +273,7 @@ def trick(ctx: AppContext, trick_id) -> dict:
         raise ShopError("Ksenia nie zna takiej sztuczki.", 404)
     _check_open(ctx)
     with ctx.database.write_transaction() as tx:
-        _pay(tx, chosen.price, Shop.TRICK, chosen.id, chosen.name, Shop.PERFORMED)
+        _pay(tx, _price_of(_prices(tx), chosen), Shop.TRICK, chosen.id, chosen.name, Shop.PERFORMED)
     return {**shop(ctx), "trick": chosen.id}
 
 
@@ -286,8 +301,21 @@ def parent_report(ctx: AppContext, now=None):
         pending = tx.purchases(Shop.REWARD, Shop.PENDING)
         orders = tx.purchases(limit=PARENT_ORDER_HISTORY)
         counters = _balance_in(ctx, tx, now)
+        prices = _prices(tx)
     return {
         **counters.to_dict(),
+        "price_list": [
+            {
+                "id": thing.id,
+                "name": thing.name,
+                "emoji": thing.emoji,
+                "kind": kind,
+                "price": _price_of(prices, thing),
+                "default_price": thing.price,
+            }
+            for kind, things in ((Shop.WARDROBE, WARDROBE), (Shop.TRICK, TRICKS))
+            for thing in things
+        ],
         "rewards": [asdict(r) for r in rewards],
         "pending": [asdict(p) for p in pending],
         "purchases": [asdict(p) for p in orders],
@@ -335,6 +363,22 @@ def settle_order(ctx: AppContext, purchase_id, handed_over: bool) -> None:
         if p.status != Shop.PENDING:
             raise ShopError("To zamówienie jest już załatwione.")
         tx.set_purchase_status(p.id, Shop.HANDED_OVER if handed_over else Shop.CANCELLED)
+
+
+def set_price(ctx: AppContext, thing_id, price) -> None:
+    """The parent changes the price of a wardrobe item or a trick. Purchases already made keep the
+    price they were paid (an undo gives exactly that back)."""
+    thing = WARDROBE_BY_ID.get(str(thing_id or "")) or TRICKS_BY_ID.get(str(thing_id or ""))
+    if not thing:
+        raise ShopError("Nie ma takiej rzeczy ani sztuczki.", 404)
+    price = _price(price)
+    with ctx.database.write_transaction() as tx:
+        prices = _prices(tx)
+        if price == thing.price:
+            prices.pop(thing.id, None)  # back to the default
+        else:
+            prices[thing.id] = price
+        tx.set_state(StateKey.PRICES, prices)
 
 
 def undo_purchase(ctx: AppContext, purchase_id) -> None:

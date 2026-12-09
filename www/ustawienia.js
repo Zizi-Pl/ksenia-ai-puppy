@@ -311,6 +311,20 @@ async function loadBones() {
         bonesActionButton('↩️ Anuluj i oddaj kosteczki', 'alt', () => bonesAction('/api/orders/cancel', { id: p.id }, 'Kosteczki wróciły do dziecka ✔')));
       box.appendChild(row);
     });
+    const prices = $('priceList'); prices.innerHTML = '';
+    d.price_list.forEach(p => {
+      const row = document.createElement('div'); row.className = 'rrow';
+      const t = document.createElement('span');
+      t.textContent = p.emoji + ' ' + p.name + (p.kind === 'sztuczka' ? ' (sztuczka, za każdy pokaz)' : '') +
+        (p.price !== p.default_price ? ' · domyślnie ' + p.default_price : '');
+      const input = document.createElement('input');
+      input.type = 'number'; input.min = '1'; input.max = '1000'; input.value = p.price; input.className = 'price';
+      input.setAttribute('aria-label', 'Cena: ' + p.name);
+      const save = () => bonesAction('/api/prices/set', { id: p.id, price: +input.value || 0 }, 'Nowa cena: ' + p.name + ' ✔');
+      input.onkeydown = e => { if (e.key === 'Enter') save(); };
+      row.append(t, input, document.createTextNode('🦴'), bonesActionButton('Zapisz', 'alt small', save));
+      prices.appendChild(row);
+    });
     const list = $('rewardList'); list.innerHTML = '';
     if (!d.rewards.length) list.innerHTML = '<div class="empty">Brak nagród. Dodaj pierwszą poniżej.</div>';
     d.rewards.forEach(r => {
