@@ -166,6 +166,7 @@ class Mime:
     MANIFEST = "application/manifest+json; charset=utf-8"
     PNG = "image/png"
     JPEG = "image/jpeg"
+    WEBP = "image/webp"
     ICON = "image/x-icon"
     SVG = "image/svg+xml"
     MP3 = "audio/mpeg"

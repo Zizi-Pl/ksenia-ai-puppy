@@ -27,6 +27,7 @@ from ksenia import (  # noqa: E402
     limits,
     network,
     openai_compat,
+    paths,
     settings,
     voice,
 )
@@ -162,6 +163,19 @@ class TestServer(unittest.TestCase):
                 self.assertEqual(code, 200, path)
                 self.assertIn(kind, headers["Content-Type"])
                 self.assertTrue(body)
+
+    def test_webp_files_are_served_as_webp(self):
+        """The dog's layer images are WebP files and need the right type."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            img = os.path.join(tmp, "dog-test.webp")
+            with open(img, "wb") as f:
+                f.write(b"RIFF\x00\x00\x00\x00WEBP")
+            with mock.patch.object(paths, "www_file", lambda name: img if name == "dog-test.webp" else None):
+                code, body, headers = self.get("/dog-test.webp")
+        self.assertEqual(code, 200)
+        self.assertIn("image/webp", headers["Content-Type"])
 
     def test_service_worker_caches_the_page_files(self):
         _, body, _ = self.get("/sw.js")
