@@ -83,6 +83,28 @@ class MonthUsage:
     amount: int
 
 
+@dataclass
+class Reward:
+    """A reward the parent offers for bones (table `nagrody`)."""
+
+    id: int
+    name: str
+    price: int
+
+
+@dataclass
+class Purchase:
+    """Something bought with bones (table `zakupy`): a wardrobe item or an ordered reward."""
+
+    id: int
+    time: str
+    kind: str  # Purchase kinds: constants.Shop.WARDROBE or constants.Shop.REWARD
+    item: str  # the wardrobe item id or the reward id (as text)
+    name: str
+    price: int
+    status: str  # constants.Shop.BOUGHT, PENDING, HANDED_OVER or CANCELLED
+
+
 def _create_schema(con):
     con.executescript("""
     CREATE TABLE IF NOT EXISTS historia (
@@ -121,6 +143,19 @@ def _create_schema(con):
     CREATE TABLE IF NOT EXISTS stan (
         klucz TEXT PRIMARY KEY,
         wartosc TEXT);
+    CREATE TABLE IF NOT EXISTS nagrody (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nazwa TEXT NOT NULL,
+        cena INTEGER NOT NULL,
+        usunieta INTEGER DEFAULT 0);    -- removed by the parent (kept for the purchase history)
+    CREATE TABLE IF NOT EXISTS zakupy (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        czas TEXT NOT NULL,
+        rodzaj TEXT NOT NULL,          -- 'szafa' (wardrobe item) or 'nagroda' (reward from the parent)
+        przedmiot TEXT NOT NULL,       -- wardrobe item id or reward id
+        nazwa TEXT NOT NULL,
+        cena INTEGER NOT NULL,
+        stan TEXT NOT NULL);           -- 'kupione', 'czeka', 'wydana' or 'anulowana' (bones returned)
     """)
     # older databases: add the cache columns
     columns = {row[1] for row in con.execute("PRAGMA table_info(wiadomosci)")}
@@ -272,6 +307,64 @@ class Transaction:
         ).fetchall()
         return [MonthUsage(*row) for row in rows]
 
+    # --- rewards and purchases (bones) ---
+    def rewards(self) -> list[Reward]:
+        rows = self._con.execute(
+            "SELECT id, nazwa, cena FROM nagrody WHERE usunieta=0 ORDER BY cena, id"
+        ).fetchall()
+        return [Reward(*row) for row in rows]
+
+    def reward(self, reward_id: int) -> Reward | None:
+        row = self._con.execute(
+            "SELECT id, nazwa, cena FROM nagrody WHERE id=? AND usunieta=0", (reward_id,)
+        ).fetchone()
+        return Reward(*row) if row else None
+
+    def add_reward(self, name: str, price: int) -> int:
+        cur = self._con.execute("INSERT INTO nagrody (nazwa, cena) VALUES (?,?)", (name, price))
+        assert cur.lastrowid is not None
+        return cur.lastrowid
+
+    def remove_reward(self, reward_id: int) -> bool:
+        cur = self._con.execute(
+            "UPDATE nagrody SET usunieta=1 WHERE id=? AND usunieta=0", (reward_id,)
+        )
+        return cur.rowcount > 0
+
+    def add_purchase(self, kind: str, item: str, name: str, price: int, status: str) -> int:
+        cur = self._con.execute(
+            "INSERT INTO zakupy (czas, rodzaj, przedmiot, nazwa, cena, stan) VALUES (?,?,?,?,?,?)",
+            (format_time(Format.DATE_TIME), kind, item, name, price, status),
+        )
+        assert cur.lastrowid is not None
+        return cur.lastrowid
+
+    def purchases(self, kind: str | None = None, limit: int = 1000) -> list[Purchase]:
+        """The newest purchases first, of one kind or of all."""
+        where, args = ("WHERE rodzaj=?", [kind]) if kind else ("", [])
+        rows = self._con.execute(
+            "SELECT id, czas, rodzaj, przedmiot, nazwa, cena, stan FROM zakupy %s "
+            "ORDER BY id DESC LIMIT ?" % where,
+            args + [limit],
+        ).fetchall()
+        return [Purchase(*row) for row in rows]
+
+    def purchase(self, purchase_id: int) -> Purchase | None:
+        row = self._con.execute(
+            "SELECT id, czas, rodzaj, przedmiot, nazwa, cena, stan FROM zakupy WHERE id=?",
+            (purchase_id,),
+        ).fetchone()
+        return Purchase(*row) if row else None
+
+    def set_purchase_status(self, purchase_id: int, status: str) -> None:
+        self._con.execute("UPDATE zakupy SET stan=? WHERE id=?", (status, purchase_id))
+
+    def bones_spent(self, refunded_status: str) -> int:
+        """Bones paid for everything except purchases with `refunded_status` (cancelled orders)."""
+        return self._con.execute(
+            "SELECT COALESCE(SUM(cena), 0) FROM zakupy WHERE stan<>?", (refunded_status,)
+        ).fetchone()[0]
+
     # --- small state values (JSON) ---
     def get_state(self, key: str, default=None):
         row = self._con.execute("SELECT wartosc FROM stan WHERE klucz=?", (key,)).fetchone()
@@ -313,6 +406,14 @@ class Database:
     @contextmanager
     def transaction(self) -> Iterator[Transaction]:
         with self.connect() as con:
+            yield Transaction(con)
+
+    @contextmanager
+    def write_transaction(self) -> Iterator[Transaction]:
+        """A transaction that takes the write lock before its first read, so a read-check-write
+        (e.g. the bone balance before a purchase) cannot interleave with another thread."""
+        with self.connect() as con:
+            con.execute("BEGIN IMMEDIATE")
             yield Transaction(con)
 
     # --- single queries ---
@@ -373,9 +474,7 @@ class Database:
 
     def increment_state(self, key: str, by: int = 1) -> int:
         """Adds to a numeric state value (missing = 0) atomically and returns the new total."""
-        with self.connect() as con:
-            con.execute("BEGIN IMMEDIATE")  # take the write lock before reading
-            tx = Transaction(con)
+        with self.write_transaction() as tx:
             total = int(tx.get_state(key, 0)) + by
             tx.set_state(key, total)
             return total

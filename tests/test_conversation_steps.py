@@ -173,13 +173,13 @@ class TestAwardBone(unittest.TestCase):
         self.ctx.database.set_state(StateKey.BONES, 0)
 
     def test_no_bone_keeps_total(self):
-        self.assertEqual(conversation.award_bone(self.ctx, False), 0)
+        self.assertFalse(conversation.award_bone(self.ctx, False).awarded)
         self.assertEqual(conversation.bone_count(self.ctx), 0)
 
     def test_bone_increments_and_persists(self):
-        self.assertEqual(conversation.award_bone(self.ctx, True), 1)
-        self.assertEqual(conversation.award_bone(self.ctx, True), 2)
-        self.assertEqual(conversation.award_bone(self.ctx, False), 2)
+        self.assertEqual(conversation.award_bone(self.ctx, True).total, 1)
+        self.assertEqual(conversation.award_bone(self.ctx, True).total, 2)
+        self.assertEqual(conversation.award_bone(self.ctx, False).total, 2)
         self.assertEqual(self.ctx.database.get_state(StateKey.BONES), 2)
 
     def test_concurrent_awards_are_not_lost(self):

@@ -2,25 +2,26 @@
 . — entry points (start.py, dev.py, build.py) and helpers shared with the package
   build certificates constants dev start tray utils
 ksenia — backend package on the stdlib ThreadingHTTPServer
-  __init__ __main__ app auth claude context conversation database handler limits network openai_compat pages paths providers reports request routes settings settings_form voice
+  __init__ __main__ app auth bones claude context conversation database handler limits network openai_compat pages paths providers reports request routes settings settings_form voice
 www — child screen (ksenia.*), parent panel (ustawienia.*), certificate page, PWA
   instaluj-certyfikat.html ksenia.css ksenia.html ksenia.js sw.js ustawienia.css ustawienia.html ustawienia.js
 tests — unittest suite with stubbed Claude/TTS; demo.py is the fake-Claude server
-  demo isolation test_behavior test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
+  demo isolation test_behavior test_bones test_conversation_steps test_database test_https test_import test_lmstudio test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
 scripts — repository tooling
   generate-codebase-index
 
 =SYMBOLS=
 build.py: run install_git_hooks main
 certificates.py: ip_addresses computer_name host_names create_ca create_server_certificate prepare
-constants.py: Role Mode Emotion Reason StateKey Provider Stt AiProvider Usage Model Format Time Wav Mime
+constants.py: Role Mode Emotion Reason StateKey Shop Provider Stt AiProvider Usage Model Format Time Wav Mime
 dev.py: biome main
 ksenia/app.py: HttpServer HttpsServer start_https log_to_file start_servers message_box main
 ksenia/auth.py: valid_pin LoginError Auth login set_first_pin
+ksenia/bones.py: ShopError WardrobeItem Award Balance daily_limit can_award_today award balance shop worn_items worn buy wear order parent_report add_reward remove_reward settle_order
 ksenia/claude.py: ChatError UsageKeys ChatResult KseniaReply ksenia_reply parse_reply note for_claude system_prompt ask_claude check_anthropic_key
 ksenia/context.py: AppContext
 ksenia/conversation.py: current_session context_start build_context bone_count chat_configured Message check_allowed prepare_message merge_user_message store_question store_reply record_usage award_bone chat chat_from_request save_photo photo_path record_error end_sessions tablet_status
-ksenia/database.py: StoredMessage NewMessage DayStats HistoryEntry ModelUsage MonthUsage Transaction Database
+ksenia/database.py: StoredMessage NewMessage DayStats HistoryEntry ModelUsage MonthUsage Reward Purchase Transaction Database
 ksenia/handler.py: Handler
 ksenia/limits.py: messages_today Availability parse_pause_minutes parse_added_minutes pause resume add_minutes check_availability
 ksenia/network.py: Connection TabletTracker lan_address
@@ -51,6 +52,10 @@ POST /api/stt [OPEN] stt
 POST /api/chat [OPEN] chat_endpoint
 POST /api/presence [OPEN] presence
 POST /api/new_conversation [OPEN] new_conversation
+GET /api/shop [OPEN] shop
+POST /api/shop/buy [OPEN] shop_buy
+POST /api/shop/wear [OPEN] shop_wear
+POST /api/shop/order [OPEN] shop_order
 POST /api/login [OPEN] login
 POST /api/set_pin [OPEN] set_pin
 POST /api/logout [PARENT] logout
@@ -59,11 +64,16 @@ GET /api/history [PARENT] history
 GET /api/conversations [PARENT] conversations
 GET /api/days [PARENT] days
 GET /api/usage [PARENT] usage
+GET /api/bones [PARENT] bones_report
 GET /api/export [PARENT] export
 GET /api/photo [PARENT] photo
 POST /api/pause [PARENT] pause_endpoint
 POST /api/add_minutes [PARENT] add_minutes_endpoint
 POST /api/unblock [PARENT] unblock
+POST /api/rewards/add [PARENT] reward_add
+POST /api/rewards/remove [PARENT] reward_remove
+POST /api/orders/hand_over [PARENT] order_hand_over
+POST /api/orders/cancel [PARENT] order_cancel
 POST /api/check_key [PARENT] check_key
 POST /api/settings [PARENT] save_settings_endpoint
 POST /api/clear_cache [PARENT] clear_cache
@@ -74,3 +84,5 @@ sesje(id,poczatek,ostatnia,zamknieta)
 wiadomosci(id,sesja_id,czas,dzien,rola,tekst,tryb,emocja,zdjecie,tokeny_we,tokeny_wy,model,cache_odczyt,cache_zapis)
 zuzycie(miesiac,rodzaj,ilosc)
 stan(klucz,wartosc)
+nagrody(id,nazwa,cena,usunieta)
+zakupy(id,czas,rodzaj,przedmiot,nazwa,cena,stan)
