@@ -91,7 +91,7 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 
 - Co to jest: ogon
 - Rozmiar docelowy: 92x150 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 216, 281
+- Punkt obrotu (w układzie pieska): 208, 272
 - Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
 
 **Zapisz jako `dog-tail.png`** (w programie: `dog-tail.webp`), tło #00FF00, rozmiar 92x150:

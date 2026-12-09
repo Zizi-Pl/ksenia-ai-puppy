@@ -37,7 +37,7 @@ svg { width:min(80vw,320px); height:auto; overflow:visible; cursor:pointer; marg
 @keyframes bob { 0%,100%{transform:rotate(-2deg) translateY(0)} 40%{transform:rotate(2.4deg) translateY(-3.5px)}
                  60%{transform:rotate(1.6deg) translateY(-2.5px)} }
 
-#tail { transform-origin:216px 281px; animation: wag .5s ease-in-out infinite; }
+#tail { transform-origin:208px 272px; animation: wag .5s ease-in-out infinite; }
 @keyframes wag { 0%,100%{transform:rotate(-14deg)} 42%{transform:rotate(19deg)} 55%{transform:rotate(15deg)} }
 #tail.fast { animation-duration:.22s; }
 
