@@ -370,8 +370,8 @@
   "moods": {
     "": {
       "eyes": "open",
-      "brows": "neutral",
-      "mouth": "closed"
+      "brows": "raised",
+      "mouth": "open2"
     },
     "think": {
       "eyes": "open",
@@ -391,12 +391,12 @@
     "sleep": {
       "eyes": "closed",
       "brows": "relaxed",
-      "mouth": "closed"
+      "mouth": "smile"
     },
     "listen": {
       "eyes": "open",
       "brows": "raised",
-      "mouth": "smile"
+      "mouth": "open2"
     },
     "joy": {
       "eyes": "happy",
