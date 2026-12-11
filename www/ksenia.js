@@ -32,7 +32,7 @@ setInterval(() => {
 
 // looking around
 setInterval(() => {
-  const x = (Math.random() - .5) * 5, y = (Math.random() - .5) * 3;
+  const x = (Math.random() - .5) * 3, y = (Math.random() - .5) * 1.6;
   DogRig.setPupilOffset(x, y);
 }, 2000);
 
@@ -42,7 +42,7 @@ setInterval(() => {
   let n = 0;
   DogRig.setTongue(true);
   const p = setInterval(() => {
-    setMouth(n % 2 ? 0.45 : 0.7);
+    setMouth(n % 2 ? 0.2 : 0.3);   // open1: the hanging tongue goes with it
     if (++n > 8) { clearInterval(p); DogRig.setTongue(false); if (!talking) setMouth(0); }
   }, 180);
 }, 9000);

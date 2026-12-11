@@ -95,6 +95,16 @@ class TestDogRig(unittest.TestCase):
         self.assertGreater(slots.index("mouth"), slots.index("collar"))
         self.assertGreater(slots.index("tongue"), slots.index("collar"))
 
+    def test_pupils_are_clipped_to_the_eyes(self):
+        html = read("ksenia.html")
+        self.assertRegex(html, r'<g mask="url\(#eyeMask\)"><g id="pupils">')
+        self.assertIn("getElementById('eyeMaskImage')", read("dog-rig.js"))
+
+    def test_hanging_tongue_only_with_mouths_drawn_without_one(self):
+        # open2 / open3 have a tongue drawn in; adding the hanging one shows two tongues
+        self.assertEqual(RIG["tongueWithMouths"], ["open1"])
+        self.assertIn("tongueWithMouths", read("dog-rig.js"))
+
     def test_ksenia_js_no_longer_generates_curls(self):
         js = read("ksenia.js")
         self.assertNotIn("curl(", js)

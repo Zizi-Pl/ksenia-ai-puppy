@@ -57,7 +57,9 @@
       <g id="earR"><image data-layer="earR"/></g>
       <image data-layer="head"/>
       <image data-layer="eyes"/>
-      <g id="pupils"><image data-layer="pupils"/></g>
+      <!-- the pupils look around inside the eyes only: clipped by the current eyes image (dog-rig.js sets it) -->
+      <mask id="eyeMask" mask-type="alpha" maskUnits="userSpaceOnUse"><image id="eyeMaskImage"/></mask>
+      <g mask="url(#eyeMask)"><g id="pupils"><image data-layer="pupils"/></g></g>
       <g id="lids"><image data-layer="lids"/></g>
       <image data-layer="brows"/>
       <image class="blush" data-layer="blush" opacity=".35"/>

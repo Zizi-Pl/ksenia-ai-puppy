@@ -424,5 +424,8 @@
   ],
   "budget": {
     "maxTotalBytes": 3145728
-  }
+  },
+  "tongueWithMouths": [
+    "open1"
+  ]
 }

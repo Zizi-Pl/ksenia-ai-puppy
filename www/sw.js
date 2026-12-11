@@ -1,7 +1,7 @@
 // Ksenia's service worker: allows adding Ksenia to the home screen as an app.
 // Always asks the server (Ksenia needs the computer anyway); when there is no server,
 // shows the saved page with icons so the screen is not blank.
-const CACHE = 'ksenia-v8';
+const CACHE = 'ksenia-v9';
 // the dog's layer pictures are part of the page: without them she would vanish offline
 const DOG = [
   '/dog-rig.js', '/dog-rig.json', '/dog-shadow.webp', '/dog-tail.webp', '/dog-body.webp',

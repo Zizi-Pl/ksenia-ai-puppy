@@ -31,13 +31,20 @@
     const mood = rig.moods[state.mood] || rig.moods[''];
     const eyes = state.face.eyes || mood.eyes;
     show('eyes', eyes);
+    // the pupils' mask is the same eyes image, so they never move outside the eyes
+    const mask = document.getElementById('eyeMaskImage');
+    const eyeLayer = rig.layers.eyes;
+    for (const a of ['x', 'y', 'width', 'height']) mask.setAttribute(a, eyeLayer[a]);
+    mask.setAttribute('href', `/${fileFor('eyes', eyes)}`);
     show('brows', state.face.brows || mood.brows);
     show('mouth', mouthVariant());
     show('collar', state.face.collar || 'pink');
     const noPupils = rig.eyesWithoutPupils.includes(eyes);
     if (images.pupils) images.pupils.style.opacity = noPupils ? '0' : '1';
     if (images.lids) images.lids.style.opacity = noPupils ? '0' : '1';
-    if (images.tongue) images.tongue.style.opacity = state.tongue && state.level > 0.3 ? '1' : '0';
+    // the hanging tongue only goes with mouths that have none drawn in, or she shows two tongues
+    const withTongue = (rig.tongueWithMouths || []).includes(mouthVariant());
+    if (images.tongue) images.tongue.style.opacity = state.tongue && withTongue ? '1' : '0';
   }
 
   function place(data) {
