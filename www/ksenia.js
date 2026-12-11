@@ -1,165 +1,49 @@
-const NS = 'http://www.w3.org/2000/svg';
-// repeatable randomness so the fur always looks the same
-let seed = 11;
-const rnd = () => {
-  seed = (seed * 16807) % 2147483647;
-  return seed / 2147483647;
-};
-
-// a strand's colour depends on the light (from the top left): lighter on top, darker in shadow
-const C0 = [196, 157, 108], C1 = [255, 248, 233];
-function tone(t) {
-  t = Math.max(0, Math.min(1, t));
-  const c = C0.map((v, i) => Math.round(v + (C1[i] - v) * t));
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
-function strand(g, d, color, w, op) {
-  const el = document.createElementNS(NS, 'path');
-  el.setAttribute('d', d); el.setAttribute('stroke', color);
-  el.setAttribute('stroke-width', w); el.setAttribute('fill', 'none');
-  el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
-  el.setAttribute('opacity', op);
-  g.appendChild(el);
-}
-
-// curl: a strand winding into a loose ring (typical maltipoo coat)
-function curl(g, x, y, ang, L, curlAmt, w, color, op) {
-  const steps = 9, dir = rnd() < .5 ? -1 : 1;
-  let d = `M${x.toFixed(1)} ${y.toFixed(1)}`;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    ang += dir * curlAmt * t * 0.35;          // winds tighter and tighter
-    x += Math.cos(ang) * L / steps; y += Math.sin(ang) * L / steps;
-    d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
-  }
-  strand(g, d, color, w, op);
-}
-
-function fur(id, cx, cy, rx, ry, o = {}) {
-  const { rot = 0, edge = 60, inner = 50, len = 12, fall = 0.5, curlAmt = 2.2,
-          base = .5, avoid = [] } = o;
-  const g = document.getElementById(id);
-  if (rot) g.setAttribute('transform', `rotate(${rot} ${cx} ${cy})`);
-  const blocked = (x, y) => avoid.some(([ax, ay, ar, br]) =>
-    ((x - ax) / ar) ** 2 + ((y - ay) / (br || ar)) ** 2 < 1);
-  const light = (x, y) => base + (-(x - cx) / rx * 0.25) + (-(y - cy) / ry * 0.35);
-
-  const pass = (n, onEdge, w, dark, op) => {
-    for (let i = 0; i < n; i++) {
-      let x, y, ang;
-      if (onEdge) {
-        const a = (i / n) * Math.PI * 2 + rnd() * 0.2, k = 0.85 + rnd() * 0.1;
-        x = cx + Math.cos(a) * rx * k; y = cy + Math.sin(a) * ry * k;
-        const nx = Math.cos(a) / rx, ny = Math.sin(a) / ry + fall / Math.max(rx, ry);
-        ang = Math.atan2(ny, nx);
-      } else {
-        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.95;
-        x = cx + Math.cos(a) * rx * r; y = cy + Math.sin(a) * ry * r;
-        ang = Math.PI / 2 + (rnd() - .5) * 2.2;
-      }
-      if (blocked(x, y)) continue;
-      const L = len * (0.6 + rnd() * 0.6) * (onEdge ? 1.15 : 1);
-      curl(g, x, y, ang, L, curlAmt * (0.7 + rnd() * 0.6), w,
-           tone(light(x, y) - dark + (rnd() - .5) * .15), op);
-    }
-  };
-  pass(Math.round(inner * .6), false, 3.4, .35, .55);   // shadow – underside of the coat
-  pass(edge, true, 3.2, .3, .7);                        // edge – shaded
-  pass(inner, false, 2.2, 0, .95);                      // top
-  pass(Math.round(edge * .8), true, 1.9, -.05, .95);    // edge – light
-  pass(Math.round(inner * .35), false, 1.2, -.3, .9);   // shine
-}
-
-// places without fur on the face (eyes, nose, mouth)
-const faceAvoid = [[126,112,14,15],[174,112,14,15],[150,150,24,18]];
-
-fur('tailCurls', 228, 232, 14, 27, { rot: 35, edge: 50, inner: 50, len: 12, fall: .1, base: .55 });
-fur('bodyCurls', 150, 242, 58, 60, { edge: 90, inner: 170, len: 11, base: .45 });
-fur('bodyCurls', 150, 282, 68, 32, { edge: 70, inner: 90, len: 10, fall: .8, base: .4 });
-fur('chestCurls', 150, 212, 28, 26, { edge: 0, inner: 60, len: 9, base: .8 });
-fur('pawLCurls', 124, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .6 });
-fur('pawRCurls', 176, 268, 14, 43, { edge: 50, inner: 70, len: 8, fall: .3, base: .55 });
-fur('neckFur', 150, 178, 46, 14, { edge: 36, inner: 50, len: 8, fall: .6, base: .55 });
-fur('earLCurls', 84, 128, 23, 38, { rot: 12, edge: 64, inner: 100, len: 11, fall: 1, base: .3 });
-fur('earRCurls', 216, 128, 23, 38, { rot: -12, edge: 64, inner: 100, len: 11, fall: 1, base: .35 });
-fur('headCurls', 150, 115, 68, 56, { edge: 110, inner: 200, len: 10, fall: .4, base: .6, avoid: faceAvoid });
-fur('topCurls', 120, 64, 17, 14, { edge: 26, inner: 34, len: 9, fall: .3, base: .75 });
-fur('topCurls', 180, 64, 17, 14, { edge: 26, inner: 34, len: 9, fall: .3, base: .75 });
-fur('topCurls', 150, 56, 20, 16, { edge: 30, inner: 40, len: 10, fall: .3, base: .85 });
-fur('fringe', 150, 84, 44, 11, { edge: 40, inner: 50, len: 10, fall: 2, base: .75,
-  avoid: [[126,114,11,11],[174,114,11,11]] });
-(() => {
-  const q = (t, y0, yc) => [(1-t)*(1-t)*108 + 2*(1-t)*t*150 + t*t*192, (1-t)*(1-t)*y0 + 2*(1-t)*t*yc + t*t*y0];
-  const studs = document.getElementById('studs');
-  [0.2, 0.35, 0.65, 0.8].forEach(t => {
-    const [x, y] = q(t, 172.5, 199);
-    const c = document.createElementNS(NS, 'circle');
-    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 2.2); c.setAttribute('fill', '#ffe7a8');
-    c.setAttribute('stroke', '#c9a23a'); c.setAttribute('stroke-width', .8); studs.appendChild(c);
-  });
-  const g = document.getElementById('collarFur');
-  for (let i = 0; i < 22; i++) {
-    const t = .04 + rnd() * .92, [x, y] = q(t, 165, 190);
-    curl(g, x, y - 3, Math.PI/2 + (rnd()-.5)*.8, 3 + rnd()*3, 2, 2.4, tone(.55 + rnd()*.3), .95);
-  }
-  for (let i = 0; i < 34; i++) {
-    const t = .06 + rnd() * .88, [x, y] = q(t, 180, 207);
-    if (Math.abs(x - 150) < 9) continue;
-    curl(g, x, y + 1, -Math.PI/2 + (rnd()-.5)*1.4, 3 + rnd()*3, 2, 2.2, tone(.5 + rnd()*.25), .9);
-  }
-})();
-fur('muzzleCurls', 150, 148, 37, 27, { edge: 56, inner: 26, len: 6, fall: 1, curlAmt: 1.5, base: .8,
-  avoid: [[150,154,22,14],[150,138,15,10]] });
+// The dog's picture is built by dog-rig.js from image layers; this file only drives it (window.DogRig).
 
 // --- animations ---
 const head = document.getElementById('head');
+const muzzle = document.getElementById('muzzle');   // mouth drawn over the collar, moves with the head
 const dog = document.getElementById('dog');
 const tail = document.getElementById('tail');
-const jaw = document.getElementById('jaw');
-const tongue = document.getElementById('tongue');
-const lids = document.getElementById('lids');
-const pupils = document.getElementById('pupils');
 let talking = false, timer = null;
 
-function setMouth(open) {
-  jaw.setAttribute('ry', open * 11);
-  tongue.setAttribute('ry', open * 7);
-  tongue.setAttribute('cy', 162 + open * 5);
+function setMouth(open) {            // open: 0 (closed) .. 1 (wide); dog-rig.json picks the mouth picture
+  DogRig.setMouthLevel(open);
 }
 
 var startTalking = () => {
   talking = true;
-  head.classList.add('talk'); dog.classList.add('flop'); tail.classList.add('fast');
+  head.classList.add('talk'); muzzle.classList.add('talk'); dog.classList.add('flop'); tail.classList.add('fast');
   clearInterval(timer);
   timer = setInterval(() => setMouth(0.2 + Math.random() * 0.8), 120);
 }
 var stopTalking = () => {
   talking = false;
   clearInterval(timer);
-  head.classList.remove('talk'); dog.classList.remove('flop'); tail.classList.remove('fast');
+  head.classList.remove('talk'); muzzle.classList.remove('talk'); dog.classList.remove('flop'); tail.classList.remove('fast');
   setMouth(0);
 }
 
 // blinking
 setInterval(() => {
-  lids.style.transform = 'scaleY(1)';
-  setTimeout(() => lids.style.transform = 'scaleY(0)', 130);
+  DogRig.setBlink(true);
+  setTimeout(() => DogRig.setBlink(false), 130);
 }, 3800);
 
 // looking around
 setInterval(() => {
-  const x = (Math.random() - .5) * 5, y = (Math.random() - .5) * 3;
-  pupils.style.transform = `translate(${x}px, ${y}px)`;
+  const x = (Math.random() - .5) * 3, y = (Math.random() - .5) * 1.6;
+  DogRig.setPupilOffset(x, y);
 }, 2000);
 
 // sometimes pants with the tongue out
 setInterval(() => {
   if (talking) return;
   let n = 0;
+  DogRig.setTongue(true);
   const p = setInterval(() => {
-    setMouth(n % 2 ? 0.45 : 0.7);
-    if (++n > 8) { clearInterval(p); if (!talking) setMouth(0); }
+    setMouth(n % 2 ? 0.2 : 0.3);   // open1: the hanging tongue goes with it
+    if (++n > 8) { clearInterval(p); DogRig.setTongue(false); if (!talking) setMouth(0); }
   }, 180);
 }, 9000);
 
@@ -441,8 +325,9 @@ const newChat = document.getElementById('newChat');
 const MOODS = ['think', 'wow', 'sad', 'sleep', 'listen'];
 let moodTimer = null, busy = false, available = true, listenAfter = false;
 
-function setMood(m) {               // m: think | wow | sad | sleep | '' (neutral)
+function setMood(m) {               // m: think | wow | sad | sleep | listen | '' (neutral)
   MOODS.forEach(c => svgEl.classList.toggle(c, c === m));
+  DogRig.setMood(m);                // the face for the mood (eyes, eyebrows, mouth) is in dog-rig.json
 }
 
 function showEmotion(e) {
@@ -450,7 +335,8 @@ function showEmotion(e) {
   setMood('');
   if (e === 'radosc' || e === 'duma') {
     jumper.classList.remove('joy'); void jumper.getBBox(); jumper.classList.add('joy');
-    setTimeout(() => jumper.classList.remove('joy'), 1400);
+    DogRig.setMood('joy');
+    setTimeout(() => { jumper.classList.remove('joy'); DogRig.setMood(''); }, 1400);
     if (e === 'duma') hearts();
   } else if (e === 'zdziwienie') setMood('wow');
   else if (e === 'smutek') setMood('sad');
@@ -890,14 +776,15 @@ stopTalking = () => {
 // The shop is closed during breaks, so it never adds playing time.
 const shopModal = document.getElementById('shopModal'), shopBtn = document.getElementById('shopBtn');
 const shopErr = document.getElementById('shopErr');
-const COLLARS = { obroza_niebieska: 'url(#collarBlueG)', obroza_zielona: 'url(#collarGreenG)' };
+// collar wardrobe items -> collar picture in dog-rig.json (no collar bought: pink)
+const COLLARS = { obroza_niebieska: 'blue', obroza_zielona: 'green' };
 const BOUGHT_PHRASES = ['Hau! Nowa rzecz w mojej szafie! Zapracowały na nią dobre odpowiedzi w grach. Jak wyglądam?',
                         'Hau hau! Dziękuję! Te kosteczki są za dobrze rozwiązane zadania. Pasuje mi?'];
 
 function wearItems(ids) {
   document.querySelectorAll('#dogSvg .acc').forEach(el => el.classList.toggle('on', ids.includes(el.id.slice(4))));
   const collar = ids.find(id => COLLARS[id]);
-  document.getElementById('collarBand').setAttribute('fill', COLLARS[collar] || 'url(#collarG)');
+  DogRig.setFace({ collar: COLLARS[collar] || 'pink' });
 }
 
 function bonesWord(n) {          // 1 kosteczka, 2–4 kosteczki, 5+ kosteczek (12–14 too)

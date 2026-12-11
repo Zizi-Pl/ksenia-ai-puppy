@@ -125,6 +125,11 @@ def draw_layer(name: str, px: list[int], variant: str | None) -> Image.Image:
     return img
 
 
+def _has_size(path: str, px: list[int]) -> bool:
+    with Image.open(path) as img:
+        return list(img.size) == list(px)
+
+
 def write_placeholders(rig: dict, www_dir: str, overwrite: bool = False) -> list[str]:
     written = []
     for name, layer in rig["layers"].items():
@@ -132,8 +137,8 @@ def write_placeholders(rig: dict, www_dir: str, overwrite: bool = False) -> list
         targets = named.items() if isinstance(named, dict) else [(None, named)]
         for variant, file_name in targets:
             path = os.path.join(www_dir, file_name)
-            if os.path.exists(path) and not overwrite:
-                continue
+            if os.path.exists(path) and not overwrite and _has_size(path, layer["px"]):
+                continue  # real art or a stand-in of the right size; a resized layer gets a new one
             draw_layer(name, layer["px"], variant).save(path, "WEBP", lossless=True)
             written.append(file_name)
     return written

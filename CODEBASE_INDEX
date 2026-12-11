@@ -4,13 +4,13 @@
 ksenia — backend package on the stdlib ThreadingHTTPServer
   __init__ __main__ app auth bones claude context conversation database handler limits network openai_compat pages paths providers reports request routes settings settings_form voice
 www — child screen (ksenia.*), parent panel (ustawienia.*), certificate page, PWA
-  instaluj-certyfikat.html ksenia.css ksenia.html ksenia.js sw.js ustawienia.css ustawienia.html ustawienia.js
+  dog-rig.js instaluj-certyfikat.html ksenia.css ksenia.html ksenia.js sw.js ustawienia.css ustawienia.html ustawienia.js
 tests — unittest suite with stubbed Claude/TTS; demo.py is the fake-Claude server
-  demo isolation test_art_intake test_behavior test_bones test_conversation_steps test_database test_dog_rig test_https test_import test_lmstudio test_prompt_pack test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
+  demo isolation test_art_intake test_behavior test_bones test_conversation_steps test_database test_dog_rig test_fit_rig test_https test_import test_lmstudio test_prompt_pack test_providers test_request_services test_routes test_server test_settings_init test_tray test_tts_providers
 scripts — repository tooling
   generate-codebase-index
 tools — dev tools for the dog's art pipeline (not shipped in Ksenia.exe)
-  __init__ art_intake make_placeholders prompt_pack
+  __init__ art_intake fit_rig make_placeholders prompt_pack
 
 =SYMBOLS=
 build.py: run install_git_hooks main
@@ -37,6 +37,7 @@ ksenia/settings.py: Settings
 ksenia/settings_form.py: SettingsError merge_settings save
 ksenia/voice.py: VoiceError VoiceListCache TtsProvider AzureTts ElevenTts build_providers azure_stt wav_duration list_voices speak transcribe is_wav clear_cache synthesize
 tools/art_intake.py: Issue parse_color check_layer remove_stray_pixels remove_flat_background drawing_box fit_to_layer layer_files find_delivered install_layer check_folder main
+tools/fit_rig.py: Mapping mapping_for layer_box place fit main
 tools/make_placeholders.py: draw_layer write_placeholders main
 tools/prompt_pack.py: key_for reference_prompt part_prompt build_prompt_pack main
 tray.py: draw_icon autostart_enabled set_autostart tablet_text status_text messages_text tooltip open_ksenia open_panel open_connect open_folder open_log Tray run

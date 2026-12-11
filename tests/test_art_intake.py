@@ -158,6 +158,17 @@ class TestArtIntake(unittest.TestCase):
         img.save(path)
         self.assertIn("STRAY_PIXELS", self.codes(path, {"width": 400, "height": 400}))
 
+    def test_a_thin_stroke_touching_only_at_a_corner_is_not_a_speck(self):
+        # an eyelash tip that meets the eye only diagonally, as anti-aliasing often leaves it
+        img = Image.new("RGBA", (141, 47), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((20, 20, 120, 40), fill=(30, 20, 10, 255))
+        for xy in ((19, 19), (18, 18), (17, 17)):
+            img.putpixel(xy, (30, 20, 10, 255))
+        path = self.path("lash.png")
+        img.save(path)
+        self.assertNotIn("STRAY_PIXELS", self.codes(path, {"width": 141, "height": 47}))
+
     def test_specks_are_removed_before_fitting(self):
         folder = self.path("specks")
         os.mkdir(folder)

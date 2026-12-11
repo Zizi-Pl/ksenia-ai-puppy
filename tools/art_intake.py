@@ -129,7 +129,7 @@ def _has_fringe(img: Image.Image, key_color: str | None) -> bool:
 
 
 def _margin_ok(alpha: Image.Image) -> bool:
-    bbox = alpha.point(lambda a: 255 if a > 0 else 0).getbbox()
+    bbox = alpha.point(lambda a: 255 if a > 8 else 0).getbbox()
     if not bbox:
         return False
     w, h = alpha.size
@@ -226,6 +226,11 @@ def _small_mask(alpha: Image.Image) -> tuple[Image.Image, float]:
     return small, scale
 
 
+def _neighbours(x: int, y: int) -> list[tuple[int, int]]:
+    """All 8 neighbours: a thin anti-aliased stroke often meets the drawing only at a corner."""
+    return [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
+
 def _islands(small: Image.Image) -> list[list[tuple[int, int]]]:
     """Connected visible areas of a small mask, largest first."""
     w, h = small.size
@@ -242,7 +247,7 @@ def _islands(small: Image.Image) -> list[list[tuple[int, int]]]:
             while stack:
                 cx, cy = stack.pop()
                 island.append((cx, cy))
-                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                for nx, ny in _neighbours(cx, cy):
                     if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and pixels[nx, ny]:
                         seen.add((nx, ny))
                         stack.append((nx, ny))
