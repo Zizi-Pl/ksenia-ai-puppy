@@ -656,6 +656,7 @@ async function loadStatus() {
     gamesBox.style.display = newChat.style.display = ai.on ? '' : 'none';
     document.getElementById('bigRow').style.display = ai.on ? 'flex' : 'none';
     mic.mode = s.stt || 'przegladarka'; mic.azure = !!s.stt_azure; mic.live = !!s.zywa_rozmowa;
+    mic.check = !!s.sprawdz_przed_wyslaniem;
     aiNudge = !!s.zagadywanie; serverHasPin = !!s.pin;
     applyServerVoice(s);
     document.getElementById('quickBox').style.display = ai.on ? 'none' : '';
@@ -674,7 +675,7 @@ async function loadStatus() {
 // ===== TALKING TO KSENIA: „Przytrzymaj i mów” and live conversation =====
 const micBtn = document.getElementById('mic');
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const mic = { mode: 'przegladarka', azure: false, live: true, on: false, auto: false, text: '',
+const mic = { mode: 'przegladarka', azure: false, live: true, check: false, on: false, auto: false, text: '',
               rec: null, rc: null, stream: null, chunks: [], rate: 48000, started: 0, timer: null };
 const MIC_LABEL = '🎤 Przytrzymaj i mów';
 const BYE = /^\s*(pa+|pa pa|papa|do widzenia|dobranoc|koniec|na razie)(?=[\s,.!?]|$)|pa,?\s+ksenio/i;
@@ -736,6 +737,12 @@ function micDone(text) {
   text = (text || '').trim();
   if (!text) { if (!mic.auto) say('Nic nie usłyszałam. Spróbuj jeszcze raz! 🐾'); else say('Hau! Jak zechcesz pogadać, przytrzymaj mikrofon. 🐶'); return; }
   if (BYE.test(text)) { listenAfter = false; say(text); setTimeout(() => speak('Pa pa! Hau! Do zobaczenia! 🐾'), 300); return; }
+  if (mic.check) {                      // the child reads the words, fixes mistakes and sends them
+    txt.value = (txt.value.trim() + ' ' + text).trim();
+    say('✏️ Sprawdź, co napisałam. Popraw błędy i naciśnij „Zapytaj!”.');
+    txt.focus();
+    return;
+  }
   showStatus('');
   ask(text);
 }

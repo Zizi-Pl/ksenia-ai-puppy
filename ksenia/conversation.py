@@ -317,6 +317,7 @@ def tablet_status(ctx: AppContext):
             "stt": ctx.settings.setting("stt"),
             "stt_azure": bool(values["azure_klucz"]),
             "zywa_rozmowa": bool(values.get("zywa_rozmowa")),
+            "sprawdz_przed_wyslaniem": bool(values.get("sprawdz_przed_wyslaniem")),
             "glos": values.get("glos_tabletu") or "",
             "wysokosc": values.get("glos_wysokosc", settings.DEFAULTS["glos_wysokosc"]),
             "szybkosc": values.get("glos_szybkosc", settings.DEFAULTS["glos_szybkosc"]),

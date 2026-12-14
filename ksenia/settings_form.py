@@ -105,7 +105,10 @@ SETTING_VALIDATORS = {
     **dict.fromkeys(("glos_wysokosc", "glos_szybkosc"), _voice_slider),
     **dict.fromkeys(("glos_tabletu", "glos_domyslny"), _voice_id),
     **dict.fromkeys(("godzina_od", "godzina_do"), _time_hh_mm),
-    **dict.fromkeys(("zagadywanie", "zywa_rozmowa", "https", "http_dla_tabletu"), _yes_no),
+    **dict.fromkeys(
+        ("zagadywanie", "zywa_rozmowa", "sprawdz_przed_wyslaniem", "https", "http_dla_tabletu"),
+        _yes_no,
+    ),
     "kosteczki_dziennie": _daily_bones,
     "azure_glosy": _azure_voice_list,
     "stt": _stt_mode,

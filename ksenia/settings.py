@@ -59,6 +59,7 @@ DEFAULTS = {
     # talking to Ksenia
     "stt": Stt.BROWSER,  # 'przegladarka' (Web Speech in Chrome) or 'azure' (through the server)
     "zywa_rozmowa": True,  # after Ksenia asks a question the microphone listens for the answer by itself
+    "sprawdz_przed_wyslaniem": False,  # speech goes into the text box; the child checks it and sends it
 }
 SECRET_SETTINGS = (
     "azure_klucz",
