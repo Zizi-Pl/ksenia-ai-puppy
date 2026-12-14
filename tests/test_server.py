@@ -792,6 +792,16 @@ class TestServer(unittest.TestCase):
         self.assertEqual(self.ctx.settings.values["stt"], "azure")
         self.assertFalse(self.ctx.settings.values["zywa_rozmowa"])
 
+    def test_check_before_sending(self):
+        """The parent can make the child read and fix what the microphone heard before sending it."""
+        self.assertFalse(json.loads(self.get("/api/status")[1])["sprawdz_przed_wyslaniem"])
+        tok = self.log_in()
+        self.assertEqual(
+            self.post_json("/api/settings", {"sprawdz_przed_wyslaniem": True}, tok)[0], 200
+        )
+        self.assertIs(self.ctx.settings.values["sprawdz_przed_wyslaniem"], True)
+        self.assertTrue(json.loads(self.get("/api/status")[1])["sprawdz_przed_wyslaniem"])
+
     # --- photos ---
     JPEG = b"\xff\xd8\xff\xe0" + b"udawany-jpeg" * 50 + b"\xff\xd9"
 
