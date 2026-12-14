@@ -270,6 +270,17 @@ class TestServer(unittest.TestCase):
         self.assertIn("porównanie", prompt)
         self.assertNotIn("chwal za wysiłek", prompt)
 
+    def test_prompt_conversation_rules(self):
+        """Rules added after a real conversation went wrong (riddle answer changing, made-up vet visit...)."""
+        prompt = claude.SYSTEM_PROMPT
+        self.assertIn("Do końca tej zagadki rozwiązanie się nie zmienia", prompt)
+        self.assertIn("od razu powiedz prostymi słowami, co widzisz", prompt)
+        self.assertNotIn("najpierw zapytaj „A jak myślisz, co to jest?”", prompt)
+        self.assertIn("Nie wymyślaj swoich przeżyć", prompt)
+        self.assertIn("nie zdradza płci", prompt)
+        self.assertIn("nigdy więcej niż raz w jednej", prompt)
+        self.assertIn("od razu podaj następne zdanie", prompt)
+
     def test_context_and_sessions(self):
         self.post_json("/api/chat", {"tekst": "Pierwsze"})
         self.claude.reply["tekst"] = "Druga odpowiedź"
