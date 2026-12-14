@@ -741,6 +741,17 @@ function micDone(text) {
 }
 
 // --- recognition in Chrome (Web Speech API) ---
+// Chrome on Android, listening while the button is held, may send a final piece again, or with the
+// earlier words in front ("pies", then "pies pies"); keep each word once.
+function addFinal(finals, piece) {
+  const had = finals.trim(), add = piece.trim();
+  const low = s => s.toLocaleLowerCase('pl');
+  if (!add) return finals;
+  if (!had || low(add) === low(had) || low(add).startsWith(low(had) + ' ')) return add + ' ';
+  if (low(had).endsWith(' ' + low(add))) return finals;
+  return had + ' ' + add + ' ';
+}
+
 function webStart() {
   const r = new SR();
   r.lang = 'pl-PL'; r.interimResults = true; r.maxAlternatives = 1;
@@ -749,7 +760,7 @@ function webStart() {
   r.onresult = e => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) finals += e.results[i][0].transcript + ' ';
+      if (e.results[i].isFinal) finals = addFinal(finals, e.results[i][0].transcript);
       else interim += e.results[i][0].transcript;
     }
     mic.text = finals;
