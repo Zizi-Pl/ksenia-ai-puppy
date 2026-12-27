@@ -146,6 +146,13 @@ class TestServer(unittest.TestCase):
         self.assertTrue(d["chat"])
         self.assertTrue(d["available"])
 
+    def test_clear_button_next_to_question_field(self):
+        """The ✕ follows the text field directly (the CSS hides it while the field is empty)."""
+        html = self.get("/")[1].decode("utf-8")
+        self.assertRegex(html, r'<input id="txt"[^>]*>\s*<button id="clearTxt"')
+        self.assertIn('aria-label="Wyczyść pole"', html)
+        self.assertIn("getElementById('clearTxt')", self.get("/ksenia.js")[1].decode("utf-8"))
+
     def test_pages_use_separate_script_and_style_files(self):
         """CSS and JavaScript live in their own files, served with the right type."""
         files = {
