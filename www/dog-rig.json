@@ -257,24 +257,6 @@
       ],
       "note": "two dark pupils with white shine, moved around to look"
     },
-    "tongue": {
-      "file": "dog-tongue.webp",
-      "x": 142.7,
-      "y": 152.5,
-      "width": 14.8,
-      "height": 19.2,
-      "pivot": [
-        150,
-        153
-      ],
-      "parent": "head",
-      "z": 9,
-      "px": [
-        30,
-        38
-      ],
-      "note": "pink tongue for panting, hangs out of the open mouth"
-    },
     "lids": {
       "file": "dog-lids.webp",
       "x": 104.13,
@@ -424,8 +406,5 @@
   ],
   "budget": {
     "maxTotalBytes": 3145728
-  },
-  "tongueWithMouths": [
-    "open1"
-  ]
+  }
 }

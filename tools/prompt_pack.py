@@ -27,7 +27,7 @@ ORDER = [
     ("Uszy", ["earL", "earR"]),
     ("Ogon", ["tail"]),
     ("Łapy", ["pawL", "pawR"]),
-    ("Twarz", ["eyes", "pupils", "lids", "brows", "mouth", "tongue", "blush"]),
+    ("Twarz", ["eyes", "pupils", "lids", "brows", "mouth", "blush"]),
     ("Obroże", ["collar", "tag"]),
     ("Cień", ["shadow"]),
 ]
@@ -90,10 +90,6 @@ PARTS = {
     ),
     "brows": ("the two eyebrow tufts above the eyes", ""),
     "mouth": ("the mouth (below the nose), without the nose", ""),
-    "tongue": (
-        "a pink tongue hanging out, as when a puppy pants, without the mouth around it",
-        "",
-    ),
     "collar": (
         "the collar, as a band around the neck seen from the front, without the tag",
         "",
@@ -117,7 +113,6 @@ NAMES_PL = {
     "lids": "powieki do mrugania (łatki futra zasłaniające oczy)",
     "brows": "brwi",
     "mouth": "buzia (pod noskiem)",
-    "tongue": "język wystawiony przy dyszeniu",
     "blush": "rumieńce na policzkach",
     "collar": "obroża bez zawieszki",
     "tag": "złota zawieszka w kształcie serduszka",

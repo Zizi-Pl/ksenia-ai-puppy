@@ -127,6 +127,13 @@ class TestSpending(unittest.TestCase):
         with self.assertRaisesRegex(bones.ShopError, "najpierw kupić"):
             bones.wear(self.ctx, "czapka", True)
 
+    def test_cone_is_worn_together_with_collar_and_hat(self):
+        self.ctx.settings.values["kosteczki_dziennie"] = 0
+        give(self.ctx, 25)
+        for item in ("obroza_zielona", "czapka", "kolnierz"):
+            bones.buy(self.ctx, item)
+        self.assertEqual(bones.worn(self.ctx), ["obroza_zielona", "czapka", "kolnierz"])
+
     def test_shop_is_closed_during_a_break(self):
         give(self.ctx, 10)
         closed = limits.Availability(False, "przerwa", "Idę na spacer.", "12:00")

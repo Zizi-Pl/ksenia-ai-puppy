@@ -36,14 +36,13 @@ setInterval(() => {
   DogRig.setPupilOffset(x, y);
 }, 2000);
 
-// sometimes pants with the tongue out
+// sometimes pants (every open mouth has its tongue drawn in)
 setInterval(() => {
   if (talking) return;
   let n = 0;
-  DogRig.setTongue(true);
   const p = setInterval(() => {
-    setMouth(n % 2 ? 0.2 : 0.3);   // open1: the hanging tongue goes with it
-    if (++n > 8) { clearInterval(p); DogRig.setTongue(false); if (!talking) setMouth(0); }
+    setMouth(n % 2 ? 0.2 : 0.4);   // open1 / open2
+    if (++n > 8) { clearInterval(p); if (!talking) setMouth(0); }
   }, 180);
 }, 9000);
 

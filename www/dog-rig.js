@@ -7,7 +7,7 @@
   document.querySelectorAll('#dogSvg image[data-layer]').forEach(el => { images[el.dataset.layer] = el; });
   let rig = null;
   // what the page asked for, applied as soon as the rig is loaded
-  const state = { mood: '', level: 0, blink: false, tongue: false, face: {}, pupil: [0, 0] };
+  const state = { mood: '', level: 0, blink: false, face: {}, pupil: [0, 0] };
 
   function fileFor(name, variant) {
     const file = rig.layers[name].file;
@@ -42,9 +42,6 @@
     const noPupils = rig.eyesWithoutPupils.includes(eyes);
     if (images.pupils) images.pupils.style.opacity = noPupils ? '0' : '1';
     if (images.lids) images.lids.style.opacity = noPupils ? '0' : '1';
-    // the hanging tongue only goes with mouths that have none drawn in, or she shows two tongues
-    const withTongue = (rig.tongueWithMouths || []).includes(mouthVariant());
-    if (images.tongue) images.tongue.style.opacity = state.tongue && withTongue ? '1' : '0';
   }
 
   function place(data) {
@@ -85,7 +82,6 @@
     setMood(mood) { state.mood = mood || ''; apply(); },
     setFace(face) { Object.assign(state.face, face); apply(); },
     setMouthLevel(level) { state.level = level; apply(); },
-    setTongue(on) { state.tongue = on; apply(); },
     setBlink(on) {
       state.blink = on;
       document.getElementById('lids').style.transform = on ? 'scaleY(1)' : 'scaleY(0)';
