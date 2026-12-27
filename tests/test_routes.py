@@ -27,6 +27,7 @@ PARENT_GET = {
     "/api/export",
     "/api/photo",
     "/api/bones",
+    "/api/progress",
 }
 PARENT_POST = {
     "/api/settings",
@@ -40,6 +41,7 @@ PARENT_POST = {
     "/api/rewards/remove",
     "/api/orders/hand_over",
     "/api/orders/cancel",
+    "/api/progress/clear",
 }
 
 

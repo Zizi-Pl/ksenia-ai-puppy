@@ -62,8 +62,8 @@ $('logout').onclick = async () => { try { await api('/api/logout', {}); } catch 
 // ---------- tabs ----------
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  ['conversations', 'usage', 'bones', 'settings'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
-  ({ conversations: loadDays, usage: loadUsage, bones: loadBones, settings: loadSettings })[b.dataset.tab]();
+  ['conversations', 'usage', 'bones', 'progress', 'settings'].forEach(t => $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none');
+  ({ conversations: loadDays, usage: loadUsage, bones: loadBones, progress: loadProgress, settings: loadSettings })[b.dataset.tab]();
 });
 
 // ---------- conversations ----------
@@ -333,6 +333,33 @@ $('rewardAdd').onclick = async () => {
     $('rewardName').value = $('rewardPrice').value = '';
     msg('Dodano nagrodę ✔', true); loadBones();
   } catch (e) { if (e.message) msg(e.message); }
+};
+
+// ---------- progress ----------
+const GRADES = { dobrze: '✅ dobrze', zle: '❌ źle', brak: '– bez odpowiedzi' };
+const topicName = t => MODE_NAMES[t] || 'Inne';
+async function loadProgress() {
+  try {
+    const d = await api('/api/progress');
+    $('progressStats').innerHTML = d.topics.length
+      ? d.topics.map(t => '<div class="stat"><span>' + esc(topicName(t.topic)) + '</span><b>✅ ' + n(t.good) + ' · ❌ ' + n(t.bad) +
+          '</b><span>pytań: ' + n(t.asked) + '</span></div>').join('')
+      : '<div class="empty">Jeszcze nic tu nie ma. Pojawi się po pierwszej grze.</div>';
+    $('progressRepeat').innerHTML = d.to_repeat.length
+      ? d.to_repeat.map(q => '<div class="rrow"><span>' + esc(topicName(q.topic) + ': ' + q.question) + '</span></div>').join('')
+      : '<div class="empty">Nic do powtórki.</div>';
+    $('progressList').innerHTML = d.entries.length
+      ? '<tr><th>Kiedy</th><th>Temat</th><th>Pytanie</th><th>Odpowiedź</th></tr>' + d.entries.map(e =>
+          '<tr><td>' + esc(e.time.slice(5, 16)) + '</td><td>' + esc(topicName(e.topic)) + '</td><td>' + esc(e.question) + '</td><td>' +
+          esc(GRADES[e.grade] || e.grade) + '</td></tr>').join('')
+      : '<tr><td class="empty">Brak pytań.</td></tr>';
+    $('progressClear').disabled = !d.entries.length;
+  } catch (e) { if (e.message) msg(e.message); }
+}
+$('progressClear').onclick = async () => {
+  if (!confirm('Wyczyścić cały dziennik postępów? Tego nie da się cofnąć.')) return;
+  try { await api('/api/progress/clear', {}); msg('Wyczyszczono postępy ✔', true); loadProgress(); }
+  catch (e) { if (e.message) msg(e.message); }
 };
 
 // ---------- start ----------

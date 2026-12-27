@@ -425,7 +425,8 @@ class TestReplyModel(unittest.TestCase):
     def test_schema_keys_and_emotions(self):
         schema = claude.REPLY_SCHEMA
         self.assertEqual(
-            set(schema["required"]), {"tekst", "emocja", "kosteczka", "czeka_na_odpowiedz"}
+            set(schema["required"]),
+            {"tekst", "emocja", "kosteczka", "czeka_na_odpowiedz", "ocena", "pytanie", "temat"},
         )
         self.assertEqual(schema["properties"]["emocja"]["enum"], list(claude.EMOTIONS))
         self.assertFalse(schema["additionalProperties"])

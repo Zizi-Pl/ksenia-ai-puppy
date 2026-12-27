@@ -6,7 +6,7 @@ import time
 from typing import Any, NamedTuple
 
 from constants import Format, Mime, Mode, Role, StateKey, Time
-from ksenia import VERSION, bones, claude, database, limits, settings
+from ksenia import VERSION, bones, claude, database, limits, progress, settings
 from ksenia.context import AppContext
 from utils import format_time
 
@@ -31,11 +31,16 @@ def context_start(count, n):
     return ((count - n) // step) * step
 
 
-def build_context(ctx: AppContext, tx, session_id):
-    """Session messages for Claude (from a stable start, see context_start), photos as a description."""
+def context_messages(ctx: AppContext, tx, session_id):
+    """The stored messages of the session that go to Claude (from a stable start, see context_start)."""
     n = max(claude.MIN_CONTEXT, int(ctx.settings.setting("kontekst_wiadomosci")))
     rows = tx.session_messages(session_id)
-    rows = rows[context_start(len(rows), n) :]
+    return rows[context_start(len(rows), n) :]
+
+
+def build_context(ctx: AppContext, tx, session_id):
+    """Session messages for Claude, photos as a description."""
+    rows = context_messages(ctx, tx, session_id)
     result: list[dict[str, Any]] = []
     for row in rows:
         text = row.text
@@ -141,6 +146,17 @@ def merge_user_message(messages, message, photo_b64):
     return messages
 
 
+def build_system_prompt(ctx: AppContext, session, now):
+    """The prompt with the parent's instructions, today's bones and the child's progress."""
+    with ctx.database.transaction() as tx:
+        rows = context_messages(ctx, tx, session)
+    return claude.system_prompt(
+        ctx.settings.get("dodatkowe_instrukcje"),
+        bones.can_award_today(ctx, now),
+        progress.summary(ctx, session, rows[0].time if rows else None, now),
+    )
+
+
 def store_question(tx, session, message, photo_file, now):
     stamp = format_time(Format.DATE_TIME, now)
     tx.add_message(
@@ -214,17 +230,15 @@ def chat(
         messages = merge_user_message(build_context(ctx, tx, session), message, photo_b64)
         store_question(tx, session, message, photo_file, now)
 
-    system = claude.system_prompt(
-        ctx.settings.get("dodatkowe_instrukcje"), bones.can_award_today(ctx, now)
-    )
-    result = provider.ask(system, messages)
+    result = provider.ask(build_system_prompt(ctx, session, now), messages)
     parsed = claude.parse_reply(result.reply)
     store_reply(ctx, session, day, message.mode, parsed, result, provider.model_label(result.model))
     record_usage(ctx, provider, result, now)
+    progress.record(ctx, session, parsed, now)
     award = award_bone(ctx, parsed.kosteczka, now)
     return {
         "ok": True,
-        **parsed.model_dump(),
+        **parsed.model_dump(exclude=claude.DIARY_FIELDS),
         "kosteczka": award.awarded,
         "kosteczki": award.total,
         "bones_balance": bones.balance(ctx, now).balance,
