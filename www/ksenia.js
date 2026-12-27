@@ -609,6 +609,12 @@ function onTalk() {
 }
 talkBtn.onclick = onTalk;
 txt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onTalk(); } });
+const clearBtn = document.getElementById('clearTxt');
+clearBtn.addEventListener('mousedown', e => e.preventDefault());   // keeps the focus, so the tablet keyboard stays as it was
+clearBtn.onclick = () => {
+  txt.value = '';
+  if (mic.check && !busy && !talking) say('Wyczyszczone! Powiedz albo napisz to jeszcze raz. 🐾');
+};
 // --- "Ask AI": the child asks real questions; answers are factual (mode 'pytanie' on the server) ---
 const ASK_MODE = 'pytanie';
 const askChip = document.getElementById('askChip');
