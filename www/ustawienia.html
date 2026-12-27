@@ -32,6 +32,7 @@
       <button data-tab="conversations" class="on">💬 Rozmowy</button>
       <button data-tab="usage">📊 Zużycie i limity</button>
       <button data-tab="bones">🦴 Kosteczki</button>
+      <button data-tab="progress">📈 Postępy</button>
       <button data-tab="settings">⚙️ Ustawienia</button>
     </div>
 
@@ -115,6 +116,25 @@
       <section>
         <h2>🧾 Ostatnie zakupy</h2>
         <table id="purchaseList"></table>
+      </section>
+    </div>
+
+    <!-- PROGRESS: what the child was asked and how it went -->
+    <div id="tab-progress" style="display:none">
+      <section>
+        <h2>📈 Postępy</h2>
+        <div class="stats" id="progressStats"></div>
+        <div class="hint">Ksenia zapisuje tu pytania z gier i czy odpowiedź była dobra (liczy się pierwsza próba). Przed rozmową dostaje z tego krótkie podsumowanie: pytań z ostatnich dni nie powtarza, a te z błędami wracają po kilku dniach. Odpowiedzi ocenia AI, więc czasem może się pomylić.</div>
+      </section>
+      <section>
+        <h2>🔁 Do powtórki</h2>
+        <div id="progressRepeat"></div>
+      </section>
+      <section>
+        <h2>📝 Ostatnie pytania</h2>
+        <table id="progressList"></table>
+        <div class="btns" style="margin-top:10px"><button id="progressClear" class="alt">🧹 Wyczyść postępy</button></div>
+        <div class="hint">Czyści tylko ten dziennik – rozmowy i kosteczki zostają. Dziennik jest zapisany na tym komputerze.</div>
       </section>
     </div>
 

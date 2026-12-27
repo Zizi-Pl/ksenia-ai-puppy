@@ -47,6 +47,15 @@ class Emotion:
     ALL = (JOY, THINKING, SURPRISE, PRIDE, SADNESS, CALM)
 
 
+class Grade:
+    """How the child answered a question (column postepy.wynik, field ocena of Claude's reply)."""
+
+    GOOD = "dobrze"
+    BAD = "zle"
+    NONE = "brak"  # not answered (yet), or nothing to grade
+    ALL = (GOOD, BAD, NONE)
+
+
 class Reason:
     """Why Ksenia is unavailable right now."""
 

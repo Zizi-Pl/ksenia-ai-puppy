@@ -11,6 +11,7 @@ from ksenia import (
     conversation,
     limits,
     pages,
+    progress,
     providers,
     reports,
     request,
@@ -320,6 +321,11 @@ def bones_report(req, q):
     req.send(200, bones.parent_report(req.ctx))
 
 
+@get("/api/progress", access=Access.PARENT)
+def progress_report(req, q):
+    req.send(200, progress.parent_report(req.ctx))
+
+
 @get("/api/export", access=Access.PARENT)
 def export(req, q):
     date_from, date_to = q.get("from", [""])[0], q.get("to", [""])[0]
@@ -389,6 +395,12 @@ def order_hand_over(req, data):
 @post("/api/orders/cancel", access=Access.PARENT)
 def order_cancel(req, data):
     _shop_call(req, bones.settle_order, data.get("id"), False)
+
+
+@post("/api/progress/clear", access=Access.PARENT)
+def progress_clear(req, data):
+    progress.clear(req.ctx)
+    req.ok()
 
 
 @post("/api/check_key", access=Access.PARENT)

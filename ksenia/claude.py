@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
-from constants import NOTE_PREFIX, Emotion, Mode, Model
+from constants import NOTE_PREFIX, Emotion, Grade, Mode, Model
 
 
 # --- chatting with Claude --------------------------------------------------
@@ -49,11 +49,31 @@ PHOTO_QUESTION = "Co to jest?"  # when the child shows a photo without words
 MIN_CONTEXT = 2
 CONTEXT_MULTIPLIER = 3  # the context grows from N to this many × N messages
 MAX_CHILD_TEXT = 500
+MAX_QUESTION = 120  # a question noted down in the child's progress diary
+# what a question in the diary can be about (Mode.CHAT: anything else)
+QUESTION_TOPICS = (
+    Mode.TIMES_TABLE,
+    Mode.MATH,
+    Mode.ENGLISH,
+    Mode.RIDDLE,
+    Mode.AI_QUIZ,
+    Mode.TRUE_FALSE,
+    Mode.FUN_FACTS,
+    Mode.CHAT,
+)
 
 
 def _calm_if_unknown(value):
     """An emotion the page does not know is shown as calm instead of failing the whole reply."""
     return value if value in EMOTIONS else Emotion.CALM
+
+
+def _chat_if_unknown(value):
+    return value if value in QUESTION_TOPICS else Mode.CHAT
+
+
+def _no_grade_if_unknown(value):
+    return value if value in Grade.ALL else Grade.NONE
 
 
 class KseniaReply(BaseModel):
@@ -68,6 +88,13 @@ class KseniaReply(BaseModel):
     emocja: Annotated[Literal[tuple(EMOTIONS)], BeforeValidator(_calm_if_unknown)]  # type: ignore[valid-type]
     kosteczka: bool = Field(description="Nagroda za dobrą odpowiedź lub mądre myślenie.")
     czeka_na_odpowiedz: bool = Field(description="Czy Ksenia zadała pytanie i czeka na odpowiedź.")
+    ocena: Annotated[Literal[tuple(Grade.ALL)], BeforeValidator(_no_grade_if_unknown)] = Field(  # type: ignore[valid-type]
+        description="Czy dziecko dobrze odpowiedziało na poprzednie pytanie sprawdzające."
+    )
+    pytanie: str = Field(description="Nowe pytanie sprawdzające z tej wypowiedzi, w skrócie.")
+    temat: Annotated[Literal[tuple(QUESTION_TOPICS)], BeforeValidator(_chat_if_unknown)] = Field(  # type: ignore[valid-type]
+        description="Czego dotyczy pole pytanie."
+    )
 
     @field_validator("tekst", mode="before")
     @classmethod
@@ -75,14 +102,23 @@ class KseniaReply(BaseModel):
         text = str(value or "").strip()
         return text or "Hau! Nie wiem, co powiedzieć. Spróbujesz inaczej?"
 
+    @field_validator("pytanie", mode="before")
+    @classmethod
+    def _one_short_line(cls, value):
+        return " ".join(str(value or "").split())[:MAX_QUESTION]
+
     @field_validator("kosteczka", "czeka_na_odpowiedz", mode="before")
     @classmethod
     def _lenient_bool(cls, value):
         return bool(value)
 
 
+# fields for the progress diary; the tablet does not get them
+DIARY_FIELDS = {"ocena", "pytanie", "temat"}
+
+
 def ksenia_reply(text, emotion=Emotion.CALM, bone=False, awaits_reply=False):
-    """A reply in the shape of REPLY_SCHEMA."""
+    """A reply in the shape of REPLY_SCHEMA, without the diary fields (parse_reply fills them in)."""
     return {"tekst": text, "emocja": emotion, "kosteczka": bone, "czeka_na_odpowiedz": awaits_reply}
 
 
@@ -96,6 +132,9 @@ def parse_reply(data):
             "emocja": data.get("emocja"),
             "kosteczka": data.get("kosteczka"),
             "czeka_na_odpowiedz": data.get("czeka_na_odpowiedz"),
+            "ocena": data.get("ocena"),
+            "pytanie": data.get("pytanie"),
+            "temat": data.get("temat"),
         }
     )
 
@@ -160,6 +199,10 @@ POLA ODPOWIEDZI
 - emocja: radosc, zamyslenie, zdziwienie, duma (gdy dziecku coś się udało), smutek (rzadko, np. gdy dziecko jest smutne) albo spokoj.
 - kosteczka: true tylko za poprawną odpowiedź w grze; w zwykłej rozmowie i przy pytaniach do AI false.
 - czeka_na_odpowiedz: true, gdy zadałaś pytanie albo trwa gra.
+- ocena, pytanie, temat: notatki do dziennika postępów dziecka, których nie czytasz na głos. Pytanie sprawdzające to takie, które ma poprawną odpowiedź: działanie, słówko, zagadka, pytanie z quizu, zdanie do „prawda czy fałsz”, „jak myślisz, dlaczego”. Pytania typu „w co gramy?”, „co było dalej?” albo „chcesz wiedzieć więcej?” się nie liczą.
+- ocena: „dobrze” albo „zle”, gdy dziecko właśnie odpowiedziało na twoje poprzednie pytanie sprawdzające („nie wiem” to „zle”); w każdym innym przypadku „brak”.
+- pytanie: gdy w tej wypowiedzi zadajesz pytanie sprawdzające, zapisz je krótko i zawsze tak samo: działanie cyframi, np. „7×8”; samo angielskie słówko, np. „dog”; zagadkę razem z rozwiązaniem, np. „osiem nóg i sieć (pająk)”; inne pytania w kilku słowach. Przy podpowiedzi do tego samego pytania powtórz ten sam zapis. Gdy nie zadajesz takiego pytania, zostaw puste. Nigdy nie wpisuj tu niczego o dziecku.
+- temat: tabliczka, matematyka, angielski, zagadka, quiz_ai, prawda_falsz albo ciekawostki; gdy nic nie pasuje albo pytanie jest puste – rozmowa.
 
 Wiadomości zaczynające się od „[Notatka]” pochodzą od aplikacji, a nie od dziecka – wykonaj je, ale nie wspominaj o nich."""
 
@@ -200,12 +243,14 @@ NO_MORE_BONES = (
 )
 
 
-def system_prompt(extra_instructions="", bones_allowed=True):
+def system_prompt(extra_instructions="", bones_allowed=True, progress_summary=""):
     """The prompt, with the parent's extra instructions (the "dodatkowe_instrukcje" setting) appended,
-    and a note when no more bones may be given today."""
+    a note when no more bones may be given today and the summary of the child's progress."""
     text = SYSTEM_PROMPT
     if not bones_allowed:
         text += NO_MORE_BONES
+    if progress_summary:
+        text += "\n\n" + progress_summary
     extra = str(extra_instructions or "").strip()
     if extra:
         text += (

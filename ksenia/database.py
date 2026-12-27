@@ -105,6 +105,22 @@ class Purchase:
     status: str  # constants.Shop.BOUGHT, PENDING, HANDED_OVER or CANCELLED
 
 
+@dataclass
+class ProgressEntry:
+    """A question Ksenia asked the child (table `postepy`)."""
+
+    id: int
+    session_id: int
+    time: str
+    topic: str  # constants.Mode
+    question: str
+    grade: str  # constants.Grade
+
+    @property
+    def day(self) -> str:
+        return self.time[:10]
+
+
 def _create_schema(con):
     con.executescript("""
     CREATE TABLE IF NOT EXISTS historia (
@@ -156,6 +172,13 @@ def _create_schema(con):
         nazwa TEXT NOT NULL,
         cena INTEGER NOT NULL,
         stan TEXT NOT NULL);           -- 'kupione', 'czeka', 'wydana' or 'anulowana' (bones returned)
+    CREATE TABLE IF NOT EXISTS postepy (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sesja_id INTEGER NOT NULL,
+        czas TEXT NOT NULL,
+        temat TEXT NOT NULL,           -- the game, as in wiadomosci.tryb
+        pytanie TEXT NOT NULL,
+        wynik TEXT NOT NULL);          -- 'dobrze', 'zle' or 'brak' (not answered)
     """)
     # older databases: add the cache columns
     columns = {row[1] for row in con.execute("PRAGMA table_info(wiadomosci)")}
@@ -369,6 +392,35 @@ class Transaction:
             "SELECT COALESCE(SUM(cena), 0) FROM zakupy WHERE stan<>?", (refunded_status,)
         ).fetchone()[0]
 
+    # --- the child's progress ---
+    def add_progress(self, entry: ProgressEntry) -> None:
+        """Stores a new entry (its id is ignored)."""
+        self._con.execute(
+            "INSERT INTO postepy (sesja_id, czas, temat, pytanie, wynik) VALUES (?,?,?,?,?)",
+            (entry.session_id, entry.time, entry.topic, entry.question, entry.grade),
+        )
+
+    def last_progress(self, session_id: int) -> ProgressEntry | None:
+        row = self._con.execute(
+            "SELECT id, sesja_id, czas, temat, pytanie, wynik FROM postepy WHERE sesja_id=? "
+            "ORDER BY id DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        return ProgressEntry(*row) if row else None
+
+    def set_progress_grade(self, entry_id: int, grade: str) -> None:
+        self._con.execute("UPDATE postepy SET wynik=? WHERE id=?", (grade, entry_id))
+
+    def progress(self) -> list[ProgressEntry]:
+        """The whole diary, newest first."""
+        rows = self._con.execute(
+            "SELECT id, sesja_id, czas, temat, pytanie, wynik FROM postepy ORDER BY czas DESC, id DESC"
+        ).fetchall()
+        return [ProgressEntry(*row) for row in rows]
+
+    def clear_progress(self) -> None:
+        self._con.execute("DELETE FROM postepy")
+
     # --- small state values (JSON) ---
     def get_state(self, key: str, default=None):
         row = self._con.execute("SELECT wartosc FROM stan WHERE klucz=?", (key,)).fetchone()
@@ -432,6 +484,14 @@ class Database:
     def messages(self, day=None, date_from=None, date_to=None, limit: int = 1000):
         with self.transaction() as tx:
             return tx.messages(day, date_from, date_to, limit)
+
+    def progress(self) -> list[ProgressEntry]:
+        with self.transaction() as tx:
+            return tx.progress()
+
+    def clear_progress(self) -> None:
+        with self.transaction() as tx:
+            tx.clear_progress()
 
     def close_sessions(self) -> None:
         with self.transaction() as tx:

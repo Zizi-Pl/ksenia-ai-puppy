@@ -158,6 +158,7 @@ Bez klucza Anthropic Ksenia tylko powtarza wpisane zdania. Bez kluczy do głosó
 - **Emocje:** przy każdej odpowiedzi piesek pokazuje nastrój – podskakuje z radości, przechyla głowę, gdy myśli, nadstawia uszy ze zdziwienia, opuszcza je, gdy jest smutno.
 - **Gry:** zagadki, quiz o AI, prawda czy fałsz, wspólne wymyślanie historii, matematyka i tabliczka mnożenia.
 - **Kosteczki:** za dobre odpowiedzi w grach Ksenia daje kosteczkę 🦴 – w rogu ekranu widać, ile jest do wydania. Dziennie można zdobyć najwyżej 15 kosteczek (rodzic zmienia to w ustawieniach). Potem Ksenia chwali dalej, ale kosteczek już nie daje.
+- **Pamięć postępów:** Ksenia zapisuje na komputerze pytania z gier i to, czy odpowiedź była dobra. Przed rozmową dostaje z tego krótkie podsumowanie, więc nie zadaje w kółko tego samego: pytań z ostatnich 3 dni nie powtarza, a te z błędami wracają później. Do AI trafia tylko to podsumowanie (razem z rozmową, jak dotąd).
 - **Szafa Kseni i nagrody:** za kosteczki dziecko kupuje pieskowi dodatki (kolorowe obroże, bandanę, czapkę z daszkiem, okulary, zawieszkę z pajączkiem), które Ksenia od razu nosi, albo zamawia nagrody dopisane przez rodzica. Może też dać Kseni kosteczkę za sztuczkę: obrocik, ładne proszenie na tylnych łapkach, podanie łapy albo taniec hip-hop (każdy pokaz kosztuje 1 kosteczkę). Szafa jest zamknięta w czasie przerwy, a żadna nagroda nie daje dodatkowych minut.
 - **Ksenia zagaduje:** gdy dziecko było niedawno przy tablecie, a od 2 minut nic się nie dzieje, Ksenia sama proponuje zagadkę, ciekawostkę albo grę (najwyżej 3 razy na godzinę; można wyłączyć w panelu).
 - **Ekran dziecka:** duży mikrofon, aparat, pole pytania i kafelki gier; dymek pokazuje odpowiedź Kseni. Wybór głosu, suwaki, pełny ekran i wejście do panelu rodzica są schowane pod dyskretną ikonką ⚙️ w lewym górnym rogu, za PIN-em.
@@ -216,7 +217,7 @@ Obok exe tworzy się folder `dane`:
 
 - `ustawienia.json` – klucze, PIN rodzica, model, limity, porty, głos z wysokością i szybkością (wspólne dla wszystkich urządzeń),
 - `ksenia.log` – dziennik działania serwera,
-- `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, liczniki zużycia,
+- `ksenia.db` – rozmowy (z podziałem na sesje), wypowiedzi, dziennik postępów dziecka, liczniki zużycia,
 - `zdjecia` – zdjęcia pokazane Kseni, w podfolderach z datą,
 - `certyfikaty` – domowy urząd certyfikacji i certyfikat HTTPS serwera,
 - `cache_glosu` – zapisane nagrania; te same zdania nie są pobierane drugi raz, co oszczędza limit usługi.
@@ -231,6 +232,7 @@ Przy pierwszym wejściu panel prosi o ustawienie PIN-u (4–8 cyfr). Potem bez P
 - **Eksport:** jeden plik HTML z rozmowami z wybranego okresu, ze zdjęciami w środku. Otwiera się w każdej przeglądarce.
 - **Zużycie i limity:** czy Ksenia jest teraz dostępna (z przyciskiem „Zakończ przerwę teraz”), wiadomości dziś, kosteczki, znaki Azure w tym miesiącu na tle darmowych 500 tys., minuty rozpoznawania mowy, tokeny Claude i szacowany koszt, poprzednie miesiące.
 - **Kosteczki:** ile kosteczek jest do wydania i ile zebrano dziś, nagrody do wyboru (dodajesz nazwę i cenę), zamówione nagrody z przyciskami „Wydana” i „Anuluj i oddaj kosteczki” oraz ostatnie zakupy.
+- **Postępy:** wyniki w poszczególnych grach, pytania do powtórki i ostatnie pytania z oceną odpowiedzi. Przycisk „Wyczyść postępy” kasuje tylko ten dziennik (rozmowy i kosteczki zostają). Odpowiedzi ocenia AI, więc czasem może się pomylić.
 - **Ustawienia:** wszystkie klucze (Anthropic, Azure, ElevenLabs), model, dodatkowe instrukcje dla Kseni, limity, mówienie, domyślny głos, PIN i porty. Klucze są pokazywane jako kropki i nigdy nie trafiają na tablet.
 
 Zapomniany PIN: zamknij Ksenia.exe, w pliku `dane/ustawienia.json` wyczyść pole `"pin_rodzica": ""` i uruchom ponownie – panel poprosi o nowy PIN.
