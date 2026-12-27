@@ -93,17 +93,28 @@ class TestDogRig(unittest.TestCase):
         # a wide-open jaw reaches the collar; the later element in the SVG is drawn on top
         slots = re.findall(r'data-layer="([^"]+)"', read("ksenia.html"))
         self.assertGreater(slots.index("mouth"), slots.index("collar"))
-        self.assertGreater(slots.index("tongue"), slots.index("collar"))
 
     def test_pupils_are_clipped_to_the_eyes(self):
         html = read("ksenia.html")
         self.assertRegex(html, r'<g mask="url\(#eyeMask\)"><g id="pupils">')
         self.assertIn("getElementById('eyeMaskImage')", read("dog-rig.js"))
 
-    def test_hanging_tongue_only_with_mouths_drawn_without_one(self):
-        # open2 / open3 have a tongue drawn in; adding the hanging one shows two tongues
-        self.assertEqual(RIG["tongueWithMouths"], ["open1"])
-        self.assertIn("tongueWithMouths", read("dog-rig.js"))
+    def test_no_separate_tongue_layer(self):
+        # every open mouth has its tongue drawn in; another one would hang out below the jaw
+        self.assertNotIn("tongue", RIG["layers"])
+        self.assertNotIn("setTongue", read("ksenia.js"))
+
+    def test_every_wardrobe_item_has_a_drawing(self):
+        from ksenia import bones
+
+        drawn = set(re.findall(r'id="acc-(\w+)" class="acc"', read("ksenia.html")))
+        self.assertEqual(drawn, {i.id for i in bones.WARDROBE if i.slot != "obroza"})
+
+    def test_cone_is_drawn_behind_the_ears_and_the_face(self):
+        html = read("ksenia.html")
+        cone = html.index('id="acc-kolnierz"')
+        self.assertGreater(cone, html.index('id="head"'))
+        self.assertLess(cone, html.index('data-layer="earL"'))
 
     def test_ksenia_js_no_longer_generates_curls(self):
         js = read("ksenia.js")

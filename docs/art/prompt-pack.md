@@ -267,19 +267,6 @@ Edit the attached picture of the puppy. Keep exactly the same drawing style, col
 Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only the mouth (below the nose), without the nose. Mouth closed with the corners turned down, sad. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
 ```
 
-### `tongue`
-
-- Co to jest: język wystawiony przy dyszeniu
-- Rozmiar docelowy: 30x38 px (po wycięciu i dopasowaniu)
-- Punkt obrotu (w układzie pieska): 150, 153
-- Załącz: obrazek pieska wzorcowego (`dog-reference.png`)
-
-**Zapisz jako `dog-tongue.png`** (w programie: `dog-tongue.webp`), tło #00FF00, rozmiar 30x38:
-
-```
-Edit the attached picture of the puppy. Keep exactly the same drawing style, colours, size and position on the canvas, and the same canvas size. Show only a pink tongue hanging out, as when a puppy pants, without the mouth around it. Replace everything else with a plain solid flat colour #00FF00, with no shadow, gradient or pattern. Do not use that colour anywhere on the drawing.
-```
-
 ### `blush`
 
 - Co to jest: rumieńce na policzkach

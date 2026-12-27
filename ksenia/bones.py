@@ -45,6 +45,7 @@ class WardrobeItem:
 WARDROBE = (
     WardrobeItem("obroza_niebieska", "Niebieska obroża", "💙", "obroza", 5),
     WardrobeItem("obroza_zielona", "Zielona obroża", "💚", "obroza", 5),
+    WardrobeItem("kolnierz", "Kołnierz ochronny", "🩹", "kolnierz", 5),
     WardrobeItem("bandana", "Bandana w kropki", "🧣", "szyja", 10),
     WardrobeItem("czapka", "Czapka z daszkiem", "🧢", "glowa", 15),
     WardrobeItem("okulary", "Okulary przeciwsłoneczne", "🕶️", "oczy", 15),

@@ -53,6 +53,23 @@
     <g id="pawR"><image data-layer="pawR"/></g>
 
     <g id="head">
+      <!-- the protective cone: around the head, so behind the ears and the face, over the body -->
+      <g id="acc-kolnierz" class="acc">
+        <defs>
+          <radialGradient id="conePlastic" gradientUnits="userSpaceOnUse" cx="150" cy="150" r="125">
+            <stop offset=".2" stop-color="#8d99a8"/><stop offset=".6" stop-color="#c9d2dc"/><stop offset="1" stop-color="#f1f5f9"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="150" cy="133" rx="116" ry="93" fill="url(#conePlastic)" opacity=".82"/>
+        <g stroke="#fff" stroke-width="1.4" opacity=".5">
+          <path d="M150 150 L35 150 M150 150 L58 190 M150 150 L104 219 M150 150 L196 219 M150 150 L242 190 M150 150 L265 150
+                   M150 150 L46 92 M150 150 L88 54 M150 150 L150 40 M150 150 L254 92"/>
+        </g>
+        <path d="M150 150 L196 48" stroke="#1f2329" stroke-width="5"/>
+        <path d="M46 120 Q56 72 102 52" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity=".75"/>
+        <ellipse cx="150" cy="133" rx="116" ry="93" fill="none" stroke="#1f2329" stroke-width="7"/>
+        <path d="M37 148 Q48 201 112 220" stroke="#6b7280" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      </g>
       <g id="earL"><image data-layer="earL"/></g>
       <g id="earR"><image data-layer="earR"/></g>
       <image data-layer="head"/>
@@ -110,7 +127,6 @@
     <!-- the mouth moves with the head but is drawn over the collar, so an open jaw is never hidden -->
     <g id="muzzle">
       <image data-layer="mouth"/>
-      <image id="tongue" data-layer="tongue"/>
     </g>
   </g>
   </g>
